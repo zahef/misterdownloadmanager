@@ -723,7 +723,8 @@ async fn connection(run: Arc<Run>, c: usize) -> Result<(), PieceError> {
             let generation = run.generation.load(Ordering::SeqCst);
             let piece = run.pieces.lock().unwrap()[i].clone();
             set_conn(&run, c, |v| v.status = ConnStatus::Connecting);
-            let got = fetch_piece(&run, c, i, &piece).await;
+            let last_try = failures >= run.max_retries;
+            let got = fetch_piece(&run, c, i, &piece, last_try).await;
             if matches!(got, Err(PieceError::Down(_))) {
                 down_since.get_or_insert_with(Instant::now);
             }
