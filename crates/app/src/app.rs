@@ -11880,6 +11880,7 @@ impl App {
         self.poll_deferred_torrent_renames();
         self.poll_refresh_addrs(ctx);
         self.poll_previews();
+        self.sweep_gone_files(ctx);
         if self.mover.has_moves()
             || !self.moving_parts.is_empty()
             || !self.renaming.is_empty()
