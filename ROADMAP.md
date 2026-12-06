@@ -800,6 +800,8 @@ Everything below ships together, in version 0.6.0, the next release.
 - ✅ Download File Info can be made wider (its address, Save As and description boxes widen with
   it, and the next one opens as wide), and Save As shows the whole path on hover
   ([#2488](https://github.com/anefzaoui/misterdownloadmanager/issues/2488), from [discussion #2355](https://github.com/anefzaoui/misterdownloadmanager/discussions/2355))
+- ✅ The Scheduler's window can be resized and maximized: the queues' list and the queue's files
+  take the room it gains, and it opens at the size it was left at
 - ✅ Silence automatic 7-Zip reminders across restarts while keeping the explanation for manual extraction
   ([#2152](https://github.com/anefzaoui/misterdownloadmanager/issues/2152))
 - ✅ Android: Chinese, Japanese and Korean each drawn with the face the phone names for them
