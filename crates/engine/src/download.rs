@@ -528,6 +528,15 @@ pub enum Error {
     /// The finished file doesn't have the expected hash; it stays as the part file.
     #[error("the file's {0} checksum doesn't match (the data is kept; redownload it)")]
     ChecksumMismatch(&'static str),
+    /// The server sent the file compressed for the way (`Content-Encoding`, #2643) and what
+    /// arrived doesn't uncompress: damaged or cut short. It stays as the part file.
+    #[error(
+        "the server sent the file compressed ({coding}) and it doesn't uncompress: {detail} (redownload it)"
+    )]
+    Undecodable {
+        coding: &'static str,
+        detail: String,
+    },
     /// An FTP server's refusal: its reply code and text.
     #[error("the FTP server answered {code} {text}")]
     FtpReply { code: u32, text: String },
@@ -605,6 +614,7 @@ impl Error {
                 | Error::PathTooLong(_)
                 | Error::Adapter(_)
                 | Error::ChecksumMismatch(_)
+                | Error::Undecodable { .. }
                 | Error::Cancelled
                 | Error::InUse(_)
                 | Error::NoCertificates
@@ -1955,6 +1965,7 @@ impl Download {
             keep: CancellationToken::new(),
             kept: Default::default(),
             mirrors: Default::default(),
+            decode: Default::default(),
         });
         let task = tokio::spawn(f(shared.clone(), cancel.clone()));
         Download {
@@ -2117,6 +2128,9 @@ struct Shared {
     kept: std::sync::atomic::AtomicBool,
     /// Its mirrors (#1693): empty until the connections start, and for a download without.
     mirrors: Mutex<Vec<crate::mirrors::Slot>>,
+    /// The content codings its answer came with, undone once every byte is in (#2643,
+    /// [`decode_part`]): empty for a file sent as it is (or kept compressed, `coding::plan`).
+    decode: Mutex<Vec<crate::coding::Coding>>,
 }
 
 impl Shared {
@@ -2456,6 +2470,23 @@ impl Ctx {
             generation: 0,
             mirror: Some(i),
         })
+    }
+
+    /// Address for connection `id`: a mirror still in use (`source_for`), or the download's own.
+    fn target_for(&self, id: WorkerId) -> Target {
+        self.source_for(id)
+            .and_then(|i| self.mirror_target(i))
+            .unwrap_or_else(|| self.target())
+    }
+
+    /// Whether mirror `i` is still in use (`mirrors::Slot::in_use`).
+    fn mirror_in_use(&self, i: usize) -> bool {
+        self.shared
+            .mirrors
+            .lock()
+            .unwrap()
+            .get(i)
+            .is_some_and(crate::mirrors::Slot::in_use)
     }
 
     /// A part from mirror `i` came whole: its failures start over.
@@ -3275,6 +3306,8 @@ async fn run_fresh(
     })
     .await?;
     downloading(shared, &dest, size, ranges);
+    // #2643: an answer compressed for the way is uncompressed once every byte is in.
+    take_coding(shared, &head.headers, &dest);
     let file = Arc::new(file);
 
     let size = if let Some(size) = size {
@@ -3290,6 +3323,7 @@ async fn run_fresh(
             validators.clone(),
         );
         saved.content_type = content_type.clone();
+        saved.content_encoding = content_encoding(&head.headers);
         saved.checksum = checksum.clone();
         saved.final_get = opts.post.is_some() && post.is_none();
         saved.asked_as_mdm = asked_as_mdm;
@@ -3378,6 +3412,7 @@ async fn run_fresh(
         single_stream(body, &file, shared, opts.global.as_deref(), cancel).await?
     };
     verify_part(shared, &dest, checksum.as_ref()).await?;
+    let (file, size) = decode_part(shared, file, &dest, size, checksum.as_ref()).await?;
     let replace = replaces(&req.dest, &opts);
     finish(shared, file, &dest, size, stamp, replace, opts.keep_state)
 }
@@ -3779,6 +3814,8 @@ async fn run_resume(
     // Given again by whoever resumes, as the headers are: not in the resume state.
     let replace = opts.replace_existing;
     let web_page_ok = expects_web_page(&dest, saved.content_type.as_deref());
+    // #2643: compressed for the way when it was first served: uncompressed once every byte is in.
+    take_coding(&shared, &saved_coding(&saved), &dest);
     // The server's type for it then stands for the browser's (#701).
     let never_page = never_a_page(
         saved.content_type.as_deref(),
@@ -3835,6 +3872,7 @@ async fn run_resume(
     let keep = ctx.opts.keep_state;
     segmented(ctx, saved, None).await?;
     verify_part(&shared, &dest, checksum.as_ref()).await?;
+    let (file, size) = decode_part(&shared, file, &dest, size, checksum.as_ref()).await?;
     finish(&shared, file, &dest, size, stamp, replace, keep)
 }
 
@@ -3895,11 +3933,30 @@ async fn refresh_final_url(
     Some((url, headers))
 }
 
+/// Check the finished part file against `hash`, as [`check_part`] does. A file sent compressed
+/// (#2643) is checked now against the server's own hash only, which is of the bytes as sent; the
+/// user's or a published one is of the file itself, checked once it is uncompressed
+/// ([`decode_part`]).
+async fn verify_part(
+    shared: &Shared,
+    dest: &Path,
+    hash: Option<&crate::verify::Hash>,
+) -> Result<(), Error> {
+    let after_decoding = hash.is_some_and(crate::verify::Hash::binding)
+        && !shared.decode.lock().unwrap().is_empty()
+        && !shared.kept.load(Ordering::Relaxed);
+    if after_decoding {
+        shared.every_byte_in();
+        return Ok(());
+    }
+    check_part(shared, dest, hash).await
+}
+
 /// Check the finished part file against `hash` (at most two files at once: it reads them
 /// whole). No hash, nothing to do. A file that doesn't match a hash the user gave or the site
 /// published fails ([`Error::ChecksumMismatch`]); one that doesn't match the server's own
 /// announcement goes on to complete, with a warning (#2064, [`Snapshot::checksum_warning`]).
-async fn verify_part(
+async fn check_part(
     shared: &Shared,
     dest: &Path,
     hash: Option<&crate::verify::Hash>,
@@ -3941,6 +3998,161 @@ async fn verify_part(
         shared.view.lock().unwrap().checksum_warning = Some(algo);
         Ok(())
     }
+}
+
+/// The content codings of a download's answer with headers `h`, saved as `dest`, as
+/// `coding::plan` takes them (#2643): what [`decode_part`] undoes once every byte is in, said in
+/// its log.
+fn take_coding(shared: &Shared, h: &HeaderMap, dest: &Path) {
+    use crate::coding::Plan;
+    let name = dest
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let decode = match crate::coding::plan(h, &name) {
+        Plan::Plain => Vec::new(),
+        Plan::Decode(list) => {
+            shared.event(format!(
+                "The server sends the file compressed ({}): it is uncompressed once it has arrived",
+                coding_names(&list)
+            ));
+            list
+        }
+        Plan::Compressed(c) => {
+            shared.event(format!(
+                "The server sends it as {}, and the file is itself compressed so: saved as it comes",
+                c.name()
+            ));
+            Vec::new()
+        }
+        Plan::Unknown(sent) => {
+            shared.event(format!(
+                "The server sends it with a content coding Mister Download Manager doesn't know \
+                 ({sent}): saved as it comes, which may not be the file itself"
+            ));
+            Vec::new()
+        }
+    };
+    *shared.decode.lock().unwrap() = decode;
+}
+
+/// `Content-Encoding` as an answer sends it (its lines joined), for the resume state.
+fn content_encoding(h: &HeaderMap) -> Option<String> {
+    let all: Vec<String> = h
+        .get_all(header::CONTENT_ENCODING)
+        .iter()
+        .map(|v| String::from_utf8_lossy(v.as_bytes()).trim().to_owned())
+        .filter(|v| !v.is_empty())
+        .collect();
+    (!all.is_empty()).then(|| all.join(", "))
+}
+
+/// The headers of a resumed download's first answer that decide its coding (`take_coding`): its
+/// `Content-Encoding` and `Content-Type`, as its resume state kept them.
+fn saved_coding(saved: &ResumeState) -> HeaderMap {
+    let mut h = HeaderMap::new();
+    let mut put = |name: header::HeaderName, v: Option<&str>| {
+        if let Some(v) = v.and_then(|v| HeaderValue::from_str(v).ok()) {
+            h.insert(name, v);
+        }
+    };
+    put(header::CONTENT_ENCODING, saved.content_encoding.as_deref());
+    put(header::CONTENT_TYPE, saved.content_type.as_deref());
+    h
+}
+
+fn coding_names(list: &[crate::coding::Coding]) -> String {
+    list.iter().map(|c| c.name()).collect::<Vec<_>>().join(", ")
+}
+
+/// Undo the content codings the file was sent with (#2643, `Shared::decode`), once every byte is
+/// in and checked against the server's own hash (of the bytes as sent): the part file becomes the
+/// file itself, the download's size the decoded one, and a hash the user gave (or a published
+/// one) is checked on it. A file sent as it is goes on as it is. A part that doesn't uncompress
+/// fails the download ([`Error::Undecodable`]) and stays as it came.
+async fn decode_part(
+    shared: &Shared,
+    file: Arc<File>,
+    dest: &Path,
+    size: u64,
+    hash: Option<&crate::verify::Hash>,
+) -> Result<(Arc<File>, u64), Error> {
+    let codings = shared.decode.lock().unwrap().clone();
+    if codings.is_empty() {
+        return Ok((file, size));
+    }
+    // Stopped and kept (#1780): the start of a stream, which can't be whole.
+    if shared.kept.load(Ordering::Relaxed) {
+        shared.event("Not uncompressed: stopped and kept before its end");
+        return Ok((file, size));
+    }
+    shared.set_state(State::Completing);
+    let file = Arc::try_unwrap(file).map_err(|_| io::Error::other("part file still in use"))?;
+    file.set_len(size)?;
+    file.sync_all()?;
+    drop(file);
+    let part = naming::part_path(dest);
+    let temp = {
+        let mut t = part.clone().into_os_string();
+        t.push(".decoding");
+        PathBuf::from(t)
+    };
+    let read = shared.checked.clone();
+    read.store(0, Ordering::Relaxed);
+    let job = (part.clone(), temp.clone(), codings.clone());
+    let decoded = tokio::task::spawn_blocking(move || {
+        crate::coding::decode_file(&job.0, &job.1, &job.2, &read)
+    })
+    .await
+    .expect("decoder panicked");
+    let decoded = match decoded {
+        Ok(d) => d,
+        Err(e) => {
+            let _ = std::fs::remove_file(&temp);
+            return Err(match e {
+                crate::coding::DecodeError::Io(e) => e.into(),
+                crate::coding::DecodeError::Data(coding, detail) => {
+                    Error::Undecodable { coding, detail }
+                }
+            });
+        }
+    };
+    // The file itself in the part's place (a rename replaces a file on every system).
+    let renamed = craft_atomic::retry_rename(craft_atomic::RenameRetry::platform(), || {
+        std::fs::rename(&temp, &part)
+    });
+    if let Err(e) = renamed {
+        let _ = std::fs::remove_file(&temp);
+        return Err(e.into());
+    }
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&part)?;
+    shared.event(format!(
+        "Uncompressed ({}): {} from the {} that arrived",
+        coding_names(&codings),
+        disk::human(decoded.size),
+        disk::human(size)
+    ));
+    if decoded.trailing > 0 {
+        shared.event(format!(
+            "Left out {} after the end of the compressed data",
+            disk::human(decoded.trailing)
+        ));
+    }
+    // Its size is the file's now, not the bytes the server counted.
+    *shared.planner.lock().unwrap() = None;
+    {
+        let mut v = shared.view.lock().unwrap();
+        v.size = Some(decoded.size);
+        v.downloaded = decoded.size;
+        v.segments.clear();
+    }
+    if let Some(hash) = hash.filter(|h| h.binding()) {
+        check_part(shared, dest, Some(hash)).await?;
+    }
+    Ok((Arc::new(file), decoded.size))
 }
 
 /// Flush and rename the part file to its final name. With `replace` (`Options::replace_existing`)
@@ -3985,20 +4197,37 @@ fn finish(
             .unwrap_or("download");
         naming::unique_path(dir, name)
     };
-    let rename = |to: &Path| finish_part(&part, to);
-    let dest = match final_place(dest, replace) {
-        Final::Free => {
-            rename(dest)?;
-            dest.to_owned()
+    // Where the file is now: `to`, or a free variant of it when the system refused the rename
+    // and it was copied to a file of MDM's own (#2638, `Finished::Copied`).
+    let rename = |to: &Path| -> io::Result<PathBuf> {
+        match finish_part(&part, to)? {
+            Finished::Renamed => Ok(to.to_owned()),
+            Finished::Copied(at, part_left) => {
+                shared.event(format!(
+                    "The system refused to rename the finished part file (it belongs to an \
+                     earlier install of MDM): copied to {}{}",
+                    at.display(),
+                    if part_left {
+                        "; the part file is left, as it may not be deleted"
+                    } else {
+                        ""
+                    }
+                ));
+                Ok(at)
+            }
         }
+    };
+    let dest = match final_place(dest, replace) {
+        Final::Free => rename(dest)?,
         // The user chose to replace it (`Options::replace_existing`): renamed over it (on every
         // system `rename` replaces a file). One that can't be (open in another program,
         // read-only) is kept: the download is saved beside it, numbered.
         Final::Replace => match rename(dest) {
-            Ok(()) => {
+            Ok(at) if at == dest => {
                 shared.event(format!("Replaced the file that was at {}", dest.display()));
-                dest.to_owned()
+                at
             }
+            Ok(at) => at,
             Err(e) => {
                 let other = numbered();
                 shared.event(format!(
@@ -4006,24 +4235,21 @@ fn finish(
                     dest.display(),
                     other.display()
                 ));
-                rename(&other)?;
-                other
+                rename(&other)?
             }
         },
         // Never replace a file that appeared at the destination meanwhile (rename replaces on
         // Windows): take the next free numbered name instead.
-        Final::Numbered => {
-            let other = numbered();
-            rename(&other)?;
-            other
-        }
+        Final::Numbered => rename(&numbered())?,
     };
     // Only now is the resume state obsolete. Kept, it is the one a re-fetch of damaged parts
     // goes on from (#1661): only a whole one, of a download not known to refuse ranges (a
     // resume takes a server's full answer for a changed file and stops), at the file's place
     // now.
     let state = state_path(original);
+    // Uncompressed (#2643): its resume state is of the bytes as sent, not of the file.
     if keep
+        && shared.decode.lock().unwrap().is_empty()
         && shared.view.lock().unwrap().resumable != Some(false)
         && let Ok(mut s) = ResumeState::load(&state)
         && s.size == size
@@ -4041,29 +4267,146 @@ fn finish(
     })
 }
 
+/// What became of a finished part file ([`finish_part`]).
+#[derive(Debug, PartialEq, Eq)]
+enum Finished {
+    /// It is the file now, under the name asked for (or a second name of its data, #1682).
+    Renamed,
+    /// The system refused to rename it (Android: it belongs to an earlier install, #2638): its
+    /// bytes were copied to a new file of MDM's own there, under the name asked for or a free
+    /// variant of it; `true` when the part file couldn't be deleted after.
+    Copied(PathBuf, bool),
+}
+
 /// `part` renamed to `to`, tried again while an antivirus scanner or an indexer briefly holds it
 /// (Windows). A program that keeps it open and won't let it be renamed (a video player Preview
 /// opened it in, #1682) doesn't fail the finished download: `to` becomes a second name of the
 /// data (a copy where the drive has no hard links: FAT32, exFAT), and `part` goes when it can
-/// (the app removes it once the program lets go).
-fn finish_part(part: &Path, to: &Path) -> io::Result<()> {
-    let renamed = craft_atomic::retry_rename(craft_atomic::RenameRetry::platform(), || {
-        std::fs::rename(part, to)
-    });
-    match renamed {
-        // ERROR_SHARING_VIOLATION
-        Err(e) if cfg!(windows) && e.raw_os_error() == Some(32) && !to.exists() => {
-            if std::fs::hard_link(part, to).is_err()
-                && let Err(c) = std::fs::copy(part, to)
-            {
-                let _ = std::fs::remove_file(to);
-                return Err(c);
-            }
-            let _ = std::fs::remove_file(part);
-            Ok(())
-        }
-        r => r,
+/// (the app removes it once the program lets go). A rename the system refuses outright because
+/// the part file isn't MDM's any more (Android's shared storage after a reinstall, #2638)
+/// doesn't either: its bytes are copied to a file MDM makes ([`copy_to_own`]).
+fn finish_part(part: &Path, to: &Path) -> io::Result<Finished> {
+    finish_part_with(part, to, owner_refused, |part, to| {
+        craft_atomic::retry_rename(craft_atomic::RenameRetry::platform(), || {
+            std::fs::rename(part, to)
+        })
+    })
+}
+
+/// Android's shared storage (#2638): each file in the Download folder belongs to the app that
+/// made it, and Android takes MDM's old files away from it when it is reinstalled (or the full
+/// and Play editions, one package name, are swapped). Such a file can still be read and written,
+/// but renaming it is refused with EPERM. Elsewhere a refused rename is the error it is.
+fn owner_refused(e: &io::Error) -> bool {
+    #[cfg(target_os = "android")]
+    {
+        // EPERM (Linux's 1).
+        e.raw_os_error() == Some(1)
     }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = e;
+        false
+    }
+}
+
+/// [`finish_part`] with its rename and what counts as the owner's refusal given (a test refuses
+/// it as Android does).
+fn finish_part_with(
+    part: &Path,
+    to: &Path,
+    refused: impl Fn(&io::Error) -> bool,
+    rename: impl Fn(&Path, &Path) -> io::Result<()>,
+) -> io::Result<Finished> {
+    match rename(part, to) {
+        Ok(()) => Ok(Finished::Renamed),
+        Err(e) if refused(&e) => match copy_to_own(part, to) {
+            Ok(at) => {
+                let part_left = std::fs::remove_file(part).is_err();
+                Ok(Finished::Copied(at, part_left))
+            }
+            // The rename's refusal is what went wrong.
+            Err(_) => Err(e),
+        },
+        Err(e) => finish_held(part, to, e).map(|()| Finished::Renamed),
+    }
+}
+
+/// `part`'s bytes (and date) copied to a new file beside it that MDM makes, so owns: `to`, or
+/// the first free `name (n).ext` when `to` is taken, including by a file the system hides
+/// (another app's, Android) or won't let MDM make. Where it went; nothing is left of a copy that
+/// failed.
+fn copy_to_own(part: &Path, to: &Path) -> io::Result<PathBuf> {
+    let dir = to.parent().unwrap_or(Path::new("."));
+    let name = to
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("download");
+    let (stem, ext) = match name.rfind('.') {
+        Some(i) if i > 0 => (&name[..i], &name[i..]),
+        _ => (name, ""),
+    };
+    // Another download's place (its part or resume state) is not free either.
+    let free = |p: &Path| !p.exists() && !naming::part_path(p).exists() && !state_path(p).exists();
+    let candidates = std::iter::once(to.to_owned()).chain(
+        (1u32..=999)
+            .map(|n| dir.join(format!("{stem} ({n}){ext}")))
+            .filter(|p| free(p)),
+    );
+    let mut src = File::open(part)?;
+    let modified = src.metadata().and_then(|m| m.modified()).ok();
+    let mut last = None;
+    for at in candidates {
+        let mut out = match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&at)
+        {
+            Ok(f) => f,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::AlreadyExists | io::ErrorKind::PermissionDenied
+                ) =>
+            {
+                last = Some(e);
+                continue;
+            }
+            Err(e) => return Err(e),
+        };
+        let copied = io::copy(&mut src, &mut out).and_then(|_| {
+            if let Some(t) = modified {
+                let _ = out.set_times(std::fs::FileTimes::new().set_modified(t));
+            }
+            out.sync_all()
+        });
+        return match copied {
+            Ok(()) => Ok(at),
+            Err(e) => {
+                drop(out);
+                let _ = std::fs::remove_file(&at);
+                Err(e)
+            }
+        };
+    }
+    Err(last.unwrap_or_else(|| io::Error::other("no free name to copy the finished file to")))
+}
+
+/// A rename that failed for `e`: on Windows, a part file a program holds open (#1682) finishes
+/// as a second name of its data, or a copy.
+fn finish_held(part: &Path, to: &Path, e: io::Error) -> io::Result<()> {
+    // ERROR_SHARING_VIOLATION
+    if !(cfg!(windows) && e.raw_os_error() == Some(32) && !to.exists()) {
+        return Err(e);
+    }
+    if std::fs::hard_link(part, to).is_err()
+        && let Err(c) = std::fs::copy(part, to)
+    {
+        let _ = std::fs::remove_file(to);
+        return Err(c);
+    }
+    let _ = std::fs::remove_file(part);
+    Ok(())
 }
 
 /// Whether a new download to `dest` may replace the file at its place
@@ -4321,14 +4664,18 @@ async fn save_state(
     if bytes <= saved.downloaded() {
         let began = std::time::Instant::now();
         s.segments = segments;
-        *saved = tokio::task::spawn_blocking(move || match slow {
-            Some(disk) => disk.sync(|| s.write(&path).map(|()| s)),
-            None => s.write(&path).map(|()| s),
+        let (done, real) = tokio::task::spawn_blocking(move || {
+            let write = || s.write(&path).map(|()| s);
+            match slow {
+                Some(disk) => disk.sync(|| on_real_disk(write)),
+                None => (write(), Duration::ZERO),
+            }
         })
         .await
-        .expect("state writer panicked")?;
+        .expect("state writer panicked");
+        *saved = done?;
         if synced.covered == 0 {
-            synced.took = synced.took.max(began.elapsed());
+            synced.took = synced.took.max(began.elapsed().saturating_sub(real));
         }
         return Ok(());
     }
@@ -4336,9 +4683,12 @@ async fn save_state(
     let began = std::time::Instant::now();
     // The connections may fill up to the ceiling while the flush holds their writes.
     let _flushing = Flushing::start(&ctx.shared.flushing);
-    let done = tokio::task::spawn_blocking(move || match slow {
-        Some(disk) => disk.flush(!force, || s.save(&path, segments, &file).map(|()| s)),
-        None => s.save(&path, segments, &file).map(|()| s),
+    let (done, real) = tokio::task::spawn_blocking(move || {
+        let save = || s.save(&path, segments, &file).map(|()| s);
+        match slow {
+            Some(disk) => disk.flush(!force, || on_real_disk(save)),
+            None => (save(), Duration::ZERO),
+        }
     })
     .await
     .expect("state writer panicked");
@@ -4346,7 +4696,7 @@ async fn save_state(
     *synced = Synced {
         at: std::time::Instant::now(),
         bytes,
-        took: forced_gap(force, began.elapsed()),
+        took: forced_gap(force, began.elapsed().saturating_sub(real)),
         covered: bytes.saturating_sub(synced.bytes),
     };
     Ok(())
@@ -4394,6 +4744,19 @@ impl Drop for Flushing<'_> {
 /// download (#518).
 fn forced_gap(force: bool, took: Duration) -> Duration {
     if force { Duration::ZERO } else { took }
+}
+
+/// Under the tests' disk model (`Options::slow_disk`): `op`, a real write or flush the model has
+/// let through, and how long the machine's own disk took for it. The engine's disk timings leave
+/// that time out, as the model's flush leaves out the real one (#1626): the model is the disk
+/// the test sets, and a CI runner's own disk, busy with the other tests' gigabytes, is not. A
+/// start-up `fsync` that waited seconds on it made no progress flush ever look short enough,
+/// and a write it held 50 ms said the disk set the pace (`flush_room`): the slow-flush test then
+/// saw no flush at all. Without the model every second counts (the disk is the real one).
+fn on_real_disk<T>(op: impl FnOnce() -> T) -> (T, Duration) {
+    let began = std::time::Instant::now();
+    let done = op();
+    (done, began.elapsed())
 }
 
 /// A refusal of the address asked for that the browser's own download got past (#630): any
@@ -4962,6 +5325,13 @@ async fn get(
             headers = scoped_headers(&headers, &url, &next);
             url = next;
         }
+        // A WeTransfer link (#2706): its API gives the file's address.
+        if let Some(transfer) = sites::wetransfer::transfer(&url) {
+            let next =
+                wetransfer_file(client, &url, &transfer, &headers, site_agent, jar, cancel).await?;
+            headers = scoped_headers(&headers, &url, &next);
+            url = next;
+        }
     }
     // After a page's redirect, a page read but leading nowhere is asked for again, as is.
     let mut hops = 0;
@@ -5079,9 +5449,18 @@ async fn get(
         let site_link = is_web_page(resp.headers())
             .then(|| sites::rewrite(&from))
             .flatten();
+        // A WeTransfer transfer's page reached through redirects (a `we.tl` short link, #2706).
+        let transfer = is_web_page(resp.headers())
+            .then(|| sites::wetransfer::transfer(&from))
+            .flatten();
         let (wait, next) = if let Some(next) = refresh {
             next
         } else if let Some(next) = site_link {
+            (Duration::ZERO, next)
+        } else if let Some(transfer) = transfer {
+            drop(resp);
+            let next = wetransfer_file(client, &from, &transfer, &headers, site_agent, jar, cancel)
+                .await?;
             (Duration::ZERO, next)
         } else if (is_web_page(resp.headers()) || untyped)
             // A web page small enough to look into (larger ones aren't waiting pages).
@@ -5161,6 +5540,87 @@ async fn get(
         hops += 1;
     }
 }
+
+/// The file's address for a WeTransfer transfer's `link` (#2706, `sites::wetransfer`): asked of
+/// WeTransfer's API on the link's own site, with the download's headers there (the browser's
+/// cookies for it) and the browser's tokens for this transfer the link carries.
+#[allow(clippy::too_many_arguments)]
+async fn wetransfer_file(
+    client: &Client,
+    link: &Url,
+    transfer: &sites::wetransfer::Transfer,
+    headers: &HeaderMap,
+    site_agent: bool,
+    jar: Option<&crate::cookies::CookieJar>,
+    cancel: &CancellationToken,
+) -> Result<Url, Error> {
+    use sites::wetransfer::{Answer, SITE, prepare_request, read_answer, read_prepared, request};
+    let refused = || {
+        Error::Refused(Refusal::NeedsBrowser {
+            site: SITE.to_owned(),
+        })
+    };
+    let (api, body, extra) = request(link, transfer).ok_or_else(refused)?;
+    let (status, wait, answer) = wetransfer_post(
+        client, link, api, body, extra, headers, site_agent, jar, cancel,
+    )
+    .await?;
+    match read_answer(status.as_u16(), &answer) {
+        Answer::File(file) => Ok(file),
+        Answer::Refused(r) => Err(Error::Refused(r)),
+        // No access: whether the transfer is gone (deleted, expired) or wants the browser.
+        Answer::NoAccess => {
+            let (api, body, extra) = prepare_request(link, transfer).ok_or_else(refused)?;
+            let (status, _, answer) = wetransfer_post(
+                client, link, api, body, extra, headers, site_agent, jar, cancel,
+            )
+            .await?;
+            Err(Error::Refused(read_prepared(status.as_u16(), &answer)))
+        }
+        Answer::Busy => Err(Error::Throttled(status, wait)),
+        Answer::Other => Err(Error::Status(status)),
+    }
+}
+
+/// One JSON request to WeTransfer's API at `api` (`wetransfer_file`): its status, the wait it
+/// asked for and its answer.
+#[allow(clippy::too_many_arguments)]
+async fn wetransfer_post(
+    client: &Client,
+    link: &Url,
+    api: Url,
+    body: String,
+    extra: sites::wetransfer::Headers,
+    headers: &HeaderMap,
+    site_agent: bool,
+    jar: Option<&crate::cookies::CookieJar>,
+    cancel: &CancellationToken,
+) -> Result<(StatusCode, Option<Duration>, Vec<u8>), Error> {
+    let mut with = scoped_headers(headers, link, &api);
+    for name in [header::RANGE, header::IF_RANGE, header::CONTENT_LENGTH] {
+        with.remove(name);
+    }
+    with.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/json"),
+    );
+    with.insert(header::ACCEPT, HeaderValue::from_static("application/json"));
+    for (name, value) in extra {
+        if let Ok(value) = HeaderValue::from_str(&value) {
+            with.insert(name, value);
+        }
+    }
+    let body = Bytes::from(body);
+    let req = build(client, api, Some(&body), &with, site_agent, jar).timeout(WETRANSFER_API_WAIT);
+    let resp = cancellable(cancel, async { Ok(req.send().await?) }).await?;
+    let status = resp.status();
+    let wait = retry_after(resp.headers());
+    let answer = read_up_to(resp, API_INFO_MAX, cancel).await?;
+    Ok((status, wait, answer))
+}
+
+/// How long WeTransfer's API may take to give a file's address (`wetransfer_file`).
+const WETRANSFER_API_WAIT: Duration = Duration::from_secs(30);
 
 /// Most redirects in a row that pages make themselves (`get`).
 const MAX_PAGE_REDIRECTS: usize = 5;
@@ -5653,20 +6113,16 @@ async fn worker(ctx: Arc<Ctx>, id: WorkerId, mut first: Option<Body>) -> Result<
             }
         };
         // Its own address, or a mirror in use (#1693); the first answer is the own address's.
-        let mirror = if first.is_some() {
-            None
+        let mut target = if first.is_some() {
+            ctx.target()
         } else {
-            ctx.source_for(id)
+            ctx.target_for(id)
         };
         ctx.shared.conn(id, |c| {
             c.status = ConnStatus::Connecting;
             c.speed = 0;
-            c.mirror = mirror;
+            c.mirror = target.mirror;
         });
-        let target = match mirror.and_then(|i| ctx.mirror_target(i)) {
-            Some(t) => t,
-            None => ctx.target(),
-        };
 
         // The server ignores ranges: only the probe's plain GET can bring data. While it
         // still streams it takes this segment over as it gets there; once it has stopped,
@@ -5690,16 +6146,17 @@ async fn worker(ctx: Arc<Ctx>, id: WorkerId, mut first: Option<Body>) -> Result<
         let result = match first.take() {
             Some(body) if a.from == 0 => {
                 let to = request_end(&ctx, id, 0).unwrap_or(a.to);
-                receive_all(&ctx, id, &target, Some(body), 0, to, 0, whole).await
+                receive_all(&ctx, id, &mut target, Some(body), 0, to, 0, whole).await
             }
             Some(_) => Err(Error::BadRange(
                 "probe segment no longer starts at 0".into(),
             )),
             None => {
                 let to = request_end(&ctx, id, a.from).unwrap_or(a.to);
-                receive_all(&ctx, id, &target, None, a.from, to, overlap, false).await
+                receive_all(&ctx, id, &mut target, None, a.from, to, overlap, false).await
             }
         };
+        let mirror = target.mirror;
         match result {
             Ok(Some(end)) => {
                 failures = 0;
@@ -5852,7 +6309,7 @@ fn request_end(ctx: &Ctx, id: WorkerId, from: u64) -> Option<u64> {
 async fn receive_all(
     ctx: &Ctx,
     id: WorkerId,
-    target: &Target,
+    target: &mut Target,
     body: Option<Body>,
     from: u64,
     to: u64,
@@ -5865,6 +6322,12 @@ async fn receive_all(
         let b = match body.take() {
             Some(b) => b,
             None => {
+                // Another connection may have dropped this mirror while we read the last piece
+                // (#2532): switch to a live source before sending the segment's next request.
+                if target.mirror.is_some_and(|i| !ctx.mirror_in_use(i)) {
+                    *target = ctx.target_for(id);
+                    ctx.shared.conn(id, |c| c.mirror = target.mirror);
+                }
                 // The bytes re-read to check the resume (`overlap`) count in the cap too.
                 if let Some(cap) = ctx.opts.cap().filter(|c| overlap < *c && ctx.ftp.is_none()) {
                     to = to.min(from - overlap + cap);
@@ -6566,8 +7029,9 @@ pub fn sec_fetch_site(origin: Option<&Url>, target: &Url) -> &'static str {
     "cross-site"
 }
 
-/// Best-effort registrable domain (`eTLD+1`) for `Sec-Fetch-Site` comparison.
-fn registrable_domain(host: &str) -> &str {
+/// Best-effort registrable domain (`eTLD+1`): for `Sec-Fetch-Site` comparison, and the site a
+/// video look-up remembers its User-Agent for (`mdm_tools::agents`).
+pub fn registrable_domain(host: &str) -> &str {
     let host = host.trim_end_matches('.');
     let mut parts = host.rsplit('.');
     let Some(tld) = parts.next() else {
@@ -7380,12 +7844,17 @@ struct Writer<'a> {
     spare: Vec<Vec<u8>>,
     /// When `buf` was last closed: received bytes go to the disk at least `FLUSH_EVERY`.
     closed_at: std::time::Instant,
+    /// The time the machine's own disk took for the writes waited for since this was last
+    /// taken (`on_real_disk`): not the disk model's.
+    real_disk: Duration,
 }
 
 /// The write the disk is taking (`Writer::send`): its task, which hands the batches back once
 /// written, and how many bytes and batches it carries.
 struct Writing {
-    task: tokio::task::JoinHandle<io::Result<Vec<Vec<u8>>>>,
+    /// The written batches, and how long the machine's own disk took for them under the disk
+    /// model (`on_real_disk`; zero without it).
+    task: tokio::task::JoinHandle<(io::Result<Vec<Vec<u8>>>, Duration)>,
     bytes: u64,
     batches: usize,
 }
@@ -7402,6 +7871,7 @@ impl<'a> Writer<'a> {
             buf: Vec::new(),
             spare: Vec::new(),
             closed_at: std::time::Instant::now(),
+            real_disk: Duration::ZERO,
         }
     }
 
@@ -7460,10 +7930,11 @@ impl<'a> Writer<'a> {
         }
         if self.writing.is_some() && self.in_memory() >= hold_cap(self.ctx) {
             let began = std::time::Instant::now();
+            self.real_disk = Duration::ZERO;
             self.on_disk(true);
             let done = self.wait().await;
             self.on_disk(false);
-            pace.waited(self.ctx, began.elapsed());
+            pace.waited(self.ctx, began.elapsed(), self.real_disk);
             if let Some(end) = done? {
                 return Ok(Some(end));
             }
@@ -7478,6 +7949,7 @@ impl<'a> Writer<'a> {
     /// `Some(end)`: the segment is complete.
     async fn finish(&mut self, pace: &mut Pace) -> Result<Option<u64>, Error> {
         let began = std::time::Instant::now();
+        self.real_disk = Duration::ZERO;
         self.close();
         self.on_disk(true);
         let mut end = None;
@@ -7492,7 +7964,7 @@ impl<'a> Writer<'a> {
             self.send();
         };
         self.on_disk(false);
-        pace.waited(self.ctx, began.elapsed());
+        pace.waited(self.ctx, began.elapsed(), self.real_disk);
         done
     }
 
@@ -7540,11 +8012,11 @@ impl<'a> Writer<'a> {
         let slow = self.ctx.opts.slow_disk.clone();
         let task = tokio::task::spawn_blocking(move || {
             let write = || write_batches(&file, at, &batches);
-            match slow {
-                Some(disk) => disk.write(n, write),
-                None => write(),
-            }
-            .map(|()| batches)
+            let (done, real) = match slow {
+                Some(disk) => disk.write(n, || on_real_disk(write)),
+                None => (write(), Duration::ZERO),
+            };
+            (done.map(|()| batches), real)
         });
         self.writing = Some(Writing {
             task,
@@ -7558,7 +8030,8 @@ impl<'a> Writer<'a> {
         let Some(Writing { task, bytes: n, .. }) = self.writing.take() else {
             return Ok(None);
         };
-        let written = task.await.expect("writer panicked");
+        let (written, real) = task.await.expect("writer panicked");
+        self.real_disk += real;
         self.ctx.shared.held.fetch_sub(n, Ordering::Relaxed);
         // The written batches, emptied, take the next bytes (a few, within the connection's
         // share with what it holds; the rest are freed).
@@ -7671,9 +8144,11 @@ impl Pace {
     }
 
     /// The connection stood still `d` for the disk; a long wait tells the others (`disk_held`).
-    fn waited(&mut self, ctx: &Ctx, d: Duration) {
+    /// What the machine's own disk took of it under the disk model (`real`, `on_real_disk`) is
+    /// time off the network all the same, but it doesn't say the modelled disk sets the pace.
+    fn waited(&mut self, ctx: &Ctx, d: Duration, real: Duration) {
         self.on_disk += d;
-        if d >= DISK_HELD {
+        if d.saturating_sub(real) >= DISK_HELD {
             *ctx.shared.disk_held.lock().unwrap() = Some(std::time::Instant::now());
         }
     }
@@ -8423,9 +8898,55 @@ mod tests {
             std::fs::rename(&part, &to).is_err(),
             "the player stops a rename"
         );
-        finish_part(&part, &to).unwrap();
+        assert_eq!(finish_part(&part, &to).unwrap(), Finished::Renamed);
         assert_eq!(std::fs::read(&to).unwrap(), b"video");
         drop(player);
+    }
+
+    /// #2638: Android refuses (EPERM) to rename a part file that isn't MDM's any more (its
+    /// shared storage, after a reinstall). The finished download is copied to a new file of
+    /// MDM's own under its name, its date kept, and the part file goes.
+    #[test]
+    fn a_part_the_system_wont_let_be_renamed_is_copied_to_its_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let part = dir.path().join("song.mp3.mdm.part");
+        let to = dir.path().join("song.mp3");
+        std::fs::write(&part, b"every byte").unwrap();
+        let day = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        File::options()
+            .write(true)
+            .open(&part)
+            .unwrap()
+            .set_times(std::fs::FileTimes::new().set_modified(day))
+            .unwrap();
+        let eperm = |e: &io::Error| e.raw_os_error() == Some(1);
+        let refuse = |_: &Path, _: &Path| Err(io::Error::from_raw_os_error(1));
+        let done = finish_part_with(&part, &to, eperm, refuse).unwrap();
+        assert_eq!(done, Finished::Copied(to.clone(), false));
+        assert_eq!(std::fs::read(&to).unwrap(), b"every byte");
+        assert_eq!(std::fs::metadata(&to).unwrap().modified().unwrap(), day);
+        assert!(!part.exists(), "the part file went");
+
+        // Its name taken meanwhile (a file the system may hide from MDM): a free variant,
+        // never over the other file.
+        std::fs::write(&part, b"second").unwrap();
+        let done = finish_part_with(&part, &to, eperm, refuse).unwrap();
+        let other = dir.path().join("song (1).mp3");
+        assert_eq!(done, Finished::Copied(other.clone(), false));
+        assert_eq!(std::fs::read(&to).unwrap(), b"every byte");
+        assert_eq!(std::fs::read(&other).unwrap(), b"second");
+
+        // Another refusal is the error it was, and nothing is copied.
+        std::fs::write(&part, b"third").unwrap();
+        let busy = |_: &Path, _: &Path| Err(io::Error::from_raw_os_error(13));
+        let to3 = dir.path().join("three.mp3");
+        let e = finish_part_with(&part, &to3, eperm, busy).unwrap_err();
+        assert_eq!(e.raw_os_error(), Some(13));
+        assert!(!to3.exists() && part.exists());
+
+        // Off Android, a refused rename isn't taken for the owner's.
+        #[cfg(not(target_os = "android"))]
+        assert!(!owner_refused(&io::Error::from_raw_os_error(1)));
     }
 
     #[test]

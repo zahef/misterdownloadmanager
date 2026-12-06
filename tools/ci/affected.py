@@ -47,6 +47,8 @@ ROOT_FULL = [
     ".github/workflows/**",
     ".github/actions/**",
     "tools/ci/**",
+    # Windows 7's build: its toolchain and the windows-link fork's check (a patch in every build).
+    "tools/win7/**",
     "deny.toml",
     # The version's forms for every build that isn't Rust's (the installers, the add-on's pack, the
     # release workflows): tools/release/version.py, Cargo.toml's one reader.
@@ -101,6 +103,8 @@ RULES = [
     Rule("fuzz/seeds/zip_directory/**", crates=("mdm-engine",), why="mdm-engine's tests read them"),
     Rule("fuzz/**", flags=("fuzz",), why="the fuzz targets"),
     Rule(".clusterfuzzlite/**", flags=("fuzz",), why="the fuzzing build"),
+    # The built-in User-Agent list a video look-up tries (#2559).
+    Rule("data/user-agents.json", crates=("mdm-tools",), why="include_str! in agents.rs"),
     # mdm-tools' tests read the FFmpeg build list.
     Rule("tools/release/ffmpeg-builds.txt", crates=("mdm-tools",), why="include_str! in ffmpeg.rs and mesa.rs"),
     # The version's truth table: mdm-version's tests and the extension's (displayVersion) read it.
@@ -166,6 +170,12 @@ INERT = [
     "tools/release/**",
     "tools/security/**",
     "tools/shots/**",
+    # Rebuilds data/user-agents.json: run by its own workflow, read by no crate; its tests run in
+    # ci.yml's checks job, which runs on every pull request.
+    "tools/useragents/**",
+    # The crash relay (a Cloudflare Worker): tested by its own workflow, crash-relay.yml, on every
+    # pull request that touches it; read by no crate.
+    "services/crash-relay/**",
     "tools/demo-cli.ps1",
     "tools/ui-click.ps1",
 ]

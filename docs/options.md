@@ -20,6 +20,7 @@ Some buttons are greyed. They belong to features that aren't built yet.
 - **Hide the Dock icon when closing the main window** (macOS) — hide MDM’s Dock icon while it keeps downloading in the menu bar. Off by default. Requires **Keep running when closing the window**. Reopening the main window restores its Dock icon.
 - **Show downloads when the notification area icon is clicked** — a click on MDM's icon there shows a small panel over it with what is downloading, each download's progress, **Pause** and **Cancel**, and a button that opens the window; a double click opens the window (Windows). On in a new copy of MDM; one set up before it keeps its click, which shows or hides the window, until it is ticked. Greyed where no tray shows MDM's icon. See [The tray icon](getting-started.md#the-tray-icon).
 - **Minimize to the notification area** — Minimize hides the main window, and a download's progress window, in the notification area; downloads go on. On by default. Where the tray has no icon, the main window minimizes to the taskbar instead. The close setting above is separate; when it is on, closing hides there too (or minimizes to the taskbar if there is no icon at all). Greyed where no tray shows MDM's icon (some Linux desktops); in a Wayland session the main window stays minimized in the dock, since Wayland can't hide a window.
+- **Send crash reports automatically** — MDM sends its crash, freeze and internal error reports to its developers by itself, with nothing personal in them (the crash report window's **See what's sent** shows exactly what goes). Unticked, the crash report window offers **Send automatically** beside **Send manually** (from your browser). Choosing **Send automatically** there ticks it. When a report was filed, **Last report: #…** after it opens its issue on GitHub. See [Crash reports](crash-reports.md#sending-reports-automatically).
 - **Capture downloads from the following browsers** — untick a browser to leave its downloads alone.
 - **Customize MDM Download panels in browsers → Edit...** — the download button over videos on web pages: turn it off, choose its **Button size** (**80%**, **100%** or **120%**, and **Automatic**, as installed: only the logo, the arrow and ✕ in a feed and over a small player, its words over a big one; **Full**, its words wherever they fit; or **Compact**, only the logo, the arrow and ✕ on every video), or list the sites it never shows on (separate them by spaces; wildcards like `*.youtube.*`, `youtube.*` or `*.example.com` work). See [Browser integration](browser-integration.md#the-download-button-over-videos).
 
@@ -207,6 +208,64 @@ Control MDM from your phone or another computer on the local network: see
   downloads to MDM: on or off (off by default), its port (6800), whether the local network and
   web pages may call it, and its secret. Beside the button, what it does now. See
   [Use MDM as an aria2 RPC server](aria2-rpc.md).
+
+## Export and import settings
+
+**Export / Import...**, at the bottom of the window beside **OK** (on every page but **Save to**,
+whose **Restore the built-in categories** has that place), takes your settings to another
+computer, or back after a fresh install:
+
+- **Export to a file...** saves them in a file (`mdm-settings.json`), and **Import from a file...**
+  reads one.
+- **Copy as text** puts the same settings on the clipboard as text, to paste in a chat, a mail or
+  a note, and **Paste text** reads them back in the other MDM: no file needed to move a home setup
+  to a work PC. A pasted message with words around the settings is fine.
+
+Importing never changes anything by itself. MDM first shows every setting the import would change,
+its value now and the new one, and **Cancel** makes none. The settings that run a program (7-Zip,
+yt-dlp's own config file), choose where downloads go, or change where MDM connects and what may
+reach it (the proxy, DNS, site rules, cookies for video sites, Remote, aria2 RPC, Click'n'Load, the
+start download dialog) come first, under **Check these first**, with what each does; the others
+follow under **Other settings**.
+
+You choose what comes in: every change has a check box, and **Apply** makes only the ticked ones
+(and saves them as **OK** does), saying how many (**Apply 5 of 7**); a setting you leave unticked
+stays as it is. All of them start ticked, except the settings that run a program: a file from
+someone else shouldn't point MDM at a program unless you tick it yourself, so they start unticked
+and keep their warning. The check box on a group's heading ticks or unticks the whole group (it
+shows when only some are ticked), and **Select all** and **Select none** take every change. A list
+in the settings (site rules, categories, your own trackers, Click'n'Load's sites, the sounds) opens
+to one check box per entry the import adds, changes or takes off, so you can take one site rule
+from a file and leave the rest: the entries you don't tick stay exactly as they are. Space ticks
+the selected row, and Right and Left open and close a list.
+
+Every setting goes by its name in Options (or a plain one where Options has none), and
+every value reads in words: *Manual proxy/socks configuration* rather than a number, *On* or
+*Off*, a speed or a size in its unit, a folder by its path. A setting the text doesn't have stays as it is, so settings
+from an older version change only what they hold. Settings from a newer version are read as far
+as this one understands them, and the ones it doesn't know are kept for when MDM is updated. A
+folder, a program, a sound or a font that isn't on this computer is flagged in the list (a
+download folder can still be made later). A folder on another computer (`\\server\share`) is
+flagged as not checked: MDM doesn't open it before **Apply**. A value this version can't read is
+left as it is. Text that isn't MDM's settings, or is far larger than settings are, is refused
+with the reason.
+
+What is never included: passwords and sign-ins (Sites Logins, the proxy's and site rules'
+passwords, debrid accounts, archive passwords, the aria2 secret, and request headers that sign in,
+which stay in the system's keychain), a sign-in written into an address (a proxy's
+`user:password@host`), addresses that carry a key of their own (a private tracker's, a DNS
+service's account address, a list's address with a key in it), the download list (it has its own
+export, **Tasks → Export**), and what belongs to one computer: window places and sizes, the
+address and folder histories, what MDM asked once, how it draws there, its file associations and
+the certificates trusted on it. A site rule keeps the password this computer already has for it.
+
+The file is readable JSON: `{"mdm_settings": 1, "mdm_version": "…", "settings": {…}}`, one key a
+setting, in the same names as the settings file.
+
+On a phone, the same four commands are in **Settings → Export and import**. An import's review
+there has a switch on each change and each list entry, a row under each heading that takes its
+whole group, **Select all**, and **Apply** with its count. An export there, beside an earlier
+`mdm-settings.json`, is saved as `mdm-settings (2).json` and so on.
 
 ## Elsewhere
 

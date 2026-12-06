@@ -1,13 +1,14 @@
 //! What MDM needs to run on this computer, and whether it is there (#2544): one table of checks
 //! ([`NEEDS`]), asked by `misterdownloadmanager --self-check` (Windows' setup runs it as its last
-//! step, tools/installer/mdm.iss); the app's own check at each start is to read the same table.
+//! step, tools/installer/mdm.iss) and, for its cheap rows ([`Need::at_start`]), by the app at
+//! every start, off the window's thread, whose window offers the fix (startcheck.rs).
 //!
 //! `--self-check` opens no window and never reads or writes the data folder, the settings or the
 //! log: nothing of the app starts (lib.rs runs it before anything else). It prints one line on
 //! standard output, the result in words a program reads ([`line`]):
 //!
 //! ```text
-//! mdm-self-check/1 code=0 missing= runtime=ok libraries=skipped renderer=ok
+//! mdm-self-check/1 code=0 missing= runtime=ok libraries=skipped renderer=ok helpers=skipped
 //! ```
 //!
 //! and, on standard error, one line per check saying what it found, in English (as the log is),
@@ -19,6 +20,7 @@
 //! | 10 | `runtime`: Microsoft's Visual C++ runtime (Windows) |
 //! | 11 | `libraries`: the system libraries MDM's window needs (Linux) |
 //! | 12 | `renderer`: no way to draw the windows (Windows: Direct3D 12, on a card or on WARP) |
+//! | 13 | `helpers`: the helpers' folder can't be used (only at the app's start: `--self-check` never opens the data folder) |
 //! | 20 | a check couldn't finish (it took too long, or failed): nothing is known missing |
 //!
 //! Several missing: the code of the first in [`NEEDS`]' order (what can be installed comes
@@ -68,23 +70,45 @@ const CANNOT_START: i32 = 127;
 
 /// One thing MDM needs.
 pub struct Need {
-    /// Its name in the line, in [`TEST_VAR`] and in setup's table.
+    /// Its name in the line, in [`TEST_VAR`], in setup's table and in the settings' list of
+    /// checks the user turned off (`start_checks_off`).
     pub id: &'static str,
     /// The exit code when it is missing (never reused for another check).
     pub code: u8,
-    /// What it is, for the line on standard error.
+    /// What it is, for the line on standard error and the log.
     pub what: &'static str,
+    /// Asked at every start of the app too (startcheck.rs): cheap (no device opened, a few
+    /// file calls at most), and about something the running app can't tell by itself. The
+    /// renderer isn't: a running app draws already, and says how (renderer.rs, softgl.rs).
+    pub at_start: bool,
+    /// Asked by `--self-check`: never what needs the data folder (it isn't opened there).
+    pub in_self_check: bool,
     /// Looks for it.
     pub check: fn() -> Found,
+}
+
+/// Why something is missing: a cause the app's window explains in its own words (`cause`, one
+/// of the check's own, stable: startcheck.rs `explain`), and the details for the log.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Lack {
+    pub cause: &'static str,
+    pub detail: String,
+}
+
+impl Lack {
+    pub fn missing(cause: &'static str, detail: impl Into<String>) -> Found {
+        Found::Missing(Lack {
+            cause,
+            detail: detail.into(),
+        })
+    }
 }
 
 /// What a check found, with its words for the line on standard error.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Found {
-    // macOS has no check of its own yet (Gatekeeper's quarantine comes next, #2544): all skipped.
-    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
     Ok(String),
-    Missing(String),
+    Missing(Lack),
     /// It couldn't tell (took too long, failed).
     Unknown(String),
     /// Not a need on this system, or not something this program can ask here (why).
@@ -104,33 +128,54 @@ impl Found {
 
     fn said(&self) -> &str {
         match self {
-            Found::Ok(s) | Found::Missing(s) | Found::Unknown(s) => s.as_str(),
+            Found::Ok(s) | Found::Unknown(s) => s.as_str(),
+            Found::Missing(l) => l.detail.as_str(),
             Found::Skipped(s) => s,
         }
     }
 }
 
 /// Everything checked, in this order (it decides the exit code when several are missing: what
-/// setup can install first). A new check (#1380's Windows 7 updates, #2545's network) is one
-/// more row here and one in mdm.iss `InitNeeds`, with a code of its own.
+/// setup can install first). A new check (#1380's Windows 7 updates, the network) is one more
+/// row here, with a code of its own; one in mdm.iss `InitNeeds` when setup acts on it, and its
+/// words in startcheck.rs `explain` when the app's start asks it.
+///
+/// The network (#2545): `netcheck::self_check` (#2551) becomes a row here once it is on main,
+/// `at_start` and `in_self_check`, code 14, with an explanation row (and its optional button) in
+/// setup's table and its causes in startcheck.rs `explain`.
 pub const NEEDS: &[Need] = &[
     Need {
         id: "runtime",
         code: 10,
         what: "Microsoft's Visual C++ runtime",
+        at_start: false,
+        in_self_check: true,
         check: runtime,
     },
     Need {
         id: "libraries",
         code: 11,
         what: "the system libraries MDM's window needs",
+        // The app asks them itself before its window opens, and says what is missing (lib.rs).
+        at_start: false,
+        in_self_check: true,
         check: libraries,
     },
     Need {
         id: "renderer",
         code: 12,
         what: "a way to draw MDM's windows",
+        at_start: false,
+        in_self_check: true,
         check: renderer,
+    },
+    Need {
+        id: "helpers",
+        code: 13,
+        what: "the helpers' folder (yt-dlp, ffmpeg)",
+        at_start: true,
+        in_self_check: false,
+        check: helpers,
     },
 ];
 
@@ -182,8 +227,10 @@ pub fn main() -> ExitCode {
     let results: Vec<(&Need, Found)> = NEEDS
         .iter()
         .map(|n| {
-            let found = if forced.missing.iter().any(|m| m == n.id) {
-                Found::Missing(format!("as {TEST_VAR} asks"))
+            let found = if !n.in_self_check {
+                Found::Skipped("asked at the app's start: --self-check never opens the data folder")
+            } else if forced.missing.iter().any(|m| m == n.id) {
+                Lack::missing("forced", format!("as {TEST_VAR} asks"))
             } else {
                 within(until, n.check)
             };
@@ -204,6 +251,39 @@ pub fn main() -> ExitCode {
     }
     let _ = writeln!(std::io::stdout().lock(), "{}", line(&results, code));
     ExitCode::from(code)
+}
+
+/// The app's start (startcheck.rs, on a thread of its own): the [`Need::at_start`] rows, each
+/// until the same deadline as `--self-check`'s. What each found is logged (also the ones whose
+/// window the user turned off: startcheck.rs doesn't show those).
+pub fn at_start() -> Vec<(&'static Need, Found)> {
+    let until = Instant::now() + WITHIN;
+    NEEDS
+        .iter()
+        .filter(|n| n.at_start)
+        .map(|n| {
+            let found = within(until, n.check);
+            match &found {
+                Found::Missing(l) => {
+                    tracing::warn!("start check: {} ({}): missing: {}", n.id, n.what, l.detail)
+                }
+                f => tracing::info!("start check: {}: {}: {}", n.id, f.word(), f.said()),
+            }
+            (n, found)
+        })
+        .collect()
+}
+
+/// One check asked again (the start check's "Check again", on a thread of its own), logged.
+pub fn again(n: &Need) -> Found {
+    let found = within(Instant::now() + WITHIN, n.check);
+    tracing::info!(
+        "start check: {}, again: {}: {}",
+        n.id,
+        found.word(),
+        found.said()
+    );
+    found
 }
 
 /// A check, on a thread of its own, until `until`: a driver that hangs doesn't hold setup.
@@ -284,7 +364,7 @@ fn libraries() -> Found {
         match crate::unix::window_libraries_missing() {
             None => Found::Skipped("no display session (DISPLAY, WAYLAND_DISPLAY)"),
             Some(missing) if missing.is_empty() => Found::Ok("all found".into()),
-            Some(missing) => Found::Missing(missing.join(", ")),
+            Some(missing) => Lack::missing("missing", missing.join(", ")),
         }
     }
     #[cfg(not(target_os = "linux"))]
@@ -301,11 +381,54 @@ fn renderer() -> Found {
     {
         match crate::renderer::probe() {
             Ok(adapter) => Found::Ok(adapter),
-            Err(why) => Found::Missing(why),
+            Err(why) => Lack::missing("missing", why),
         }
     }
     #[cfg(not(all(windows, gpu)))]
     Found::Skipped("OpenGL is asked when the window opens")
+}
+
+/// The helpers' folder (`tools` in the data folder): where MDM downloads and keeps yt-dlp, ffmpeg,
+/// Node.js and Mesa's llvmpipe, and runs them from. It must be there or makeable, take a file
+/// ([`helpers_in`]), and, on Linux and macOS, let programs run (a drive mounted `noexec` doesn't:
+/// unix.rs `mounted_noexec`). Windows can't tell whether a policy or an antivirus would stop a
+/// program there without running one: not asked.
+fn helpers() -> Found {
+    // Where they belong: the start check finds another place itself when this one fails
+    // (startcheck.rs, mdm_ipc::writable).
+    match mdm_tools::own_tools_dir() {
+        Some(dir) => helpers_in(&dir),
+        None => Lack::missing("no-data-folder", "MDM has no data folder"),
+    }
+}
+
+/// [`helpers_in`] as a test of a place for mdm_ipc::writable: why it can't be used.
+pub fn helpers_usable(dir: &std::path::Path) -> Result<(), String> {
+    match helpers_in(dir) {
+        Found::Missing(l) => Err(l.detail),
+        _ => Ok(()),
+    }
+}
+
+/// [`helpers`] for the folder `dir`: made if it isn't there, a small file written and removed.
+pub fn helpers_in(dir: &std::path::Path) -> Found {
+    let shown = dir.display();
+    if let Err(e) = std::fs::create_dir_all(dir) {
+        return Lack::missing("not-writable", format!("{shown} can't be made: {e}"));
+    }
+    let probe = dir.join(format!(".mdm-write-check-{}", std::process::id()));
+    if let Err(e) = std::fs::write(&probe, b"MDM") {
+        return Lack::missing("not-writable", format!("{shown} takes no file: {e}"));
+    }
+    let _ = std::fs::remove_file(&probe);
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    if crate::unix::mounted_noexec(dir) == Some(true) {
+        return Lack::missing(
+            "noexec",
+            format!("{shown} is on a drive mounted noexec: no program runs from it"),
+        );
+    }
+    Found::Ok(format!("{shown} can be used"))
 }
 
 #[cfg(test)]
@@ -347,7 +470,7 @@ mod tests {
         assert_eq!(code(&results), OK);
         assert_eq!(
             line(&results, OK),
-            "mdm-self-check/1 code=0 missing= runtime=ok libraries=ok renderer=ok"
+            "mdm-self-check/1 code=0 missing= runtime=ok libraries=ok renderer=ok helpers=ok"
         );
     }
 
@@ -365,7 +488,7 @@ mod tests {
         let results = vec![
             (need("runtime"), ok()),
             (need("libraries"), Found::Skipped("not here")),
-            (need("renderer"), Found::Missing("no adapter".into())),
+            (need("renderer"), Lack::missing("missing", "no adapter")),
         ];
         assert_eq!(code(&results), 12);
         assert_eq!(
@@ -377,9 +500,9 @@ mod tests {
     #[test]
     fn the_first_missing_wins_and_all_are_listed() {
         let results = vec![
-            (need("runtime"), Found::Missing("x".into())),
+            (need("runtime"), Lack::missing("missing", "x")),
             (need("libraries"), ok()),
-            (need("renderer"), Found::Missing("y".into())),
+            (need("renderer"), Lack::missing("missing", "y")),
         ];
         assert_eq!(code(&results), 10);
         assert!(line(&results, 10).contains(" missing=runtime,renderer "));
@@ -393,7 +516,7 @@ mod tests {
         ];
         assert_eq!(code(&unknown), UNFINISHED);
         let both = vec![
-            (need("runtime"), Found::Missing("x".into())),
+            (need("runtime"), Lack::missing("missing", "x")),
             (need("renderer"), Found::Unknown("slow".into())),
         ];
         assert_eq!(code(&both), 10);
@@ -432,6 +555,36 @@ mod tests {
         }
         let found = within(Instant::now() + Duration::from_secs(30), fails);
         assert_eq!(found, Found::Unknown("the check failed".into()));
+    }
+
+    #[test]
+    fn every_row_is_asked_somewhere_and_the_renderer_not_at_start() {
+        assert!(NEEDS.iter().all(|n| n.at_start || n.in_self_check));
+        assert!(!need("renderer").at_start);
+        // What needs the data folder never runs in --self-check.
+        assert!(!need("helpers").in_self_check);
+    }
+
+    #[test]
+    fn a_usable_helpers_folder_is_made_and_left_clean() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("data").join("tools");
+        assert!(matches!(helpers_in(&dir), Found::Ok(_)));
+        assert!(dir.is_dir());
+        // The probe file is gone.
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_helpers_folder_that_cant_be_made_says_so() {
+        let tmp = tempfile::tempdir().unwrap();
+        // A file where the folder's parent should be: nothing can be made under it.
+        let file = tmp.path().join("data");
+        std::fs::write(&file, b"not a folder").unwrap();
+        match helpers_in(&file.join("tools")) {
+            Found::Missing(l) => assert_eq!(l.cause, "not-writable"),
+            f => panic!("{f:?}"),
+        }
     }
 
     /// The checks that open no device answer on any computer (what they find depends on it).

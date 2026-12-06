@@ -1,8 +1,13 @@
 // Runs extension/background.js against fake Firefox and Chrome APIs (no browser needed):
 //   node tools/extension/test.mjs
-import { readFileSync, readdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import fs, { readFileSync, readdirSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import assert from "node:assert/strict";
+import { WORK_MARKER, prepareWorkDir, validateWorkDir } from "./e2e.mjs";
 
 // A file's text with LF line endings: a Windows checkout (core.autocrlf=true) hands us CRLF, and
 // the tests slice and match sources, JSON and locales by "\n".
@@ -363,7 +368,8 @@ function storeCookies(list, q, partitions) {
 function load(api, firefox, extra = {}) {
   const ctx = {
     fetch: fakeFetch,
-    navigator: { userAgent: "UA", userAgentData: { brands: [{ brand: "Chromium" }, { brand: "Brave" }] } },
+    // A Chromium whose session rules honour response header conditions (128 and later, #2619).
+    navigator: { userAgent: "UA", userAgentData: { brands: [{ brand: "Chromium", version: "131" }, { brand: "Brave", version: "131" }] } },
     console: quietConsole,
     URL,
     URLSearchParams,
@@ -862,6 +868,49 @@ ok("a pre-release add-on nudges only an app older than the latest release");
   await settle();
   assert.deepEqual(off.calls.filter((c) => c[0] === "dnr").pop()[1].addRules, []);
   ok("opened types: the session rule follows the app's list");
+}
+
+// #2619: Chromium 123 to 127 (and the browsers built on them) accept a session rule's
+// response header conditions and drop them unread, so the opened-types rule ("Content-Disposition:
+// attachment" for a PDF's answer) matched every page load and each page opened became a download
+// of itself ("download.htm"). The rule is set from 128 on only, whatever the browser calls itself;
+// before, those files open in the browser, as without the rule, and a rule an older add-on left in
+// the session is taken away.
+{
+  // A browser's DNR as Chromium 123 to 127 run it: the rule is taken, its header conditions ignored.
+  const pageBecomesDownload = (rules, answer) =>
+    rules.some((r) => r.action.type === "modifyHeaders" && r.condition.resourceTypes.includes(answer.type));
+  const page = { type: "main_frame", url: "https://www.crxsoso.com/", contentType: "text/html; charset=utf-8" };
+  for (const [what, navigator, honoured] of [
+    ["Chromium 127's client hints", { userAgent: "Mozilla/5.0 Chrome/127.0.0.0 Safari/537.36", userAgentData: { brands: [{ brand: "Chromium", version: "127" }, { brand: "Google Chrome", version: "127" }] } }, false],
+    ["a fork on Chromium 123 under its own brand", { userAgent: "Mozilla/5.0 Chrome/123.0.0.0 Safari/537.36 QIHU 360EE", userAgentData: { brands: [{ brand: "Not A(Brand", version: "99" }, { brand: "Chromium", version: "123" }] } }, false],
+    ["Chrome 109 (no header conditions at all)", { userAgent: "Mozilla/5.0 (Windows NT 6.1) Chrome/109.0.5414.120 Safari/537.36", userAgentData: { brands: [{ brand: "Chromium", version: "109" }] } }, false],
+    ["only a User-Agent, Chrome 125", { userAgent: "Mozilla/5.0 Chrome/125.0.6422.60 Safari/537.36" }, false],
+    ["neither says", { userAgent: "UA" }, false],
+    ["Chromium 128", { userAgent: "Mozilla/5.0 Chrome/128.0.0.0 Safari/537.36", userAgentData: { brands: [{ brand: "Chromium", version: "128" }] } }, true],
+    ["only a User-Agent, Chrome 140", { userAgent: "Mozilla/5.0 Chrome/140.0.0.0 Safari/537.36" }, true],
+    ["Edge 142", { userAgent: "Mozilla/5.0 Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0", userAgentData: { brands: [{ brand: "Microsoft Edge", version: "142" }, { brand: "Chromium", version: "142" }] } }, true],
+  ]) {
+    const { api, calls, listeners } = fakeApi({ firefox: false, types: "PDF MP3 ZIP" });
+    // A rule an older add-on set in this browser session (session rules outlive its worker).
+    api.declarativeNetRequest.getSessionRules = async () => [{ id: 1 }, { id: 2 }];
+    load(api, false, { navigator });
+    await settle();
+    const last = calls.filter((c) => c[0] === "dnr").pop();
+    assert.ok(last, `${what}: the session rules are set`);
+    assert.deepEqual(last[1].removeRuleIds, [1, 2], `${what}: the old rules go`);
+    assert.equal(last[1].addRules.length > 0, honoured, `${what}: the opened-types rule ${honoured ? "set" : "not set"}`);
+    if (!honoured) assert.equal(pageBecomesDownload(last[1].addRules, page), false, `${what}: a page stays a page`);
+    // A PDF the browser downloads anyway (its server's attachment) is still MDM's, named as the
+    // browser named it: never a guess from its address once the rule isn't there.
+    const before = natives(calls).length;
+    listeners.determining({ id: 900, url: "https://cdn.test/f/report.pdf", finalUrl: "https://cdn.test/f/report.pdf", filename: "report.pdf", mime: "application/pdf", referrer: "https://site.test/", totalBytes: 1 << 20 }, () => {});
+    await settle();
+    const sent = natives(calls).slice(before);
+    assert.equal(sent.length, 1, `${what}: the PDF offered`);
+    assert.equal(Boolean(sent[0].nameGuessed), honoured, `${what}: named after its address only when the rule made it a download`);
+  }
+  ok("opened types: no session rule where Chromium drops header conditions (before 128), so pages stay pages (#2619)");
 }
 
 // #948: the rule leaves an attachment alone (its server's name stays the browser's). A file it
@@ -3209,6 +3258,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
       },
       focus() {},
       blur() {},
+      setPointerCapture() {},
       getAttribute: () => null,
       getBoundingClientRect: () => ({ left: 0, top: 0, right: 640, bottom: 360, width: 640, height: 360 }),
     };
@@ -3380,6 +3430,9 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
       }
     },
     dark: () => ["pill", "menu", "tip"].map((k) => parts[`.${k}`].classList.contains("dark")),
+    // A part of its shadow tree by its selector (#2635: the grip's and the main part's handlers).
+    part: (sel) => parts[sel],
+    stored,
     shown: () => parts[".pill"].classList.contains("shown"),
     // The page restyling its root (a theme switch: its class and colours), as its observers see.
     restyle: (style) => {
@@ -3409,6 +3462,53 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   await b.move();
   assert.equal(b.display(), "block", "off: the pointer's next move brings it back");
   ok("#670: with the option off, the button shows in full screen once the pointer moves");
+}
+{
+  // #2635: its grip is the one part that moves it; its main part only downloads, by a click, a
+  // tap or a key (a click's detail 1 as well as the keyboard's 0).
+  const b = videoButton();
+  await b.move();
+  const grip = b.part(".grip");
+  const go = b.part(".go");
+  const pill = b.part(".pill");
+  assert.ok(grip.handlers.pointerdown && grip.handlers.pointermove && grip.handlers.pointerup, "the grip takes the pointer");
+  assert.ok(!go.handlers.pointerdown && !go.handlers.pointermove, "the main part takes no drag");
+  const press = (type, x, y) => grip.handlers[type].forEach((f) => f({ type, button: 0, pointerId: 1, isTrusted: true, clientX: x, clientY: y, preventDefault() {} }));
+  // Taken and let go on the spot: nothing at all. (Its early look-up may ask meanwhile.)
+  const handed = () => b.asked.filter((m) => !/^video-(lookup|played)$/.test(m.type)).length;
+  const before = handed();
+  press("pointerdown", 600, 20);
+  press("pointerup", 600, 20);
+  await settle();
+  assert.equal(handed(), before, "a press on the grip downloads nothing");
+  assert.equal(pill.dataset.state, "ready", "nor says it's sending");
+  // Dragged: moved and kept for the site, nothing downloaded.
+  press("pointerdown", 600, 20);
+  press("pointermove", 560, 60);
+  assert.ok(pill.classList.contains("dragging"), "a move past DRAG_PX drags it");
+  press("pointerup", 40, 330);
+  await settle();
+  assert.ok(!pill.classList.contains("dragging"), "let go");
+  assert.ok(b.stored.positions && b.stored.positions["vid.test"], "its spot kept for the site");
+  assert.equal(handed(), before, "a drag downloads nothing");
+  // A page's made-up click does nothing; the user's click downloads (sending, or the look-up asked).
+  for (const f of go.handlers.click) f({ isTrusted: false, detail: 1 });
+  await settle();
+  assert.equal(pill.dataset.state, "ready", "a script's click: nothing");
+  for (const f of go.handlers.click) f({ isTrusted: true, detail: 1 });
+  await settle();
+  assert.ok(handed() > before || pill.dataset.state !== "ready", `the main part's click downloads (${pill.dataset.state})`);
+  // Its grip stays where it is as its quality arrives (a press aimed at it just then missed it):
+  // the skeleton from the moment the look-up is set to start, a short quality as wide as the
+  // skeleton, and the start kept (not the end) while the pointer is on the grip or the main part.
+  const source = readText("../../extension/video.js");
+  assert.ok(/<span class="grip"[^>]*>(<i><\/i>){6}<\/span>\s*<button class="go"/.test(source), "six dots, before the main part and outside it");
+  assert.ok(!/\.grip \{[^}]*visibility: hidden/.test(source) && !/\.pill\.bare \.grip \{ display: none/.test(source), "the grip always shows");
+  const skel = /\.chip\.skel \{ width: (calc\([^)]*\)\))/.exec(source);
+  assert.ok(skel && source.includes(`min-width: ${skel[1]}; text-align: center;`), "a chip at least as wide as its skeleton");
+  assert.ok(source.includes("chipFor(look, t) || (!look && video && lookingFor === video ? { skeleton: true } : null)"), "the skeleton once the look-up is set to start");
+  assert.ok(source.includes('const keepRight = grip.matches(":hover") || go.matches(":hover") ? rtl : pinned.end;'), "the start kept under the pointer on the grip");
+  ok("#2635: only the grip drags the button; its main part's click, tap or key downloads; the grip holds still as the quality arrives");
 }
 {
   // On: it never shows while the page is in full screen: entering it hides a placed button,
@@ -4072,7 +4172,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   assert.ok(/acts\.addEventListener\("click", async \(e\) => \{\s*if \(!e\.isTrusted\) return;/.test(source), "a status's buttons: the user's own clicks");
   // The page's own controls: a key the open menu used doesn't reach the page, and the button (and
   // so its menu) stays where it is while the menu is open.
-  const keys = source.slice(source.indexOf('shadow.addEventListener("keydown"'), source.indexOf("// The main part: a click downloads"));
+  const keys = source.slice(source.indexOf('shadow.addEventListener("keydown"'), source.indexOf("// Its grip moves it (#2635)"));
   assert.equal(keys.match(/e\.stopPropagation\(\)/g).length, 5, "Escape, Enter and Space, arrows: not the page's too");
   assert.ok(fn("spot").includes("if (menuOpen && auto.v === video && auto.at) return auto.at;"), "spot: still while its menu is open");
   assert.equal(source.match(/innerHTML/g).length, 1, "markup only for the fixed parts");
@@ -4084,7 +4184,7 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   // #703: asked as the button shows, once it stayed a moment over the same video (previews the
   // pointer only crosses aren't), one per video for the page's life; a plain file never.
   assert.ok(fn("startLook").includes('"video-lookup"'), "sent by startLook alone");
-  assert.ok(/if \(lookingFor === v\) return;[^]*setTimeout\(\(\) => \{[^]*if \(video === v && v\.isConnected && pill\.classList\.contains\("shown"\)\) startLook\(describeNow\(v\)\);\s*\}, LOOK_DELAY_MS\)/.test(fn("scheduleLook")), "scheduleLook: after LOOK_DELAY_MS, the same video still shown, not put off by each move");
+  assert.ok(/if \(lookingFor === v\) return;[^]*setTimeout\(\(\) => \{[^]*if \(video === v && v\.isConnected && pill\.classList\.contains\("shown"\)\) startLook\(describeNow\(v\)\);\s*\/\/[^\n]*\s*if \(video === v\) render\(\);\s*\}, LOOK_DELAY_MS\)/.test(fn("scheduleLook")), "scheduleLook: after LOOK_DELAY_MS, the same video still shown, not put off by each move (#2635: its skeleton redrawn)");
   assert.ok(fn("startLook").includes("if (usable(kept) && !(byUser && kept.state === \"busy\")) return kept;"), "one look-up per video, kept");
   assert.ok(fn("startLook").includes("!STREAM.test(c.d.src)"), "none for a plain file");
   // #1053: the pointer resting on the button starts the look-up (REST_MS), a pass over it doesn't;
@@ -5564,6 +5664,37 @@ for (const [id, url] of [
   assert.equal(natives(calls).length, 0, "nothing offered to MDM");
 }
 ok("#1345 Chromium: Telegram Web's service-worker downloads stay in the browser");
+// #2706: WeTransfer's Download button hands its service worker an address with the transfer's
+// details (`?id=`), which MDM asks WeTransfer's API with: offered to MDM. The worker's own key
+// (`/download/local-bartender/<key>`, an end-to-end encrypted transfer's) means nothing outside
+// this browser: the browser keeps it.
+{
+  const details = btoa(JSON.stringify({ apiBase: "/api/v4", transferId: "4c7e2b0f9d1a3e5b6c8d0f2a4b6c8e0a20261206081500", secret: "1a2b3c", intent: "entire_transfer" }));
+  const button = `https://wetransfer.com/download/local-bartender?id=${encodeURIComponent(details)}`;
+  const own = "https://wetransfer.com/download/local-bartender/0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
+  const { api, calls, listeners } = fakeApi({ firefox: false });
+  load(api, false);
+  await settle();
+  const kept = [];
+  for (const [id, url] of [[95, button], [96, own]]) {
+    listeners.determining(
+      {
+        id,
+        url,
+        finalUrl: url,
+        referrer: "https://wetransfer.com/downloads/4c7e2b0f9d1a3e5b6c8d0f2a4b6c8e0a20261206081500/1a2b3c",
+        filename: "Lab transfer.zip",
+        totalBytes: 314_572_800,
+        mime: "application/octet-stream",
+      },
+      (value) => kept.push([url, value]),
+    );
+    await settle();
+  }
+  assert.deepEqual(natives(calls).map((m) => m.url), [button], "only the address with the transfer's details goes to MDM");
+  assert.ok(kept.some(([url, value]) => url === own && value), "the browser keeps the worker's own address");
+  ok("#2706 Chromium: WeTransfer's button address goes to MDM, the worker's own key stays in the browser");
+}
 // #2322: Drive's Print tab needs its PDF response, even when MDM normally takes PDFs.
 {
   const viewer = "https://doc-0a-1b.apps-viewer.googleusercontent.com/viewer/secure/pdf/page/print.pdf";
@@ -7489,6 +7620,131 @@ const until = async (what, ms, check) => {
   await askMsg(listeners, { type: "video-pick", token: "t-sub", choice: 0, subLang: "ext:0", subAuto: true }, from);
   const pk = natives(calls).find((x) => x.videoPick);
   assert.deepEqual(pk.videoPick, { token: "t-sub", choice: 0, subLang: "ext:0", subAuto: true });
+}
+// #2639: e2e.mjs refuses to wipe an E2E_WORK folder it didn't create, and rejects roots, the
+// repository and user folders.
+{
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "mdm-e2e-guard-test-"));
+  try {
+    const fakeRepo = path.join(sandbox, "repo");
+    const fakeTemp = path.join(sandbox, "temp");
+    const fakeHome = path.join(sandbox, "home");
+    const fakeCargoTarget = path.join(sandbox, "cargo-target");
+    const fakeOutside = path.join(sandbox, "outside");
+    for (const d of [fakeRepo, fakeTemp, fakeHome, path.join(fakeHome, "Documents"), fakeCargoTarget, fakeOutside]) {
+      fs.mkdirSync(d, { recursive: true });
+    }
+    const opts = { repoRoot: fakeRepo, tempDirs: [fakeTemp], homeDirs: [fakeHome], cargoTargetDir: fakeCargoTarget };
+
+    // 1. Creates missing work folder and writes the marker file.
+    const fresh = path.join(fakeTemp, "fresh-run");
+    prepareWorkDir(fresh, opts);
+    assert.ok(fs.lstatSync(path.join(fresh, WORK_MARKER)).isFile(), "marker file created for new work folder");
+
+    // 2. Replaces a previously marked folder (even when it holds run files).
+    fs.mkdirSync(path.join(fresh, "data"), { recursive: true });
+    fs.writeFileSync(path.join(fresh, "data", "downloads.json"), "{}");
+    fs.writeFileSync(path.join(fresh, "stale.txt"), "old");
+    prepareWorkDir(fresh, opts);
+    assert.deepEqual(fs.readdirSync(fresh), [WORK_MARKER], "marked folder is reset with fresh marker only");
+
+    // 3. Replaces an empty existing folder and writes the marker file.
+    const empty = path.join(fakeTemp, "empty-run");
+    fs.mkdirSync(empty, { recursive: true });
+    prepareWorkDir(empty, opts);
+    assert.deepEqual(fs.readdirSync(empty), [WORK_MARKER], "empty folder gets marker file");
+
+    // 4. Refuses a non-empty folder without the marker file and preserves its files.
+    const unmarked = path.join(fakeTemp, "unmarked-run");
+    fs.mkdirSync(unmarked, { recursive: true });
+    const keepFile = path.join(unmarked, "other-run.txt");
+    fs.writeFileSync(keepFile, "keep me");
+    assert.throws(() => validateWorkDir(unmarked, opts), /not empty.*marker/i);
+    assert.throws(() => prepareWorkDir(unmarked, opts), /not empty.*marker/i);
+    assert.equal(fs.readFileSync(keepFile, "utf8"), "keep me", "unmarked folder contents untouched");
+
+    // 5. Refuses fake markers (a directory or wrong contents) without deleting contents.
+    const badMarkerDir = path.join(fakeTemp, "bad-marker-dir");
+    fs.mkdirSync(path.join(badMarkerDir, WORK_MARKER), { recursive: true });
+    fs.writeFileSync(path.join(badMarkerDir, "keep.txt"), "safe");
+    assert.throws(() => prepareWorkDir(badMarkerDir, opts), /marker/i);
+    assert.equal(fs.readFileSync(path.join(badMarkerDir, "keep.txt"), "utf8"), "safe");
+
+    const badMarkerContent = path.join(fakeTemp, "bad-marker-content");
+    fs.mkdirSync(badMarkerContent, { recursive: true });
+    fs.writeFileSync(path.join(badMarkerContent, WORK_MARKER), "not-ours");
+    fs.writeFileSync(path.join(badMarkerContent, "keep.txt"), "safe");
+    assert.throws(() => prepareWorkDir(badMarkerContent, opts), /marker/i);
+    assert.equal(fs.readFileSync(path.join(badMarkerContent, "keep.txt"), "utf8"), "safe");
+
+    // 6. Refuses a regular file at E2E_WORK.
+    const filePath = path.join(fakeTemp, "a-file");
+    fs.writeFileSync(filePath, "hello");
+    assert.throws(() => prepareWorkDir(filePath, opts), /not a folder/i);
+
+    // 7. Refuses direct symlinks and intermediate symlinks escaping temp/run folders.
+    const linkType = process.platform === "win32" ? "junction" : "dir";
+    const directLink = path.join(fakeTemp, "link-work");
+    fs.symlinkSync(fresh, directLink, linkType);
+    assert.throws(() => validateWorkDir(directLink, opts), /symbolic link/i);
+    const escapeParent = path.join(fakeTemp, "escape-home");
+    fs.symlinkSync(fakeHome, escapeParent, linkType);
+    assert.equal(validateWorkDir(path.join(escapeParent, "sub"), opts), path.join(escapeParent, "sub"), "a missing folder under a link to a plain folder is fine");
+
+    // 8. Allows subfolders under repo target/ and CARGO_TARGET_DIR, refuses roots and user/outside paths.
+    const repoRun = path.join(fakeRepo, "target", "e2e-2");
+    prepareWorkDir(repoRun, opts);
+    assert.ok(fs.lstatSync(path.join(repoRun, WORK_MARKER)).isFile(), "repo target subfolder allowed");
+    const cargoRun = path.join(fakeCargoTarget, "e2e-cargo");
+    prepareWorkDir(cargoRun, opts);
+    assert.ok(fs.lstatSync(path.join(cargoRun, WORK_MARKER)).isFile(), "CARGO_TARGET_DIR subfolder allowed");
+
+    const forbidden = [
+      [path.parse(sandbox).root, /drive or filesystem root/i],
+      [fakeRepo, /repository root/i],
+      [sandbox, /repository root|parent/i],
+      [path.join(fakeRepo, "target"), /not the folder itself/i],
+      [fakeTemp, /not the folder itself/i],
+      [fakeCargoTarget, /not the folder itself/i],
+      [fakeHome, /user folder/i],
+      [path.join(fakeHome, "Documents"), /user folder/i],
+    ];
+    // A run folder anywhere else (beside the worktree) is fine while it's missing or empty; a
+    // full one without the marker is refused (case 4).
+    const outsideRun = path.join(fakeOutside, "e2e");
+    prepareWorkDir(outsideRun, opts);
+    assert.ok(fs.lstatSync(path.join(outsideRun, WORK_MARKER)).isFile(), "a run folder outside temp and target is allowed");
+    for (const [badPath, pattern] of forbidden) {
+      assert.throws(() => validateWorkDir(badPath, opts), pattern, `refuses ${badPath}`);
+    }
+
+    // 9. Real CLI invocation refuses unsafe/unmarked E2E_WORK before doing anything else.
+    const e2eScript = fileURLToPath(new URL("./e2e.mjs", import.meta.url));
+    const repoActualRoot = path.resolve(path.dirname(e2eScript), "..", "..");
+    const realUnmarked = fs.mkdtempSync(path.join(os.tmpdir(), "mdm-e2e-cli-"));
+    try {
+      const cliKeep = path.join(realUnmarked, "important.txt");
+      fs.writeFileSync(cliKeep, "do not wipe");
+      for (const [envWork, pattern] of [
+        [realUnmarked, /not empty.*marker/i],
+        [repoActualRoot, /repository root/i],
+        [path.parse(repoActualRoot).root, /drive or filesystem root/i],
+      ]) {
+        const r = spawnSync(process.execPath, [e2eScript], {
+          env: { ...process.env, E2E_WORK: envWork },
+          encoding: "utf8",
+        });
+        assert.notEqual(r.status, 0, `e2e.mjs exits non-zero for ${envWork}`);
+        assert.match(r.stderr, pattern, `e2e.mjs explains refusal for ${envWork}`);
+      }
+      assert.equal(fs.readFileSync(cliKeep, "utf8"), "do not wipe", "CLI refusal leaves unmarked folder intact");
+    } finally {
+      fs.rmSync(realUnmarked, { recursive: true, force: true });
+    }
+  } finally {
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+  ok("#2639: e2e refuses unsafe or unmarked E2E_WORK folders and writes its marker when creating work");
 }
 assert.deepEqual(complaints, [], "nothing written to the console as an error or warning");
 

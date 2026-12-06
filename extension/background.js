@@ -2993,6 +2993,25 @@ function colabRuntimeProxy(...urls) {
   });
 }
 
+// #2706: WeTransfer's service worker serves an end-to-end encrypted transfer (and, where the site
+// turns it on, any transfer) under `/download/local-bartender/<key>`, a key that lives only in the
+// worker's memory and whose decryption key never leaves the page: nothing outside this browser
+// can download it, so the browser keeps it. Its other address (`...local-bartender?id=...`)
+// carries the transfer's details, which MDM asks WeTransfer's API with: that one is offered.
+function weTransferWorkerOnly(...urls) {
+  return urls.some((value) => {
+    if (!value) return false;
+    try {
+      const u = new URL(value);
+      const host = u.hostname.toLowerCase();
+      return (host === "wetransfer.com" || host.endsWith(".wetransfer.com"))
+        && /^\/download\/local-bartender\/[^/]+$/.test(u.pathname);
+    } catch {
+      return false;
+    }
+  });
+}
+
 // The file name to offer the app the download under (`{name}`), or why Options leave it to
 // the browser (`{left, name}`), or null: the browser keeps it and there is nothing to say (not a
 // web address, paused, Alt held, a form that can't be posted again, MDM not reached).
@@ -3006,6 +3025,7 @@ async function candidate(item, url, clicked = false) {
   if (DRIVE_PRINT_PDF.test(first) || DRIVE_PRINT_PDF.test(url)) return null;
   if (colabRuntimeProxy(first, url)) return null;
   if (telegramWebStream(first, url)) return null;
+  if (weTransferWorkerOnly(first, url)) return null;
   const r = await currentRules();
   if (!r) return null;
   const name = (item.filename || "").split(/[\\/]/).pop() || url.split(/[?#]/)[0].split("/").pop() || "";
@@ -3282,8 +3302,28 @@ function excludedHosts() {
   return hosts;
 }
 
+// The Chromium this runs on, its major version: the client hints' "Chromium" brand (Edge, Brave,
+// Opera and the forks name it beside their own), else the User-Agent's "Chrome/NNN"; 0 when neither
+// says.
+function chromiumMajor() {
+  const nav = globalThis.navigator || {};
+  const brand = ((nav.userAgentData && nav.userAgentData.brands) || []).find((b) => b.brand === "Chromium");
+  const ua = /\bChrom(?:e|ium)\/(\d+)\./.exec(nav.userAgent || "");
+  return parseInt((brand && brand.version) || (ua && ua[1]) || "0", 10) || 0;
+}
+
+// The first Chromium that honours a rule's response header conditions. From 123 to 127 it takes
+// them and drops them unread (header matching sat behind a flag that is off by default, and 127
+// kept it off on its stable channel whatever the flag): the rule below then matched every answer
+// to a page load, and every page opened became a download of itself ("download.htm", #2619), in
+// Chrome and in the browsers built on those versions (several Chinese browsers). Before 123 it refuses
+// them (`updateSessionRules` throws). So the rule is set from 128 on only; before, the browser
+// shows or plays those files itself, as it does without the rule.
+const HEADER_CONDITIONS = 128;
+
 function openedMimes(r) {
   if (!r || !r.capture || !r.opened) return [];
+  if (!FIREFOX && !SAFARI && chromiumMajor() < HEADER_CONDITIONS) return [];
   const listed = new Set(r.types.split(/\s+/).map((s) => s.toUpperCase()));
   return [...new Set(Object.entries(OPENED).flatMap(([k, m]) => (listed.has(k) ? m : [])))];
 }
@@ -3325,7 +3365,7 @@ async function syncOpenedRule() {
       }] : [],
     });
   } catch {
-    // A browser without header conditions (Chrome before 128): it opens them as before.
+    // Session rules refused: the browser opens them as before.
   }
 }
 

@@ -29,7 +29,17 @@ pub fn torrent_file_identity(file: &std::fs::File) -> std::io::Result<[u64; 5]> 
         )
     } == 0
     {
-        return Err(std::io::Error::last_os_error());
+        let e = std::io::Error::last_os_error();
+        // Windows 7 has no FileIdInfo (Windows 8 and later) and refuses it as an invalid
+        // parameter: no file had an identity there, so every start of a torrent, a Resume after
+        // Pause too, asked about MDM's own files (#2648). Its file index then ([`file_index`]).
+        if !(cfg!(target_vendor = "win7")
+            && e.raw_os_error()
+                == Some(windows_sys::Win32::Foundation::ERROR_INVALID_PARAMETER as i32))
+        {
+            return Err(e);
+        }
+        id = file_index(file)?;
     }
     // SAFETY: the live handle and correctly sized output are valid for FileBasicInfo.
     if unsafe {
@@ -53,6 +63,33 @@ pub fn torrent_file_identity(file: &std::fs::File) -> std::io::Result<[u64; 5]> 
         basic.CreationTime as u64,
         0,
     ])
+}
+
+/// The file's volume and index as `FileIdInfo` gives them, from `GetFileInformationByHandle`
+/// (Windows XP and later), for Windows 7, which lacks `FileIdInfo`. On NTFS, the only file system
+/// [`keeps_file_ids`] lets through there (ReFS came with Windows 8), the index is the file's
+/// 64-bit reference number, `FileIdInfo`'s first 8 bytes on later Windows; the volume is the
+/// 32-bit serial number.
+#[cfg_attr(not(any(target_vendor = "win7", test)), allow(dead_code))]
+fn file_index(
+    file: &std::fs::File,
+) -> std::io::Result<windows_sys::Win32::Storage::FileSystem::FILE_ID_INFO> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, FILE_ID_INFO, GetFileInformationByHandle,
+    };
+    // SAFETY: every field of this output structure admits zero.
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { zeroed() };
+    // SAFETY: the file owns a live handle and info is a writable output structure.
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let index = (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow);
+    // SAFETY: every field of this output structure admits zero.
+    let mut id: FILE_ID_INFO = unsafe { zeroed() };
+    id.VolumeSerialNumber = u64::from(info.dwVolumeSerialNumber);
+    id.FileId.Identifier[..8].copy_from_slice(&index.to_le_bytes());
+    Ok(id)
 }
 
 /// Whether the file's volume is NTFS or ReFS, where a file's index is its own and a recreated
@@ -84,6 +121,69 @@ fn keeps_file_ids(file: &std::fs::File) -> bool {
     let end = name.iter().position(|c| *c == 0).unwrap_or(name.len());
     let name = String::from_utf16_lossy(&name[..end]);
     name.eq_ignore_ascii_case("NTFS") || name.eq_ignore_ascii_case("ReFS")
+}
+
+#[cfg(test)]
+mod file_index_tests {
+    use super::*;
+
+    /// `FileIdInfo` as Windows 8 and later give it.
+    fn file_id_info(file: &std::fs::File) -> windows_sys::Win32::Storage::FileSystem::FILE_ID_INFO {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_ID_INFO, FileIdInfo, GetFileInformationByHandleEx,
+        };
+        // SAFETY: every field of this output structure admits zero.
+        let mut id: FILE_ID_INFO = unsafe { zeroed() };
+        // SAFETY: the file owns a live handle and id is a writable output structure.
+        let ok = unsafe {
+            GetFileInformationByHandleEx(
+                file.as_raw_handle(),
+                FileIdInfo,
+                (&mut id as *mut FILE_ID_INFO).cast(),
+                size_of::<FILE_ID_INFO>() as u32,
+            )
+        };
+        assert_ne!(ok, 0, "{}", std::io::Error::last_os_error());
+        id
+    }
+
+    /// #2648: Windows 7's file index (no `FileIdInfo` there) is the number `FileIdInfo` gives on
+    /// NTFS: the same file opened again has it, another file has another, and the volume is
+    /// the serial number's 32 bits.
+    #[test]
+    fn windows_7s_file_index_is_file_id_infos_on_ntfs() {
+        let dir = tempfile::tempdir().unwrap();
+        let (a, b) = (dir.path().join("a.bin"), dir.path().join("b.bin"));
+        let fa = std::fs::File::create(&a).unwrap();
+        let fb = std::fs::File::create(&b).unwrap();
+        if !keeps_file_ids(&fa) {
+            eprintln!("the temporary folder isn't on NTFS or ReFS: not checked");
+            return;
+        }
+        let new = file_id_info(&fa);
+        let old = file_index(&fa).unwrap();
+        // ReFS's ids are 128 bits; NTFS's fill the first 8 bytes.
+        if new.FileId.Identifier[8..] != [0; 8] {
+            eprintln!("a ReFS volume: not checked");
+            return;
+        }
+        assert_eq!(old.FileId.Identifier, new.FileId.Identifier);
+        assert_ne!(old.FileId.Identifier, [0; 16]);
+        assert_eq!(
+            old.VolumeSerialNumber,
+            new.VolumeSerialNumber & u64::from(u32::MAX)
+        );
+        let again = std::fs::File::open(&a).unwrap();
+        assert_eq!(
+            file_index(&again).unwrap().FileId.Identifier,
+            old.FileId.Identifier
+        );
+        assert_ne!(
+            file_index(&fb).unwrap().FileId.Identifier,
+            old.FileId.Identifier
+        );
+    }
 }
 
 pub fn torrent_file_identity_at(path: &std::path::Path) -> std::io::Result<[u64; 5]> {
@@ -877,7 +977,7 @@ pub fn source_address(dst: std::net::IpAddr) -> Option<std::net::IpAddr> {
 /// Cheap: only our own windows are touched, once each.
 pub fn keep_from_foreground() {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetWindowThreadProcessId, IsWindowVisible, WS_EX_NOACTIVATE,
+        GetWindowThreadProcessId, IsWindowVisible, SendMessageW, WM_NCACTIVATE, WS_EX_NOACTIVATE,
     };
     unsafe extern "system" fn cb(hwnd: HWND, lparam: LPARAM) -> windows_sys::core::BOOL {
         let pid = lparam as u32;
@@ -889,6 +989,11 @@ pub fn keep_from_foreground() {
                 let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
                 if ex & WS_EX_NOACTIVATE == 0 {
                     SetWindowLongPtrW(hwnd, GWL_EXSTYLE, (ex | WS_EX_NOACTIVATE) as isize);
+                }
+                // Pictures (MDM_TEST_ACTIVE): the system's own title bar drawn as the active
+                // window's too, as winui::caption does for the bars MDM draws.
+                if crate::test_active() {
+                    SendMessageW(hwnd, WM_NCACTIVATE, 1, 0);
                 }
             }
         }
@@ -1255,13 +1360,56 @@ fn inside(r: &[i32; 4], x: i32, y: i32) -> bool {
     x >= r[0] && x < r[2] && y >= r[1] && y < r[3]
 }
 
+/// The top rows of a resizable window's client that are its sizing frame ([`sizable_client`]):
+/// `band` pixels high across the client's `width` (none: [`TopEdge::NONE`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct TopEdge {
+    band: i32,
+    width: i32,
+}
+
+impl TopEdge {
+    /// A fixed window's, or a maximized one's (its frame is beyond the screen's edge).
+    const NONE: TopEdge = TopEdge { band: 0, width: 0 };
+}
+
+/// The client a resizable window framed by [`caption_less`] gets inside `window` (its rectangle)
+/// from `framed`, the client its sizing frame leaves there (the system's, or the one worked out
+/// for an animation): the top of the frame is the client's too, so the drawn title bar reaches
+/// the window's top edge, as a title bar does (#2555). Without that, Windows 11 showed the
+/// frame's top as a strip in the bar's colour above it (Windows 10 in its own title bar colour,
+/// #802), 6 px at 100 % and 7 at 125 % (with Windows 11's 1 px border, the frame's 7 and 8):
+/// the bar that much taller, the icon and title lower, and Windows 7's buttons, which hang from
+/// the window's top, hung that far below it. Maximized, the frame is beyond the screen's edges
+/// (the system's client: the work area).
+fn sizable_client(window: &RECT, framed: RECT, zoomed: bool) -> RECT {
+    if zoomed {
+        framed
+    } else {
+        RECT {
+            top: window.top,
+            ..framed
+        }
+    }
+}
+
 /// What client point `(x, y)` is: our caption buttons are the client's (egui hovers and clicks
-/// them), the icon is the system menu, the rest of the caption strip is the caption (the system
+/// them); a resizable window's top sizing frame ([`TopEdge`]) sizes it from the top, or its
+/// corners; the icon is the system menu, the rest of the caption strip is the caption (the system
 /// moves, snaps and shakes the window from it, double-clicks and right-clicks it), below it the
 /// client's.
-fn frame_hit(x: i32, y: i32, hits: &CaptionHits) -> LRESULT {
+fn frame_hit(x: i32, y: i32, hits: &CaptionHits, top: TopEdge) -> LRESULT {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{HTTOP, HTTOPLEFT, HTTOPRIGHT};
     if hits.buttons.iter().any(|b| inside(b, x, y)) {
         HTCLIENT
+    } else if y >= 0 && y < top.band {
+        if x < top.band {
+            HTTOPLEFT as LRESULT
+        } else if x >= top.width - top.band {
+            HTTOPRIGHT as LRESULT
+        } else {
+            HTTOP as LRESULT
+        }
     } else if inside(&hits.icon, x, y) {
         HTSYSMENU
     } else if y >= 0 && y < hits.strip_h {
@@ -1415,11 +1563,19 @@ pub fn thin_frame_on(
 /// Insider build (#208) and Windows 10 22H2 (#620) showed the window's picture where the style's
 /// client would have been, a black band a title bar tall above it, every click landing above what
 /// it showed. The resizable main window with a style theme is framed so too ([`drawn_frame`],
-/// #802). Windows 11 colours the sizing frame's strip above its title bar ([`caption_colour`]);
-/// Windows 10 can't (DWMWA_CAPTION_COLOR is Windows 11's), so there the strip, 7 px at 100 %, keeps
-/// the system's title bar colour (white, the accent colour, or black in dark mode).
+/// #802); its sizing frame's top is its client's ([`sizable_client`], #2555), so no strip of it
+/// shows above its title bar. Windows 11 gives its frame the bar's colour ([`caption_colour`]);
+/// Windows 10 can't (DWMWA_CAPTION_COLOR is Windows 11's).
 pub(crate) fn windows_11() -> bool {
     windows_build().is_some_and(|build| build >= 22000)
+}
+
+/// Windows 10 or later (build 10240 and up): what the regular build needs (Rust's `-pc-` Windows
+/// targets), so a Windows 7 copy there offers to switch to it (update.rs `offers_switch`). Read
+/// from the registry, which says the truth to a program without Windows 10 in its manifest.
+#[cfg_attr(not(target_vendor = "win7"), allow(dead_code))]
+pub(crate) fn windows_10_or_later() -> bool {
+    windows_build().is_some_and(|build| build >= 10240)
 }
 
 fn windows_build() -> Option<u32> {
@@ -1807,15 +1963,16 @@ pub fn toggle_maximized(hwnd: isize) {
 }
 
 thread_local! {
-    /// The colour last given to each resizable window's frame above its drawn title bar.
+    /// The caption colour last given to each resizable window whose title bar is ours.
     static CAPTION_COLOUR: std::cell::RefCell<std::collections::HashMap<isize, u32>> =
         Default::default();
 }
 
-/// The colour of the sizing frame's strip above the main window's drawn title bar (`rgb`, the
-/// top of the bar), so the two read as one bar (Windows 11 paints the frame of a window without
-/// a caption style in its caption colour; Windows 10 in its own, which no app can set). Cheap:
-/// DWM is asked only when it changes.
+/// The main window's caption colour: the top of its drawn title bar (`rgb`), so whatever of its
+/// sizing frame Windows 11 paints (in the caption colour, for a window without a caption style)
+/// reads as the bar. The frame's top is the client's ([`sizable_client`]), so no strip of it
+/// shows above the bar any more; Windows 10 paints in its own colour, which no app can set.
+/// Cheap: DWM is asked only when it changes.
 pub fn caption_colour(hwnd: isize, rgb: [u8; 3]) {
     use windows_sys::Win32::Graphics::Dwm::{DWMWA_CAPTION_COLOR, DwmSetWindowAttribute};
     if !windows_11() {
@@ -1888,6 +2045,52 @@ fn window_menu(hwnd: HWND, x: i32, y: i32, sizable: bool) {
     }
 }
 
+/// WM_NCPAINT for a resizable window framed by [`caption_less`]: the system's painting of its
+/// frame (`update`: 1 for all of it, else the region to paint, in screen coordinates), clipped
+/// to the frame round the client. Its top sizing band is the client's ([`sizable_client`]), and
+/// the system would paint over the drawn title bar there (#2624).
+///
+/// # Safety
+/// `hwnd` is our own window, subclassed by [`caption_less_proc`], on its thread; `update` and
+/// `lparam` are the message's own.
+unsafe fn paint_frame_round_client(hwnd: HWND, update: WPARAM, lparam: LPARAM) -> LRESULT {
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::Graphics::Gdi::{
+        ClientToScreen, CombineRgn, CreateRectRgn, HRGN, RGN_AND, RGN_DIFF,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetClientRect, GetWindowRect, WM_NCPAINT};
+    // SAFETY: (the caller's) our own window; the regions are made, combined and deleted here,
+    // the message's own region only read.
+    unsafe {
+        let (mut window, mut client): (RECT, RECT) = (zeroed(), zeroed());
+        let mut at = POINT { x: 0, y: 0 };
+        if GetWindowRect(hwnd, &mut window) == 0
+            || GetClientRect(hwnd, &mut client) == 0
+            || ClientToScreen(hwnd, &mut at) == 0
+        {
+            return DefSubclassProc(hwnd, WM_NCPAINT, update, lparam);
+        }
+        let frame = CreateRectRgn(window.left, window.top, window.right, window.bottom);
+        let inside = CreateRectRgn(at.x, at.y, at.x + client.right, at.y + client.bottom);
+        if frame.is_null() || inside.is_null() {
+            for r in [frame, inside] {
+                if !r.is_null() {
+                    DeleteObject(r as _);
+                }
+            }
+            return DefSubclassProc(hwnd, WM_NCPAINT, update, lparam);
+        }
+        if update > 1 {
+            CombineRgn(frame, frame, update as HRGN, RGN_AND);
+        }
+        CombineRgn(frame, frame, inside, RGN_DIFF);
+        let res = DefSubclassProc(hwnd, WM_NCPAINT, frame as WPARAM, lparam);
+        DeleteObject(inside as _);
+        DeleteObject(frame as _);
+        res
+    }
+}
+
 /// A window framed by [`caption_less`]: it keeps its styles, the system frames it
 /// (WM_NCCALCSIZE as its styles say), and its drawn title bar is hit-tested as a caption: the
 /// buttons are the client's (egui), the icon the system menu's, the rest the caption (moved,
@@ -1907,11 +2110,12 @@ unsafe extern "system" fn caption_less_proc(
         TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        DefWindowProcW, HTMAXBUTTON, IsIconic, IsZoomed, NCCALCSIZE_PARAMS, PostMessageW, SC_CLOSE,
-        SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, STYLESTRUCT, SWP_HIDEWINDOW, SendMessageW, WINDOWPOS,
-        WM_GETMINMAXINFO, WM_NCACTIVATE, WM_NCDESTROY, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN,
-        WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_NCRBUTTONUP, WM_STYLECHANGING,
-        WM_SYSCOMMAND, WM_WINDOWPOSCHANGED, WM_WINDOWPOSCHANGING, WS_CAPTION, WS_MINIMIZE,
+        DefWindowProcW, GetClientRect, HTMAXBUTTON, IsIconic, IsZoomed, NCCALCSIZE_PARAMS,
+        PostMessageW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_RESTORE, STYLESTRUCT, SWP_HIDEWINDOW,
+        SendMessageW, WINDOWPOS, WM_GETMINMAXINFO, WM_NCACTIVATE, WM_NCDESTROY, WM_NCLBUTTONDBLCLK,
+        WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_NCPAINT,
+        WM_NCRBUTTONUP, WM_STYLECHANGING, WM_SYSCOMMAND, WM_WINDOWPOSCHANGED, WM_WINDOWPOSCHANGING,
+        WS_CAPTION, WS_MINIMIZE,
     };
     const HT_MAX: LRESULT = HTMAXBUTTON as LRESULT;
     let kind = Drawn::of(data);
@@ -1953,30 +2157,40 @@ unsafe extern "system" fn caption_less_proc(
             }
             return 0;
         }
-        // With the caption style of an animation (#874): the frame of the window without it,
-        // the client filling the window inside its sizing frame as before, so its picture
-        // doesn't move. Minimized, the system's.
+        // The frame of the window without the caption style of an animation (#874): the
+        // system's for these styles, or, while it has that caption style, the same worked out
+        // from them, so its picture doesn't move. A resizable one's top sizing frame is its
+        // client's ([`sizable_client`], #2555). Minimized, the system's.
         // SAFETY: our own window.
         WM_NCCALCSIZE
             if lparam != 0
-                && animating(hwnd)
+                && (sizable || animating(hwnd))
                 && unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32 & WS_MINIMIZE == 0 =>
         {
             // SAFETY: with wParam TRUE, lParam points to NCCALCSIZE_PARAMS, whose first
             // rectangle is the window's and becomes its client's; with FALSE, to that rectangle
-            // alone (Win32 contract).
-            let r = unsafe {
-                if wparam != 0 {
-                    &mut (*(lparam as *mut NCCALCSIZE_PARAMS)).rgrc[0]
+            // alone (Win32 contract). Read and written through the pointer only, around the
+            // system's own use of it.
+            unsafe {
+                let r: *mut RECT = if wparam != 0 {
+                    &raw mut (*(lparam as *mut NCCALCSIZE_PARAMS)).rgrc[0]
                 } else {
-                    &mut *(lparam as *mut RECT)
+                    lparam as *mut RECT
+                };
+                let window = *r;
+                if animating(hwnd) {
+                    let [l, t, rt, b] = drawn_frame_edges(hwnd, kind);
+                    (*r).left += l;
+                    (*r).top += t;
+                    (*r).right -= rt;
+                    (*r).bottom -= b;
+                } else {
+                    DefWindowProcW(hwnd, msg, wparam, lparam);
                 }
-            };
-            let [l, t, rt, b] = unsafe { drawn_frame_edges(hwnd, kind) };
-            r.left += l;
-            r.top += t;
-            r.right -= rt;
-            r.bottom -= b;
+                if sizable {
+                    *r = sizable_client(&window, *r, IsZoomed(hwnd) != 0);
+                }
+            }
             return 0;
         }
         // The system's frame for these styles, nothing of ours or winit's: what any reading of
@@ -2035,6 +2249,16 @@ unsafe extern "system" fn caption_less_proc(
         }
         // Activation changes repaint the non-client area: with lParam -1 the system skips that.
         WM_NCACTIVATE => return unsafe { DefSubclassProc(hwnd, msg, wparam, -1) },
+        // The system paints a resizable window's sizing frame as its styles have it, the top
+        // band too, though that band is the client's here ([`sizable_client`], #2555): wherever
+        // the window's picture is drawn into its own surface (OpenGL, Mesa's llvmpipe), it
+        // painted Windows' frame colour over the top rows of the drawn title bar, until the bar
+        // was drawn again, and Metro's buttons, which hang from there, looked cut off (#2624).
+        // Its painting is kept to the frame round the client.
+        // SAFETY: our own window; for WM_NCPAINT, wParam is 1 (all of the frame) or the update
+        // region in screen coordinates, which stays the system's (Win32 contract); the regions
+        // made here are ours, deleted once the system has painted.
+        WM_NCPAINT if sizable => return unsafe { paint_frame_round_client(hwnd, wparam, lparam) },
         WM_SYSCOMMAND if (wparam & 0xFFF0) == SC_HIDE_TO_TRAY => {
             HIDE_ASKED.with(|s| {
                 if let Ok(mut s) = s.try_borrow_mut() {
@@ -2150,6 +2374,21 @@ unsafe extern "system" fn caption_less_proc(
         let mut pt = POINT { x, y };
         // SAFETY: our own window; the point is a local.
         unsafe { ScreenToClient(hwnd, &mut pt) };
+        // A resizable window's top sizing frame is its client's (#2555): it still sizes the
+        // window there, unless maximized.
+        // SAFETY: our own window; the rectangle is a local.
+        let top = unsafe {
+            if sizable && IsZoomed(hwnd) == 0 {
+                let mut c: RECT = zeroed();
+                GetClientRect(hwnd, &mut c);
+                TopEdge {
+                    band: drawn_frame_edges(hwnd, kind)[1],
+                    width: c.right,
+                }
+            } else {
+                TopEdge::NONE
+            }
+        };
         let hit = CAPTION_HITS.with(|m| {
             m.try_borrow().ok().and_then(|m| {
                 m.get(&(hwnd as isize)).map(|h| {
@@ -2160,12 +2399,12 @@ unsafe extern "system" fn caption_less_proc(
                     {
                         HT_MAX
                     } else {
-                        frame_hit(pt.x, pt.y, h)
+                        frame_hit(pt.x, pt.y, h, top)
                     }
                 })
             })
         });
-        return hit.unwrap_or(HTCLIENT);
+        return hit.unwrap_or_else(|| frame_hit(pt.x, pt.y, &CaptionHits::default(), top));
     }
     res
 }
@@ -2223,15 +2462,64 @@ mod frame_tests {
                 .collect(),
             max_button: None,
         };
-        assert_eq!(frame_hit(10, 10, &h), HTSYSMENU);
-        assert_eq!(frame_hit(300, 10, &h), HTCAPTION);
-        assert_eq!(frame_hit(821, 10, &h), HTCLIENT);
-        assert_eq!(frame_hit(822 - 4 * 69, 10, &h), HTCLIENT);
-        assert_eq!(frame_hit(822 - 4 * 69 - 1, 10, &h), HTCAPTION);
+        let none = TopEdge::NONE;
+        assert_eq!(frame_hit(10, 10, &h, none), HTSYSMENU);
+        assert_eq!(frame_hit(300, 10, &h, none), HTCAPTION);
+        assert_eq!(frame_hit(821, 10, &h, none), HTCLIENT);
+        assert_eq!(frame_hit(822 - 4 * 69, 10, &h, none), HTCLIENT);
+        assert_eq!(frame_hit(822 - 4 * 69 - 1, 10, &h, none), HTCAPTION);
         // Below the bar: the client's.
-        assert_eq!(frame_hit(300, 48, &h), HTCLIENT);
-        // Nothing published yet: everything the client's (frame_hit isn't asked then).
-        assert_eq!(frame_hit(300, 10, &CaptionHits::default()), HTCLIENT);
+        assert_eq!(frame_hit(300, 48, &h, none), HTCLIENT);
+        // Nothing published yet: everything the client's.
+        assert_eq!(frame_hit(300, 10, &CaptionHits::default(), none), HTCLIENT);
+        // A resizable window's top sizing frame, 10 px at 150 % (#2555): it sizes the window
+        // from the top and its corners, the buttons excepted; under it, the bar as before.
+        use windows_sys::Win32::UI::WindowsAndMessaging::{HTTOP, HTTOPLEFT, HTTOPRIGHT};
+        let top = TopEdge {
+            band: 10,
+            width: 822,
+        };
+        assert_eq!(frame_hit(300, 0, &h, top), HTTOP as LRESULT);
+        assert_eq!(frame_hit(300, 9, &h, top), HTTOP as LRESULT);
+        assert_eq!(frame_hit(300, 10, &h, top), HTCAPTION);
+        assert_eq!(frame_hit(2, 2, &h, top), HTTOPLEFT as LRESULT);
+        assert_eq!(frame_hit(20, 2, &h, top), HTTOP as LRESULT);
+        assert_eq!(frame_hit(20, 12, &h, top), HTSYSMENU);
+        assert_eq!(frame_hit(821, 2, &h, top), HTCLIENT);
+        assert_eq!(frame_hit(822 - 4 * 69, 0, &h, top), HTCLIENT);
+        assert_eq!(frame_hit(822 - 4 * 69 - 1, 0, &h, top), HTTOP as LRESULT);
+        let no_buttons = CaptionHits::default();
+        assert_eq!(frame_hit(815, 2, &no_buttons, top), HTTOPRIGHT as LRESULT);
+        assert_eq!(frame_hit(300, 2, &no_buttons, top), HTTOP as LRESULT);
+        assert_eq!(frame_hit(300, 10, &no_buttons, top), HTCLIENT);
+    }
+
+    /// #2555: a resizable window whose title bar is ours keeps the system's sizing frame left,
+    /// right and below, its top the client's (the drawn bar at the window's top edge, as the
+    /// dialogs'); maximized, the system's client (the frame beyond the screen's edges).
+    #[test]
+    fn a_resizable_window_s_top_frame_is_its_client() {
+        let window = RECT {
+            left: 100,
+            top: 50,
+            right: 1030,
+            bottom: 600,
+        };
+        // The system's client for a 7 px sizing frame (100 %).
+        let framed = RECT {
+            left: 107,
+            top: 57,
+            right: 1023,
+            bottom: 593,
+        };
+        let c = sizable_client(&window, framed, false);
+        assert_eq!(
+            [c.left, c.top, c.right, c.bottom],
+            [107, 50, 1023, 593],
+            "the top at the window's edge, the other sides framed"
+        );
+        let c = sizable_client(&window, framed, true);
+        assert_eq!([c.left, c.top, c.right, c.bottom], [107, 57, 1023, 593]);
     }
 }
 
@@ -2352,17 +2640,25 @@ mod caption_less_tests {
                 // winit setting its caption style again: the subclass keeps ours.
                 SetWindowLongPtrW(hwnd, GWL_STYLE, (st | WS_CAPTION) as isize);
                 assert_eq!(GetWindowLongPtrW(hwnd, GWL_STYLE) as u32, st);
-                // The client is where the styles alone put it: no reading of them can differ.
+                // The client is where the styles alone put it, except a resizable window's top
+                // sizing frame, which is its client's (#2555): its drawn title bar at the
+                // window's top edge, not under a strip of frame.
+                let sizable = kind == Drawn::Sizable;
                 let (mut w, mut c): (RECT, RECT) = (zeroed(), zeroed());
                 GetWindowRect(hwnd, &mut w);
                 GetClientRect(hwnd, &mut c);
                 let mut at = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
                 windows_sys::Win32::Graphics::Gdi::ClientToScreen(hwnd, &mut at);
                 let [l, t, r, b] = styles_frame(st, ex);
-                assert_eq!([at.x - w.left, at.y - w.top], [l, t]);
+                if sizable {
+                    assert!(t > 0, "a sizing frame at the top by the styles: {t}");
+                }
+                // The client's top, from the window's.
+                let ct = if sizable { 0 } else { t };
+                assert_eq!([at.x - w.left, at.y - w.top], [l, ct]);
                 assert_eq!(
                     [c.right, c.bottom],
-                    [w.right - w.left - l - r, w.bottom - w.top - t - b]
+                    [w.right - w.left - l - r, w.bottom - w.top - ct - b]
                 );
                 // Its edges: the system's sizing edges where it is resizable, else the client's
                 // (the progress window keeps its size).
@@ -2375,15 +2671,22 @@ mod caption_less_tests {
                     )
                 };
                 let mid = (w.top + w.bottom) / 2;
-                let sizable = kind == Drawn::Sizable;
                 assert_eq!(
                     hit(w.left + 1, mid),
                     if sizable { HTLEFT as LRESULT } else { HTCLIENT }
                 );
+                // The top sizing frame, the client's now, still sizes it; under it, the client.
+                let centre = (w.left + w.right) / 2;
                 assert_eq!(
-                    hit((w.left + w.right) / 2, w.top + 1),
+                    hit(centre, w.top + 1),
                     if sizable { HTTOP as LRESULT } else { HTCLIENT }
                 );
+                if sizable {
+                    for y in [w.top, w.top + t - 1] {
+                        assert_eq!(hit(centre, y), HTTOP as LRESULT, "{y}");
+                    }
+                    assert_eq!(hit(centre, w.top + t), HTCLIENT);
+                }
                 assert_eq!(
                     hit(w.right - 2, w.bottom - 2),
                     if sizable {
@@ -2403,7 +2706,7 @@ mod caption_less_tests {
                     SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
                 );
                 GetClientRect(hwnd, &mut c);
-                assert_eq!([c.right, c.bottom], [700 - l - r, 500 - t - b]);
+                assert_eq!([c.right, c.bottom], [700 - l - r, 500 - ct - b]);
                 // Minimizing, maximizing or restoring (#874): the caption style for the length of
                 // the animation, and the window framed as without it, its client in place.
                 animation_caption(hwnd, kind, true);
@@ -2425,7 +2728,7 @@ mod caption_less_tests {
                         w.bottom - w.top - c.bottom,
                     ]
                 };
-                assert_eq!(framed(hwnd), [l, t, l + r, t + b]);
+                assert_eq!(framed(hwnd), [l, ct, l + r, ct + b]);
                 // Maximized (asked, not done: that would show it): its monitor's work area, with
                 // the caption style of the animation on as without it.
                 if sizable {
@@ -2466,14 +2769,14 @@ mod caption_less_tests {
                     SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
                 );
                 assert_eq!(GetWindowLongPtrW(hwnd, GWL_STYLE) as u32, on);
-                assert_eq!(framed(hwnd), [l, t, l + r, t + b]);
+                assert_eq!(framed(hwnd), [l, ct, l + r, ct + b]);
                 let mut msg: MSG = zeroed();
                 while PeekMessageW(&mut msg, hwnd, 0, 0, PM_REMOVE) != 0 {
                     DispatchMessageW(&msg);
                 }
                 assert_eq!(GetWindowLongPtrW(hwnd, GWL_STYLE) as u32, st);
                 assert!(!animating(hwnd));
-                assert_eq!(framed(hwnd), [l, t, l + r, t + b]);
+                assert_eq!(framed(hwnd), [l, ct, l + r, ct + b]);
                 // Hidden (#874: into the tray, so Windows fades it out): the caption style from
                 // the change's start, kept if winit sets its styles meanwhile, the frame
                 // untouched, gone once it is hidden. Shown, or moved, nothing changes. (The
@@ -2497,11 +2800,11 @@ mod caption_less_tests {
                     assert_eq!(GetWindowLongPtrW(hwnd, GWL_STYLE) as u32, during);
                     SetWindowLongPtrW(hwnd, GWL_STYLE, st as isize);
                     assert_eq!(GetWindowLongPtrW(hwnd, GWL_STYLE) as u32, during);
-                    assert_eq!(framed(hwnd), [l, t, l + r, t + b]);
+                    assert_eq!(framed(hwnd), [l, ct, l + r, ct + b]);
                     SendMessageW(hwnd, WM_WINDOWPOSCHANGED, 0, lp);
                     assert_eq!(GetWindowLongPtrW(hwnd, GWL_STYLE) as u32, st);
                     assert!(!animating(hwnd) && !fading(hwnd));
-                    assert_eq!(framed(hwnd), [l, t, l + r, t + b]);
+                    assert_eq!(framed(hwnd), [l, ct, l + r, ct + b]);
                 }
                 // Hidden while it sits minimized with the caption of its animation: it keeps
                 // it (it goes once the window is back, as above).
@@ -2516,6 +2819,36 @@ mod caption_less_tests {
                 assert!(animating(hwnd));
                 animation_caption(hwnd, kind, false);
                 assert_eq!(GetWindowLongPtrW(hwnd, GWL_STYLE) as u32, st);
+                // Maximized (its maximized style set on the hidden window, framed again): the
+                // system's frame all round, its top beyond the screen's edge with the others
+                // (#2555), and no top edge of its own to size it from.
+                if sizable {
+                    use windows_sys::Win32::UI::WindowsAndMessaging::WS_MAXIMIZE;
+                    let reframe = |hwnd| {
+                        SetWindowPos(
+                            hwnd,
+                            std::ptr::null_mut(),
+                            0,
+                            0,
+                            0,
+                            0,
+                            SWP_FRAMECHANGED
+                                | SWP_NOMOVE
+                                | SWP_NOSIZE
+                                | SWP_NOZORDER
+                                | SWP_NOACTIVATE,
+                        )
+                    };
+                    SetWindowLongPtrW(hwnd, GWL_STYLE, (st | WS_MAXIMIZE) as isize);
+                    reframe(hwnd);
+                    assert_eq!(framed(hwnd), [l, t, l + r, t + b]);
+                    let mut w: RECT = zeroed();
+                    GetWindowRect(hwnd, &mut w);
+                    assert_eq!(hit((w.left + w.right) / 2, w.top + t), HTCLIENT);
+                    SetWindowLongPtrW(hwnd, GWL_STYLE, st as isize);
+                    reframe(hwnd);
+                    assert_eq!(framed(hwnd), [l, ct, l + r, ct + b]);
+                }
                 DestroyWindow(hwnd);
             }
         }
@@ -2765,10 +3098,9 @@ mod find_own_window_tests {
     /// #633: DWM is asked for a window's caption once per change, not each time it's re-asserted.
     #[test]
     fn the_caption_goes_to_dwm_only_when_it_changes() {
-        use std::sync::atomic::Ordering::Relaxed;
         let title = format!("mdm caption test {}", std::process::id());
         let h = test_window(&title);
-        let calls = || CAPTION_DWM_CALLS.load(Relaxed);
+        let calls = || CAPTION_DWM_CALLS.with(|c| c.get());
         let before = calls();
         for _ in 0..50 {
             assert!(caption_dark(&title, true));
@@ -3162,6 +3494,19 @@ fn dpi_fns() -> DpiFns {
     };
     static FNS: std::sync::OnceLock<DpiFns> = std::sync::OnceLock::new();
     *FNS.get_or_init(|| {
+        let none = DpiFns {
+            get_dpi_for_window: None,
+            get_dpi_for_system: None,
+            adjust_window_rect_ex_for_dpi: None,
+            get_system_metrics_for_dpi: None,
+        };
+        // An off-screen test copy acting as Windows 7 (docs/windows-7.md), which has none of
+        // them: the older calls for the system's DPI, the only DPI Windows 7 has.
+        if crate::offscreen()
+            && std::env::var_os("MDM_TEST_NO_DPI_FUNCTIONS").is_some_and(|v| v == "1")
+        {
+            return none;
+        }
         let name: Vec<u16> = "user32.dll\0".encode_utf16().collect();
         // SAFETY: NUL-terminated System32 DLL name; module stays loaded for the process lifetime,
         // so retrieved function pointers remain valid and match user32's Win10 1607+ ABI.
@@ -3172,12 +3517,7 @@ fn dpi_fns() -> DpiFns {
                 LOAD_LIBRARY_SEARCH_SYSTEM32,
             );
             if module.is_null() {
-                return DpiFns {
-                    get_dpi_for_window: None,
-                    get_dpi_for_system: None,
-                    adjust_window_rect_ex_for_dpi: None,
-                    get_system_metrics_for_dpi: None,
-                };
+                return none;
             }
             macro_rules! proc {
                 ($sym:literal, $ty:ty) => {
@@ -3438,6 +3778,112 @@ mod dpi_import_tests {
         // Runtime lookup resolves cleanly and matches GDI/AdjustWindowRectEx on supported hosts.
         let fns = dpi_fns();
         assert!(system_dpi_with(fns.get_dpi_for_system) >= 96);
+    }
+}
+
+/// A message box with an error's icon and an OK button, for what MDM must say without a window
+/// of its own (no way of drawing one started). Returns when it is closed.
+pub fn message_box(title: &str, text: &str) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};
+    let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
+    let (title, text) = (wide(title), wide(text));
+    // SAFETY: NUL-terminated texts that outlive the call; no owner window.
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            text.as_ptr(),
+            title.as_ptr(),
+            MB_OK | MB_ICONERROR,
+        );
+    }
+}
+
+/// A system message box with Yes and No (no owner window): true for Yes. For a question MDM asks
+/// when it can't draw a window of its own (Windows 7 without OpenGL 2.1, #2651). Used by Windows 7's
+/// build (no `gpu`); compiled everywhere.
+#[cfg_attr(gpu, allow(dead_code))]
+pub fn ask_yes_no(title: &str, text: &str) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        IDYES, MB_ICONQUESTION, MB_YESNO, MessageBoxW,
+    };
+    let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
+    let (title, text) = (wide(title), wide(text));
+    // SAFETY: NUL-terminated texts that outlive the call; no owner window.
+    let answer = unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            text.as_ptr(),
+            title.as_ptr(),
+            MB_YESNO | MB_ICONQUESTION,
+        )
+    };
+    answer == IDYES
+}
+
+/// Windows' own progress window (the shell's IProgressDialog: a title, two lines, a progress bar
+/// and Cancel, drawn and run by the shell on a thread of its own), for a download MDM makes when
+/// it can't draw a window of its own (Windows 7 without OpenGL 2.1: Mesa's llvmpipe, #2651).
+/// Closed when dropped. Used by Windows 7's build (no `gpu`); compiled everywhere.
+#[cfg_attr(gpu, allow(dead_code))]
+pub struct ShellProgress(windows::Win32::UI::Shell::IProgressDialog);
+
+#[cfg_attr(gpu, allow(dead_code))]
+impl ShellProgress {
+    /// Shown now, with `title` and `line` (its first line); None if the shell has none.
+    pub fn start(title: &str, line: &str) -> Option<ShellProgress> {
+        use windows::Win32::System::Com::{
+            CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+        };
+        use windows::Win32::UI::Shell::{
+            CLSID_ProgressDialog, IProgressDialog, PROGDLG_NOMINIMIZE, PROGDLG_NORMAL,
+        };
+        use windows::core::HSTRING;
+        // SAFETY: COM on this thread (a second CoInitializeEx is harmless, and a thread already
+        // in another apartment keeps it); the dialog is a live interface from CoCreateInstance,
+        // its calls given NUL-terminated texts that outlive them, and no owner window.
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let dialog: IProgressDialog =
+                CoCreateInstance(&CLSID_ProgressDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+            dialog.SetTitle(&HSTRING::from(title)).ok()?;
+            dialog.SetLine(1, &HSTRING::from(line), false, None).ok()?;
+            dialog
+                .StartProgressDialog(
+                    None,
+                    None::<&windows::core::IUnknown>,
+                    PROGDLG_NORMAL | PROGDLG_NOMINIMIZE,
+                    None,
+                )
+                .ok()?;
+            Some(ShellProgress(dialog))
+        }
+    }
+
+    /// Its second line and its bar (`done` of `total`; a total of 0 leaves the bar as it is).
+    pub fn set(&self, line: &str, done: u64, total: u64) {
+        use windows::core::HSTRING;
+        // SAFETY: a live IProgressDialog; a NUL-terminated text that outlives the call.
+        unsafe {
+            let _ = self.0.SetLine(2, &HSTRING::from(line), false, None);
+            if total > 0 {
+                let _ = self.0.SetProgress64(done.min(total), total);
+            }
+        }
+    }
+
+    /// Cancel was pressed (or the window closed).
+    pub fn cancelled(&self) -> bool {
+        // SAFETY: a live IProgressDialog.
+        unsafe { self.0.HasUserCancelled().as_bool() }
+    }
+}
+
+impl Drop for ShellProgress {
+    fn drop(&mut self) {
+        // SAFETY: a live IProgressDialog, started by `start`.
+        unsafe {
+            let _ = self.0.StopProgressDialog();
+        }
     }
 }
 
@@ -3907,9 +4353,13 @@ fn caption_news(hwnd: isize, dark: bool, alive: impl Fn(isize) -> bool) -> bool 
     })
 }
 
-/// How many times [`caption_dark`] has asked DWM, for the tests.
 #[cfg(test)]
-static CAPTION_DWM_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+thread_local! {
+    /// How many times [`caption_dark`] has asked DWM on this thread, for the tests: per thread,
+    /// as the windows' memory of what DWM was told is (`CAPTION_DARK`), so another test's
+    /// window, asked at the same time on its own thread, isn't counted.
+    static CAPTION_DWM_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
 /// Give our window titled `title` a dark or light caption (DWM). Returns false if not found.
 /// DWM is asked only when the window's caption changes, never again for the same one: a call
@@ -3928,7 +4378,7 @@ pub fn caption_dark(title: &str, dark: bool) -> bool {
         return true;
     }
     #[cfg(test)]
-    CAPTION_DWM_CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    CAPTION_DWM_CALLS.with(|c| c.set(c.get() + 1));
     let v: i32 = dark.into();
     // SAFETY: documented attribute with a 4-byte BOOL value.
     unsafe {
@@ -10961,6 +11411,7 @@ pub fn copy_files(paths: &[&std::path::Path]) -> Result<(), String> {
 
 /// How long the share sheet's window waits for the share to end before it goes (a share the
 /// sheet never says ended: closed without choosing, on a Windows before 11).
+#[cfg(not(target_vendor = "win7"))]
 const SHARE_WAIT_MS: u32 = 5 * 60 * 1000;
 
 /// Windows' share sheet for the file at `path` (#1496): DataTransferManager through its interop
@@ -10971,6 +11422,7 @@ const SHARE_WAIT_MS: u32 = 5 * 60 * 1000;
 /// of its own, the window's: the sheet asks that thread for the file (`DataRequested`), and
 /// the window stays until the share is done or cancelled ([`SHARE_WAIT_MS`] at most). Returns
 /// once the sheet was asked for, or why it couldn't be.
+#[cfg(not(target_vendor = "win7"))]
 pub fn share_file(path: &std::path::Path) -> Result<(), String> {
     let (tx, rx) = std::sync::mpsc::channel();
     let path = path.to_owned();
@@ -10984,6 +11436,14 @@ pub fn share_file(path: &std::path::Path) -> Result<(), String> {
         .unwrap_or(Ok(()))
 }
 
+/// Windows 7's build (docs/windows-7.md): Windows 7 has no share sheet (DataTransferManager is
+/// Windows 10's WinRT), and a program that links WinRT's functions doesn't start there.
+#[cfg(target_vendor = "win7")]
+pub fn share_file(_path: &std::path::Path) -> Result<(), String> {
+    Err("Windows 7 has no share sheet".into())
+}
+
+#[cfg(not(target_vendor = "win7"))]
 fn share_on_this_thread(
     path: &std::path::Path,
     said: &std::sync::mpsc::Sender<Result<(), String>>,
@@ -11042,6 +11502,7 @@ fn share_on_this_thread(
 /// the file as a `StorageFile`, the window's DataTransferManager (through the desktop interop),
 /// and its `DataRequested` handler, which gives the sheet the file and closes the window once
 /// the share is done or cancelled. On the window's thread, with COM on it.
+#[cfg(not(target_vendor = "win7"))]
 fn share_prepare(
     hwnd: HWND,
     path: &std::path::Path,
@@ -11103,8 +11564,10 @@ fn share_prepare(
 }
 
 /// The share sheet's window ([`share_file`]): destroyed when dropped.
+#[cfg(not(target_vendor = "win7"))]
 struct ShareAnchor(HWND);
 
+#[cfg(not(target_vendor = "win7"))]
 impl ShareAnchor {
     /// A 1×1 window at the pointer, all but transparent (a window at alpha 0 counts as hidden);
     /// `show`: shown, activated and brought to the front (the tests make one never shown). The
@@ -11163,6 +11626,7 @@ impl ShareAnchor {
     }
 }
 
+#[cfg(not(target_vendor = "win7"))]
 impl Drop for ShareAnchor {
     fn drop(&mut self) {
         use windows_sys::Win32::UI::WindowsAndMessaging::DestroyWindow;
@@ -11200,6 +11664,7 @@ mod fileclip_tests {
     /// a downloaded file as a StorageFile from its path, the DataTransferManager of an MDM window
     /// through the desktop interop, and the handler that gives the sheet the file.
     #[test]
+    #[cfg(not(target_vendor = "win7"))]
     fn the_share_sheet_is_prepared_for_a_file() {
         super::com_on_this_thread();
         let dir = tempfile::tempdir().unwrap();
@@ -11617,4 +12082,312 @@ mod watch {
             changed > 0
         }
     }
+}
+
+/// Why MDM can't connect (#2545, netcheck.rs): what Windows says about this computer's security
+/// programs and its firewall's rules. Every query only reads, except
+/// [`netcheck::disable_block_rules`], which the elevated `--firewall-unblock` helper alone calls.
+pub mod netcheck {
+    use std::path::Path;
+
+    use windows::Win32::Foundation::VARIANT_FALSE;
+    use windows::Win32::NetworkManagement::WindowsFirewall::{
+        INetFwPolicy2, INetFwRule, NET_FW_ACTION_BLOCK, NET_FW_RULE_DIR_OUT, NetFwPolicy2,
+    };
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
+        CoSetProxyBlanket, CoUninitialize, EOAC_NONE, RPC_C_AUTHN_LEVEL_CALL,
+        RPC_C_IMP_LEVEL_IMPERSONATE,
+    };
+    use windows::Win32::System::Ole::IEnumVARIANT;
+    use windows::Win32::System::Variant::VARIANT;
+    use windows::Win32::System::Wmi::{
+        IWbemLocator, WBEM_FLAG_FORWARD_ONLY, WBEM_FLAG_RETURN_IMMEDIATELY, WBEM_INFINITE,
+        WbemLocator,
+    };
+    use windows::core::{BSTR, Interface};
+
+    /// COM on this thread for as long as it lives (a worker's own thread: multithreaded).
+    struct Com(bool);
+
+    impl Com {
+        fn on() -> Com {
+            // SAFETY: plain COM start on this thread; undone in Drop when it succeeded.
+            Com(unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok())
+        }
+    }
+
+    impl Drop for Com {
+        fn drop(&mut self) {
+            if self.0 {
+                // SAFETY: pairs with the successful CoInitializeEx of `on`.
+                unsafe { CoUninitialize() };
+            }
+        }
+    }
+
+    /// The antivirus and firewall programs Windows Security Center knows (WMI's
+    /// root\SecurityCenter2: AntiVirusProduct, FirewallProduct): each one's name as it registered
+    /// it, and whether it registered as a firewall. Empty where Security Center isn't (Windows
+    /// Server) or can't be asked. Read-only. On a worker thread: it takes a few hundred ms.
+    pub fn security_products() -> Vec<(String, bool)> {
+        let _com = Com::on();
+        let mut out: Vec<(String, bool)> = Vec::new();
+        for (class, firewall) in [("FirewallProduct", true), ("AntiVirusProduct", false)] {
+            match query_names(class) {
+                Ok(names) => {
+                    for name in names {
+                        match out.iter_mut().find(|(n, _)| *n == name) {
+                            Some(seen) => seen.1 |= firewall,
+                            None => out.push((name, firewall)),
+                        }
+                    }
+                }
+                Err(e) => tracing::info!("network check: Security Center's {class}: {e}"),
+            }
+        }
+        out
+    }
+
+    fn query_names(class: &str) -> windows::core::Result<Vec<String>> {
+        // SAFETY: COM calls on interfaces this function holds; every out value is initialized by
+        // the call before it is read, and the VARIANT is dropped (cleared) by its own Drop.
+        unsafe {
+            let locator: IWbemLocator = CoCreateInstance(&WbemLocator, None, CLSCTX_INPROC_SERVER)?;
+            let server = locator.ConnectServer(
+                &BSTR::from("ROOT\\SecurityCenter2"),
+                &BSTR::new(),
+                &BSTR::new(),
+                &BSTR::new(),
+                0,
+                &BSTR::new(),
+                None,
+            )?;
+            // RPC_C_AUTHN_WINNT (10), RPC_C_AUTHZ_NONE (0): as Microsoft's WMI client samples.
+            CoSetProxyBlanket(
+                &server,
+                10,
+                0,
+                None,
+                RPC_C_AUTHN_LEVEL_CALL,
+                RPC_C_IMP_LEVEL_IMPERSONATE,
+                None,
+                EOAC_NONE,
+            )?;
+            let rows = server.ExecQuery(
+                &BSTR::from("WQL"),
+                &BSTR::from(format!("SELECT displayName FROM {class}")),
+                WBEM_FLAG_FORWARD_ONLY | WBEM_FLAG_RETURN_IMMEDIATELY,
+                None,
+            )?;
+            let mut names = Vec::new();
+            loop {
+                let mut row = [None];
+                let mut got = 0u32;
+                let hr = rows.Next(WBEM_INFINITE, &mut row, &mut got);
+                if hr.is_err() || got == 0 {
+                    break;
+                }
+                let Some(row) = row[0].take() else { break };
+                let mut value = VARIANT::default();
+                if row
+                    .Get(windows::core::w!("displayName"), 0, &mut value, None, None)
+                    .is_ok()
+                    && value.vt() == windows::Win32::System::Variant::VT_BSTR
+                {
+                    // A string VARIANT: its BSTR, read in place (the VARIANT keeps owning it).
+                    let name = value.Anonymous.Anonymous.Anonymous.bstrVal.to_string();
+                    let name = name.trim().to_owned();
+                    if !name.is_empty() && !names.contains(&name) {
+                        names.push(name);
+                    }
+                }
+            }
+            Ok(names)
+        }
+    }
+
+    /// One Windows Firewall rule as [`block_rules`] weighs it.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct Rule {
+        pub name: String,
+        pub enabled: bool,
+        pub outbound: bool,
+        pub block: bool,
+        /// Its program ("" for a rule about every program).
+        pub program: String,
+    }
+
+    /// Every rule of Windows Firewall (its local policy, the rules Windows Defender Firewall with
+    /// Advanced Security lists), read-only, with the rule interfaces kept for
+    /// [`disable_block_rules`].
+    fn rules() -> windows::core::Result<Vec<(Rule, INetFwRule)>> {
+        // SAFETY: COM calls on interfaces held here; each VARIANT from the enumerator is
+        // initialized by Next before it is read and cleared by its own Drop.
+        unsafe {
+            let policy: INetFwPolicy2 =
+                CoCreateInstance(&NetFwPolicy2, None, CLSCTX_INPROC_SERVER)?;
+            let all = policy.Rules()?;
+            let each: IEnumVARIANT = all._NewEnum()?.cast()?;
+            let mut out = Vec::new();
+            loop {
+                let mut item = [VARIANT::default()];
+                let mut got = 0u32;
+                let hr = each.Next(&mut item, &mut got);
+                if hr.is_err() || got == 0 {
+                    break;
+                }
+                let Ok(dispatch) = windows::Win32::System::Com::IDispatch::try_from(&item[0])
+                else {
+                    continue;
+                };
+                let Ok(rule) = dispatch.cast::<INetFwRule>() else {
+                    continue;
+                };
+                let seen = Rule {
+                    name: rule.Name().map(|b| b.to_string()).unwrap_or_default(),
+                    enabled: rule.Enabled().is_ok_and(|e| e.as_bool()),
+                    outbound: rule.Direction().is_ok_and(|d| d == NET_FW_RULE_DIR_OUT),
+                    block: rule.Action().is_ok_and(|a| a == NET_FW_ACTION_BLOCK),
+                    program: rule
+                        .ApplicationName()
+                        .map(|b| b.to_string())
+                        .unwrap_or_default(),
+                };
+                out.push((seen, rule));
+            }
+            Ok(out)
+        }
+    }
+
+    /// The names of the enabled Windows Firewall rules that block `exe`'s outgoing connections
+    /// (crate::netcheck::blocks_program). Read-only. On a worker thread.
+    pub fn block_rules(exe: &Path) -> Vec<String> {
+        let _com = Com::on();
+        match rules() {
+            Ok(all) => all
+                .into_iter()
+                .filter(|(r, _)| crate::netcheck::blocks_program(r, exe))
+                .map(|(r, _)| r.name)
+                .collect(),
+            Err(e) => {
+                tracing::info!("network check: Windows Firewall's rules: {e}");
+                Vec::new()
+            }
+        }
+    }
+
+    /// The elevated `--firewall-unblock` helper's one change: every enabled rule that blocks
+    /// `exe`'s (this program's own) outgoing connections is turned off, nothing else; a rule that
+    /// isn't such a rule is never touched, whatever asked. Turned off, not deleted: it can be
+    /// turned on again in Windows Defender Firewall's Outbound Rules. The rules' names.
+    pub fn disable_block_rules(exe: &Path) -> Result<Vec<String>, String> {
+        let _com = Com::on();
+        let all = rules().map_err(|e| e.to_string())?;
+        let mut done = Vec::new();
+        for (r, rule) in all {
+            if !crate::netcheck::blocks_program(&r, exe) {
+                continue;
+            }
+            // SAFETY: a COM call on the rule interface held here.
+            unsafe { rule.SetEnabled(VARIANT_FALSE) }.map_err(|e| e.to_string())?;
+            done.push(r.name);
+        }
+        Ok(done)
+    }
+
+    /// Starts `exe` with `arg` elevated (Windows' admin prompt) and waits for it: its exit code,
+    /// or why it didn't run (the prompt answered No: "cancelled").
+    pub fn run_elevated(exe: &Path, arg: &str) -> Result<u32, String> {
+        use std::mem::{size_of, zeroed};
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, GetLastError};
+        use windows_sys::Win32::System::Threading::{
+            GetExitCodeProcess, INFINITE, WaitForSingleObject,
+        };
+        use windows_sys::Win32::UI::Shell::{
+            SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
+        };
+        use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
+        let wide = |s: &std::ffi::OsStr| -> Vec<u16> { s.encode_wide().chain(Some(0)).collect() };
+        let file = wide(exe.as_os_str());
+        let verb = wide("runas".as_ref());
+        let params = wide(arg.as_ref());
+        // SAFETY: every field admits zero; the strings are NUL-terminated and outlive the call;
+        // the process handle, when one comes back, is waited on and closed below.
+        let mut info: SHELLEXECUTEINFOW = unsafe { zeroed() };
+        info.cbSize = size_of::<SHELLEXECUTEINFOW>() as u32;
+        info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+        info.lpVerb = verb.as_ptr();
+        info.lpFile = file.as_ptr();
+        info.lpParameters = params.as_ptr();
+        info.nShow = SW_HIDE;
+        // SAFETY: as above.
+        if unsafe { ShellExecuteExW(&mut info) } == 0 {
+            // SAFETY: reads this thread's last error.
+            let code = unsafe { GetLastError() };
+            return Err(if code == ERROR_CANCELLED {
+                "cancelled".to_owned()
+            } else {
+                std::io::Error::from_raw_os_error(code as i32).to_string()
+            });
+        }
+        if info.hProcess.is_null() {
+            return Err("no process".to_owned());
+        }
+        let mut code = 1u32;
+        // SAFETY: the handle ShellExecuteExW gave, waited on, read and closed once.
+        unsafe {
+            WaitForSingleObject(info.hProcess, INFINITE);
+            GetExitCodeProcess(info.hProcess, &mut code);
+            CloseHandle(info.hProcess);
+        }
+        Ok(code)
+    }
+
+    /// Opens Windows' "Allow an app through Windows Firewall" page (Control Panel's Windows
+    /// Defender Firewall, its Allowed apps page).
+    pub fn open_allowed_apps() {
+        let system = std::env::var_os("SystemRoot")
+            .map(|r| Path::new(&r).join("System32").join("control.exe"))
+            .unwrap_or_else(|| "control.exe".into());
+        if let Err(e) = std::process::Command::new(system)
+            .args([
+                "/name",
+                "Microsoft.WindowsFirewall",
+                "/page",
+                "pageConfigureApps",
+            ])
+            .spawn()
+        {
+            tracing::warn!("network check: Windows Firewall's allowed apps didn't open: {e}");
+        }
+    }
+}
+
+/// The internet connection as Windows describes it (#2577, `crate::metered`): metered unless
+/// its cost is unrestricted (a fixed or a variable data plan, an unknown cost, roaming, over its
+/// data limit), and its profile's name (a Wi-Fi's, "Ethernet 2"). None without a connection to
+/// the internet.
+#[cfg(not(target_vendor = "win7"))]
+pub fn network_state() -> Option<crate::metered::NetState> {
+    use windows::Networking::Connectivity::{NetworkCostType, NetworkInformation};
+    let profile = NetworkInformation::GetInternetConnectionProfile().ok()?;
+    let cost = profile.GetConnectionCost().ok()?;
+    let metered = cost.NetworkCostType().ok()? != NetworkCostType::Unrestricted
+        || cost.Roaming().unwrap_or(false)
+        || cost.OverDataLimit().unwrap_or(false);
+    let network = profile
+        .ProfileName()
+        .map(|n| n.to_string_lossy())
+        .unwrap_or_default();
+    Some(crate::metered::NetState { metered, network })
+}
+
+/// Windows 7's build (docs/windows-7.md): Windows 7 tells programs nothing about a metered
+/// connection (NetworkInformation is Windows 8's WinRT, which a Windows 7 program can't link), so
+/// none is known.
+#[cfg(target_vendor = "win7")]
+pub fn network_state() -> Option<crate::metered::NetState> {
+    None
 }
