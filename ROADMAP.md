@@ -802,6 +802,9 @@ Everything below ships together, in version 0.6.0, the next release.
   ([#2488](https://github.com/anefzaoui/misterdownloadmanager/issues/2488), from [discussion #2355](https://github.com/anefzaoui/misterdownloadmanager/discussions/2355))
 - ✅ The Scheduler's window can be resized and maximized: the queues' list and the queue's files
   take the room it gains, and it opens at the size it was left at
+- ✅ **Options → Downloads → Exit MDM when all downloads finish**: MDM exits once nothing is left
+  to download (torrents only sharing don't count) ([#2487](https://github.com/anefzaoui/misterdownloadmanager/issues/2487), from
+  [discussion #1687](https://github.com/anefzaoui/misterdownloadmanager/discussions/1687))
 - ✅ Silence automatic 7-Zip reminders across restarts while keeping the explanation for manual extraction
   ([#2152](https://github.com/anefzaoui/misterdownloadmanager/issues/2152))
 - ✅ Android: Chinese, Japanese and Korean each drawn with the face the phone names for them
