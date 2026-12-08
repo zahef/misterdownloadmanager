@@ -43,6 +43,9 @@ pub struct Doomed {
     clearing: Option<naming::Clearing>,
     /// Files never deleted with it: other downloads' places (letter case aside).
     spare: Vec<PathBuf>,
+    /// Its finished file goes to the system's bin where its drive has one (#2661,
+    /// [`crate::trash`]): a download deleted from the list with its file.
+    to_bin: bool,
 }
 
 impl Doomed {
@@ -57,6 +60,7 @@ impl Doomed {
             hold,
             clearing: None,
             spare: Vec::new(),
+            to_bin: false,
         }
     }
 
@@ -75,7 +79,14 @@ impl Doomed {
             hold: None,
             clearing,
             spare: Vec::new(),
+            to_bin: false,
         }
+    }
+
+    /// Its finished file goes to the bin where its drive has one, else for good (#2661).
+    pub fn binned(mut self) -> Doomed {
+        self.to_bin = true;
+        self
     }
 
     /// These files stay, whatever else goes: other downloads' places.
@@ -156,7 +167,16 @@ fn delete_one(mut d: Doomed, remove: &dyn Fn(&Path) -> io::Result<()>) -> Option
     for f in working {
         let _ = remove(&f);
     }
-    let failed = finished.and_then(|f| match remove(&f) {
+    // The finished file to the bin, where it can be had back (#2661); for good where its
+    // drive has none (the delete question said which).
+    let gone = |f: &Path| {
+        if d.to_bin && crate::trash::has_bin(f) {
+            crate::trash::to_bin(f)
+        } else {
+            remove(f)
+        }
+    };
+    let failed = finished.and_then(|f| match gone(&f) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Some(Failure {
             name: std::mem::take(&mut d.name),
             error: e.to_string(),

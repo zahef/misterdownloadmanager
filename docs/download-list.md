@@ -124,9 +124,10 @@ nothing changes.
 
 Drag a link from a browser (or a page's text with links in it) onto the list to add it: one
 link opens **Download File Info**, several open **Link grabber** to choose which to add. Drop a
-`.torrent` file to add the torrent, or a list of addresses (`.txt`, `.ef2`) to import it. The
-list is outlined while something you can drop is over it. On macOS and Linux, files can be
-dropped (links from a browser only on Windows).
+`.torrent` file to add the torrent, a Windows Internet Shortcut (`.url`) to add the address it
+holds, or a list of addresses (`.txt`, `.ef2`) to import it. The list is outlined while
+something you can drop is over it. On macOS and Linux, files can be dropped (links from a
+browser only on Windows).
 
 Right-click the list's blank space for **Add new download**, **Select all**, **Arrange files**,
 **Clear all filters**, **Delete All Completed** and **Delete Missing**.
@@ -215,6 +216,8 @@ Select one or more downloads and press **Delete**, click **Delete** on the toolb
 - **Don't show this dialog again** — MDM stops asking: **Delete** then only takes downloads off the list and keeps their files. To be asked again, tick **Options → General → Confirm before deleting downloads**.
 
 Click **Yes** to delete, or **No** to keep everything.
+
+A finished file deleted this way goes to the **Recycle Bin** on Windows (the **Trash** on macOS and Linux), so you can restore it from there. A drive with no bin (a network share, a USB stick on Windows, a Linux drive other than your home folder's) deletes it for good, and the question says so: it counts the files that go to the bin and the ones deleted for good. What an unfinished download had downloaded so far is always deleted for good, and a torrent's files are deleted by the torrent itself, as before.
 
 **Shift+Delete** (or **Remove with files**) opens the same question with **Also delete the file from disk** already ticked, for that time only. It always asks, even after **Don't show this dialog again**: MDM never deletes a file from the disk without asking. The shortcut leaves the ordinary **Delete** preference for unfinished downloads alone.
 

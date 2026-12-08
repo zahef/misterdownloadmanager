@@ -161,7 +161,7 @@ objc2 = "0.6.5"
 # watch_run_loop, #1314).
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCalendar", "CFDateFormatter", "CFLocale", "CFRunLoop", "CFString"] }
 # .torrent files and magnet links Finder hands over as Apple events (unix.rs open_events, #698).
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSGeometry", "objc2-core-foundation", "NSAppleEventDescriptor", "NSAppleEventManager", "NSNotification", "NSURL", "NSArray"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSString", "NSGeometry", "objc2-core-foundation", "NSAppleEventDescriptor", "NSAppleEventManager", "NSNotification", "NSURL", "NSArray", "NSFileManager", "NSError"] }
 # The share sheet for a downloaded file from the browser popup's list (unix.rs share_file, #1496):
 # the sharing service picker, from a window of MDM's own at the pointer. The downloads' progress
 # on MDM's Dock icon (unix.rs dock_progress, #1777): the Dock tile, the icon and a bar on it.
@@ -190,9 +190,8 @@ libc = "0.2.191"
 brotli = "9.1.1"
 
 [target.'cfg(windows)'.build-dependencies]
-# Embeds the exe icon and version info (build.rs): Windows' four numbers from mdm-version.
-winresource = "0.1"
-mdm-version.workspace = true
+# Embeds the exe icon and version info (build.rs, mdm-version's winres).
+mdm-version = { workspace = true, features = ["winres"] }
 
 [dev-dependencies]
 rcgen.workspace = true
