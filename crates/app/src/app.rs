@@ -3802,8 +3802,10 @@ impl App {
             } else if !live {
                 self.start(id, true);
             } else if self.settings.show_progress && !self.progress.iter().any(|p| p.id == id) {
-                self.progress
-                    .push(Progress::new(id, self.settings.show_complete));
+                self.progress.push(
+                    Progress::new(id, self.settings.show_complete)
+                        .details_from(self.settings.progress_details),
+                );
             }
         } else if self.settings.queue_panel_later && self.queue_pick.is_none() {
             // Later, with the queue selection panel: it stops once a queue is picked; Cancel
@@ -5347,8 +5349,10 @@ impl App {
                 if let Some(id) = last
                     && !self.progress.iter().any(|p| p.id == id)
                 {
-                    self.progress
-                        .push(Progress::new(id, self.settings.show_complete));
+                    self.progress.push(
+                        Progress::new(id, self.settings.show_complete)
+                            .details_from(self.settings.progress_details),
+                    );
                 }
                 // progress:peers and so on: a torrent's details tab (the docs' screenshots).
                 if let Some(id) = last
@@ -6105,7 +6109,8 @@ impl App {
         if self.progress.iter().any(|p| p.id == id) {
             return;
         }
-        let mut p = Progress::new(id, self.settings.show_complete);
+        let mut p = Progress::new(id, self.settings.show_complete)
+            .details_from(self.settings.progress_details);
         if self.settings.show_progress_minimized {
             p.start_minimized();
         }
@@ -12333,8 +12338,10 @@ impl App {
     /// sharing): double click and right-click → Torrent → Details... open it once finished too.
     fn open_window(&mut self, id: u64) {
         if !self.progress.iter().any(|p| p.id == id) {
-            self.progress
-                .push(Progress::new(id, self.settings.show_complete));
+            self.progress.push(
+                Progress::new(id, self.settings.show_complete)
+                    .details_from(self.settings.progress_details),
+            );
         } else if let Some(p) = self.progress.iter_mut().find(|p| p.id == id && p.hidden) {
             // Hidden in the tray (#63): back, as it was.
             p.hidden = false;
@@ -16369,8 +16376,10 @@ impl App {
         } else if i.live.is_none() {
             self.start(id, true);
         } else if self.settings.show_progress && !self.progress.iter().any(|p| p.id == id) {
-            self.progress
-                .push(Progress::new(id, self.settings.show_complete));
+            self.progress.push(
+                Progress::new(id, self.settings.show_complete)
+                    .details_from(self.settings.progress_details),
+            );
         }
     }
 
@@ -18895,6 +18904,8 @@ impl App {
         } else {
             Vec::new()
         };
+        // Show / Hide details pressed in a window: the next one opens so (#2759).
+        let mut details_toggled = None;
         for p in &mut self.progress {
             p.phone_covered = covered.contains(&p.id);
             p.limit = limits.get(&p.id).copied();
@@ -18965,7 +18976,14 @@ impl App {
                     }
                 }
                 actions.push((p.id, p.show(ctx, item, item.snap.as_ref())));
+                details_toggled = p.take_details_toggled().or(details_toggled);
             }
+        }
+        if let Some(shown) = details_toggled
+            && self.settings.progress_details != shown
+        {
+            self.settings.progress_details = shown;
+            self.dirty = true;
         }
         for (id, a) in actions {
             match a {

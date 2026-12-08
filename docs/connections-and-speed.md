@@ -16,7 +16,7 @@ The **Download status** tab shows:
 - **Resume capability** — **Yes** if the server lets MDM continue the download later, **No** if it doesn't.
 - **Server** — where the server is, and how near. See [Where the server is](#where-the-server-is).
 
-**Show details >>** (open by default) adds the connection view:
+**Show details >>** (open until you hide it: the next progress window opens the way you last left one, after a restart too) adds the connection view:
 
 - A bar of the whole file, showing where each connection started and how far it has got (**Start positions and download progress by connections**).
 - A table with one row per connection: its number, how much it has downloaded, and what it is doing right now.

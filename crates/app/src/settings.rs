@@ -426,6 +426,10 @@ pub struct Settings {
     /// taskbar, and doesn't take the focus. Only when `show_progress` is on; a list from before
     /// has neither it nor the choice: it opens normally.
     pub show_progress_minimized: bool,
+    /// The progress window's details (connections, segments; a torrent's tabs) as Show / Hide
+    /// details last left them (#2759 in #2739): the next window opens so, after a restart too.
+    /// Shown.
+    pub progress_details: bool,
     pub only_add_to_queue: bool,
     pub start_immediately: bool,
     pub queue_panel_later: bool,
@@ -843,6 +847,7 @@ impl Default for Settings {
             show_start_dialog: true,
             show_progress: true,
             show_progress_minimized: false,
+            progress_details: true,
             only_add_to_queue: false,
             start_immediately: true,
             queue_panel_later: true,

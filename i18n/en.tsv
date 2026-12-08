@@ -2020,6 +2020,9 @@
 #. window title: Options → Downloads → Edit... (the progress window's settings)
 	Download progress dialog	Download progress dialog
 #. text in settingsnames.rs
+#. Import settings: a download's progress window opens with its details (connections, segments) shown, as Show details / Hide details last left it
+	Download progress: show details	Download progress: show details
+#. text in settingsnames.rs
 #. Import settings: a download's progress window opens minimized, on the taskbar
 	Download progress: start minimized	Download progress: start minimized
 #. text in rssdlg.rs
