@@ -1686,6 +1686,10 @@
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}) couldn't be reached, for the system's reason {cause}
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 	could not reach {host} ({cause})	could not reach {host} ({cause})
+#. text in the Refresh download address window
+#. in the Refresh download address window, when MDM couldn't read the video's page to look for its new address; {error} = the reason
+#. {error} = an error message (keep the braces as they are)
+	Could not read its page: {error}	Could not read its page: {error}
 #. text in helpers.rs
 #. Helpers: the last update check failed (no network...); MDM checks again later by itself
 	Couldn't check for updates: MDM tries again later	Couldn't check for updates: MDM tries again later
@@ -3213,6 +3217,9 @@
 #. text in sharelimits.rs
 #. Share limits: a choice: this torrent's own limits, set below
 	Its own limits:	Its own limits:
+#. text in the Refresh download address window
+#. in the Refresh download address window, after MDM looked on the video's page for its new address by itself and found none
+	Its page has no new link for it. Open the page and pick it again, or copy the new link.	Its page has no new link for it. Open the page and pick it again, or copy the new link.
 #. text in the download list (sizes, speeds, status)
 #. why a video download failed: ffmpeg couldn't join its picture and sound into one file; {error} = ffmpeg's reason, in English
 #. {error} = an error message (keep the braces as they are)
@@ -4054,6 +4061,10 @@
 #. column title: Import settings: the value the import gives it
 #. button: create a new item
 	New	New
+#. message or event log entry in the main window
+#. event log: MDM read the page a video was picked on and found its stream's new address there by itself; it goes on from it; {host} = the new address's server
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+	New address found on its page ({host}): going on from it	New address found on its page ({host}): going on from it
 #. message or event log entry in the main window
 #. event log: the browser's new download of the same file gave a download that waited for a new address (its link had expired) its address, and it goes on from there; {host} = the new address's server
 #. {host} = a server name such as "example.com" (keep the braces as they are)

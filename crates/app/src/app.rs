@@ -8093,13 +8093,52 @@ impl App {
             );
             return;
         }
-        if let Some(page_url) = &page {
+        // A video's page is first read by MDM itself, for its stream's new address: the browser
+        // opens it only when the user asks (Open page), once that found none.
+        let look = self
+            .items
+            .iter()
+            .find(|i| i.id == id && i.video.is_some())
+            .and(page.as_deref())
+            .and_then(|p| url::Url::parse(p).ok());
+        if look.is_none()
+            && let Some(page_url) = &page
+        {
             crate::launch::open_page(page_url);
         }
         if let Some(item) = self.items.iter().find(|i| i.id == id) {
             self.refresh_addrs
                 .push(crate::refreshdlg::RefreshDialog::new(item, page));
             crate::clipboard::watch(true);
+        }
+        if let Some(at) = look {
+            self.look_video_page(id, at, ctx);
+        }
+    }
+
+    /// Read video `id`'s page (`at`, the one it was picked on) for its stream's new address, its
+    /// old one under a new key ([`same_stream`]), with the request it was picked with: found, it
+    /// goes on from it (Refresh download address's window, `look_on_page`).
+    fn look_video_page(&mut self, id: u64, at: url::Url, ctx: &egui::Context) {
+        let Some(item) = self.items.iter().find(|i| i.id == id) else {
+            return;
+        };
+        let ours = same_site(&at, &item.url);
+        let login = item.login.as_ref().filter(|_| ours);
+        let (context, direct, old) = (item.context.clone(), item.direct, item.url.clone());
+        let mut own = item.own.clone();
+        if !ours {
+            own.headers.clear();
+        }
+        let RequestParts {
+            mut headers,
+            mut opts,
+        } = self.request_parts(&at, login, &context, direct);
+        let limit = self.settings.connection_limit();
+        crate::requestedit::apply_own(&own, &mut headers, &mut opts, limit);
+        let rt = self.rt.clone();
+        if let Some(dlg) = self.refresh_addrs.iter_mut().find(|d| d.id == id) {
+            dlg.look_on_page(&rt, ctx, at, headers, opts, move |u| same_stream(&old, u));
         }
     }
 
@@ -8134,7 +8173,7 @@ impl App {
                 (**cmd).clone(),
                 item.direct || crate::debrid::browser_started(cmd),
             ),
-            crate::refreshdlg::Source::Clipboard => {
+            crate::refreshdlg::Source::Clipboard | crate::refreshdlg::Source::Page => {
                 let mut c = item.context.clone();
                 c.final_url = None;
                 c.post = None;
@@ -8237,6 +8276,14 @@ impl App {
                     item.context.cookies = None;
                     item.login = None;
                 }
+            }
+            crate::refreshdlg::Source::Page => {
+                item.note(crate::i18n::fmt(
+                    // i18n: event log: MDM read the page a video was picked on and found its stream's new address there by itself; it goes on from it; {host} = the new address's server
+                    crate::i18n::t("New address found on its page ({host}): going on from it"),
+                    &[("host", &host)],
+                ));
+                item.context.final_url = None;
             }
         }
         take_address(item, url.clone());
@@ -21247,6 +21294,19 @@ mod duplicate_tests {
             &item,
             &at("https://cdn-7.videos.test/hls/78/master.m3u8?hash=bb&expires=2")
         ));
+        // What Refresh finds on the page by itself (`look_video_page`): the stream under a new
+        // key, its times and its hash.
+        let old = at(
+            "https://hls.videos.test/_hls/v/29830/,default,480p,.mp4.urlset/master.m3u8?validfrom=1&validto=2&hash=aa",
+        );
+        let on_page = at(
+            "https://hls.videos.test/_hls/v/29830/,default,480p,.mp4.urlset/master.m3u8?validfrom=3&validto=4&hash=bb",
+        );
+        assert!(same_stream(&old, &on_page));
+        let another = at(
+            "https://hls.videos.test/_hls/v/29831/,default,480p,.mp4.urlset/master.m3u8?validfrom=3&validto=4&hash=bb",
+        );
+        assert!(!same_stream(&old, &another), "another video");
     }
 
     /// A length tells a video only among streams of one kind: a feed's videos as long, played
