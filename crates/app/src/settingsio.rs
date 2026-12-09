@@ -66,7 +66,6 @@ pub const LEFT_OUT: &[(&str, Left)] = &[
     ("grabber_size", Left::Machine),
     ("scheduler_size", Left::Machine),
     ("file_info_width", Left::Machine),
-    ("scheduler_size", Left::Machine),
     // How this computer draws MDM (its graphics, its desktop session).
     ("renderer", Left::Machine),
     ("window_system", Left::Machine),
@@ -1730,7 +1729,6 @@ mod tests {
             grabber_size: Some([1, 2]),
             scheduler_size: Some([1, 2]),
             file_info_width: Some(1),
-            scheduler_size: Some([1, 2]),
             torrent_associations: Some(true),
             language: Some("de".into()),
             browsers: vec![("Brave".into(), true)],
