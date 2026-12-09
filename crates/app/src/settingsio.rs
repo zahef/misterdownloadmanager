@@ -64,6 +64,7 @@ pub const LEFT_OUT: &[(&str, Left)] = &[
     ("drop_target", Left::Machine),
     ("drop_target_pos", Left::Machine),
     ("grabber_size", Left::Machine),
+    ("scheduler_size", Left::Machine),
     ("file_info_width", Left::Machine),
     ("scheduler_size", Left::Machine),
     // How this computer draws MDM (its graphics, its desktop session).
@@ -1727,6 +1728,7 @@ mod tests {
             window: Some([1, 2, 3, 4]),
             drop_target_pos: Some((1, 2)),
             grabber_size: Some([1, 2]),
+            scheduler_size: Some([1, 2]),
             file_info_width: Some(1),
             scheduler_size: Some([1, 2]),
             torrent_associations: Some(true),

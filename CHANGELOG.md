@@ -902,6 +902,7 @@ These changes come in version 0.6.0.
 - Left click on the tray icon now toggles the main window: hidden or minimized shows it again, in front hides it to the tray, and behind other windows brings it forward (it only ever showed it, so clicking while the window was visible did nothing). On Windows it goes by what covers the window, so it works with the icon under the taskbar's ^ too.
 - A download started in the browser (a video's download button, a link, a magnet or .torrent) now opens only its dialog when the main window is hidden or minimized, instead of always bringing the full window up.
 
+Until the release, each one is a file of its own in [changes/](changes/) ([how to add one](CONTRIBUTING.md#changelog-entries)); `python tools/release/changelog.py show` prints this changelog with them here.
 
 ## [0.5.2] - 2026-11-09
 
