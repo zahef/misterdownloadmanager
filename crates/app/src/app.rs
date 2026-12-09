@@ -157,6 +157,49 @@ fn same_video(
         .then_some(SameVideo::Likely)
 }
 
+/// The page a video was picked on (the browser's, #607, else its Referer): what Refresh
+/// download address opens, a video's address being its stream's.
+fn video_page(item: &Item) -> Option<&str> {
+    [item.page.as_deref(), item.referer.as_deref()]
+        .into_iter()
+        .flatten()
+        .find(|p| !p.is_empty())
+}
+
+/// Whether `address`, picked on `page` (the browser's) as long as `duration`, is a new address
+/// of video `item`'s stream, for it to go on from when it waits for one (Refresh download
+/// address): the same page, and its stream signed again ([`same_stream`], or [`same_shape`] as
+/// long, as [`same_video`] tells it). Its very address is no new one.
+fn refreshed_video(
+    item: &Item,
+    address: &url::Url,
+    page: Option<&str>,
+    duration: Option<u32>,
+) -> bool {
+    let Some(video) = &item.video else {
+        return false;
+    };
+    let whole = |p: &str| p.split_once('#').map_or(p, |(p, _)| p).to_owned();
+    let same_page = matches!((video_page(item), page), (Some(a), Some(b)) if whole(a) == whole(b));
+    let as_long = matches!((video.duration, duration),
+        (Some(a), Some(b)) if a.min(b) >= LENGTH_TELLS_FROM && a.abs_diff(b) <= 1);
+    item.url != *address
+        && same_page
+        && (same_stream(&item.url, address) || (as_long && same_shape(&item.url, address)))
+}
+
+/// Whether a link copied for video `item` (Refresh download address) is one it may take: its
+/// stream signed again in its query ([`same_stream`]), or the page it was picked on, which its
+/// look-up then reads. A stream signed in its path has no length to tell it by here
+/// ([`same_shape`] alone may be another video): its page, or the browser's button, gives it.
+/// Not its very address, the expired one.
+fn video_link_fits(item: &Item, url: &url::Url) -> bool {
+    let whole = |p: &str| p.split_once('#').map_or(p, |(p, _)| p).to_owned();
+    item.url != *url
+        && (same_stream(&item.url, url)
+            || video_page(item).is_some_and(|p| whole(p) == whole(url.as_str())))
+}
+
 /// The site a stream's server is of: its host but for its first label (`cdn-7.videos.test` is
 /// `videos.test`'s); an address by number as it is.
 fn stream_site(u: &url::Url) -> Option<String> {
@@ -1860,6 +1903,9 @@ pub struct App {
     state_reads: crate::resumeread::StateReads,
     /// Videos' places, looked at beside the window; their starts waiting for them.
     video_places: crate::videoplace::VideoPlaces,
+    /// Galleries whose start waits for the helpers to be read again beside the window
+    /// (helperstatus.rs): each with whether its progress window shows, and the read's ticket.
+    gallery_waits: Vec<(u64, bool, u64)>,
     /// Add category / Properties from the Categories tree.
     category_dlg: Option<crate::categories::CategoryDialog>,
     /// The category dialog was opened by a Download File Info's "+": that window's number (its
@@ -2988,7 +3034,17 @@ impl App {
             }),
             gone_known: None,
             state_reads: Default::default(),
-            video_places: crate::videoplace::VideoPlaces::new(std::sync::Arc::new(video_place)),
+            // With a video's place, beside the window, the helpers are read again when the
+            // shared copy is older than FRESH or they changed since (an install): a start that
+            // follows takes the yt-dlp and ffmpeg there now; a playlist's 200 starts read them
+            // once (helperstatus.rs).
+            video_places: crate::videoplace::VideoPlaces::new(std::sync::Arc::new(
+                |item: &Item, items: &[Item]| {
+                    crate::helperstatus::current();
+                    video_place(item, items)
+                },
+            )),
+            gallery_waits: Vec::new(),
             queue_pick: None,
             queue_pick_stops: Vec::new(),
             drop_target: None,
@@ -6528,8 +6584,9 @@ impl App {
     }
 
     fn stop(&mut self, id: u64) {
-        // A video waiting for its place doesn't start.
+        // A video waiting for its place doesn't start, nor a gallery waiting for its helpers.
         self.video_places.unwait(id);
+        self.gallery_waits.retain(|w| w.0 != id);
         self.stop_healing(id);
         if let Some(l) = self.item(id).and_then(|i| i.live.as_ref()) {
             l.dl.cancel();
@@ -6567,8 +6624,9 @@ impl App {
     /// kill it as before (a later start sets its recording aside, never over it). With `keep`
     /// (`keep_by_hand`), an endless stream is kept instead (`Job::keep`).
     fn halt(&mut self, id: u64, keep: bool) {
-        // A video waiting for its place doesn't start.
+        // A video waiting for its place doesn't start, nor a gallery waiting for its helpers.
         self.video_places.unwait(id);
+        self.gallery_waits.retain(|w| w.0 != id);
         self.stop_healing(id);
         // Every other download stops here as `stop` stops it.
         if let Some(l) = self.item(id).and_then(|i| i.live.as_ref()) {
@@ -6607,6 +6665,7 @@ impl App {
         ids.extend(&self.limit_restarts);
         ids.extend(&self.quota.held);
         ids.extend(self.video_places.waiting_ids());
+        ids.extend(self.gallery_waits.iter().map(|w| w.0));
         ids
     }
 
@@ -8012,13 +8071,17 @@ impl App {
             || item.status == Status::Complete
             || item.torrent.is_some()
             || item.remote.is_some()
-            || item.video.is_some()
             || item.gallery.is_some()
             || item.zip.is_some()
         {
             return;
         }
-        let page = item.web_page().map(str::to_owned);
+        // A video's address is its stream's (or its page's): the page to open is the one it was
+        // picked on.
+        let page = match &item.video {
+            Some(_) => video_page(item).map(str::to_owned),
+            None => item.web_page().map(str::to_owned),
+        };
         if let Some(item) = self.item(id) {
             if !item.waits_for_address {
                 // i18n: event log: after Refresh download address, the download waits for the browser's next download of the same file, whose address it takes
@@ -8056,6 +8119,20 @@ impl App {
         let Some(item) = self.items.iter().find(|i| i.id == id) else {
             return;
         };
+        // A video's address is what its look-up reads (a stream's playlist, a page), not its
+        // file: no size to compare. Its stream signed again, or its own page, is taken as it is,
+        // and the look-up finds the same video there or says why not.
+        if item.video.is_some() {
+            if video_link_fits(item, &url) {
+                self.take_video_address(id, url, source);
+            } else if let Some(dlg) = self.refresh_addrs.iter_mut().find(|d| d.id == id) {
+                dlg.note_error(
+                    // i18n: error in the Refresh download address window when a video download gets a link that is neither its stream's new address nor its page
+                    crate::i18n::t("That link is not this video's stream or page.").to_owned(),
+                );
+            }
+            return;
+        }
         let (context, direct) = match &source {
             crate::refreshdlg::Source::Browser(cmd) => (
                 (**cmd).clone(),
@@ -8100,6 +8177,16 @@ impl App {
                 expected_type,
             );
         }
+    }
+
+    /// A video waiting for a new address (Refresh download address) takes `url` and goes on from
+    /// what it has; its window closes.
+    fn take_video_address(&mut self, id: u64, url: url::Url, source: crate::refreshdlg::Source) {
+        for d in self.refresh_addrs.iter().filter(|d| d.id == id) {
+            d.mark_gone();
+        }
+        self.refresh_addrs.retain(|d| d.id != id);
+        self.apply_fresh_address(id, url, None, source);
     }
 
     /// Put a new address (`url`, from the browser add-on or clipboard) in place of download `id`'s
@@ -9216,10 +9303,9 @@ impl App {
         let dir = self.settings.save_dir(Category::Video, &self.downloads);
         let music = (!Category::Music.deleted())
             .then(|| self.settings.save_dir(Category::Music, &self.downloads));
-        let merge = mdm_tools::tools_dir()
-            .as_deref()
-            .and_then(mdm_tools::ffmpeg::installed)
-            .is_some();
+        // ffmpeg, as the shared status has it (read beside the window, helperstatus.rs; none yet
+        // while it is first read: a browser's look-up is then not shared, the window looks up).
+        let merge = crate::helperstatus::latest().is_some_and(|s| s.found.ffmpeg.is_some());
         let (dialog, shared) = match page {
             Some((page, cmd)) => (
                 crate::videodlg::VideoDialog::for_page(dir, page, cmd.clone()),
@@ -9350,13 +9436,19 @@ impl App {
         self.lookups.set_sub_pref(self.settings.video_subs.clone());
         let now = Instant::now();
         if let Some(ask) = &cmd.video_lookup {
-            let Some(tool) = mdm_tools::tools_dir()
-                .as_deref()
-                .and_then(mdm_tools::installed)
-            else {
-                return VideoLookupAnswer::failed(lookup::NO_YTDLP, None);
+            // yt-dlp and ffmpeg as the shared status has them (read beside the window,
+            // helperstatus.rs). A look-up that came as MDM started, before the first read was
+            // in (the browser started MDM for it), is answered `pending` all the same: its own
+            // thread waits for them, never this one.
+            let helpers = crate::videolookup::helpers_for(
+                crate::helperstatus::latest(),
+                crate::helperstatus::shared(),
+                crate::videolookup::HELPERS_WAIT,
+            );
+            return match helpers {
+                Ok(helpers) => self.lookups.start(ask, cmd, helpers, self.rt.clone(), now),
+                Err(missing) => missing.answer(),
             };
-            return self.lookups.start(ask, cmd, tool.exe, self.rt.clone(), now);
         }
         if let Some(token) = &cmd.video_poll {
             return self.lookups.poll(token, now);
@@ -9511,17 +9603,20 @@ impl App {
             self.video_places.wait(id, show);
             return;
         }
-        let tools = mdm_tools::tools_dir();
+        // yt-dlp and ffmpeg as the shared status has them: read again beside the window as its
+        // place was looked at, just now (helperstatus.rs, `video_places`).
+        let status = crate::helperstatus::latest();
+        let found = status.as_ref().map(|s| &s.found);
         // Tried again for a newer yt-dlp (#1544): that one, even while other downloads keep the
         // switch to it waiting.
         let retry = self.heal_retry.contains(&id);
-        let tool = tools.as_deref().and_then(|d| {
+        let tool = found.and_then(|f| {
             retry
-                .then(|| mdm_tools::autoupdate::ready(d, mdm_tools::autoupdate::Tool::YtDlp))
+                .then(|| f.ytdlp_ready.clone())
                 .flatten()
-                .or_else(|| mdm_tools::installed(d))
+                .or_else(|| f.ytdlp.clone())
         });
-        let ffmpeg = tools.as_deref().and_then(mdm_tools::ffmpeg::installed);
+        let ffmpeg = found.and_then(|f| f.ffmpeg.clone());
         let rate = self.helper_starts(id);
         // The engine downloads the streams with what a file from the page gets (#769): Options'
         // connections, proxy, network adapter and DNS, the limit for all downloads (shared with
@@ -9648,16 +9743,55 @@ impl App {
         self.dirty = true;
     }
 
+    /// The helpers for gallery `id`'s start (`show`: with its progress window): the shared
+    /// status when it was read lately ([`crate::helperstatus::FRESH`]); else read again beside
+    /// the window, the start waiting for it (None: `apply_gallery_waits` starts it then).
+    fn gallery_helpers(
+        &mut self,
+        id: u64,
+        show: bool,
+    ) -> Option<std::sync::Arc<crate::helperstatus::Status>> {
+        let fresh =
+            crate::helperstatus::latest().filter(|s| s.at.elapsed() < crate::helperstatus::FRESH);
+        if fresh.is_some() {
+            self.gallery_waits.retain(|w| w.0 != id);
+        } else if let Some(w) = self.gallery_waits.iter_mut().find(|w| w.0 == id) {
+            w.1 |= show;
+        } else {
+            let ticket = crate::helperstatus::refresh();
+            self.gallery_waits.push((id, show, ticket));
+        }
+        fresh
+    }
+
+    /// Each frame: the galleries whose helpers were read again since their start asked, started.
+    fn apply_gallery_waits(&mut self) {
+        let mut ready = Vec::new();
+        self.gallery_waits.retain(|&(id, show, ticket)| {
+            let read = crate::helperstatus::latest_after(ticket).is_some();
+            if read {
+                ready.push((id, show));
+            }
+            !read
+        });
+        for (id, show) in ready {
+            self.start(id, show);
+        }
+    }
+
     /// Start (or start again) a gallery: gallery-dl, installed and verified, or the person's.
     fn start_gallery(&mut self, id: u64, show: bool) {
         // Tried again for a newer gallery-dl (#1544): that one.
         let retry = self.heal_retry.contains(&id);
-        let tool = mdm_tools::tools_dir().as_deref().and_then(|d| {
-            retry
-                .then(|| mdm_tools::autoupdate::ready(d, mdm_tools::autoupdate::Tool::GalleryDl))
-                .flatten()
-                .or_else(|| mdm_tools::gallery::installed(d))
-        });
+        // gallery-dl as the shared status has it, read beside the window lately (or again now:
+        // the start goes on when it is in, `apply_gallery_waits`).
+        let Some(status) = self.gallery_helpers(id, show) else {
+            return;
+        };
+        let tool = retry
+            .then(|| status.found.gallery_ready.clone())
+            .flatten()
+            .or_else(|| status.found.gallery.clone());
         let rate = self.helper_starts(id);
         // The engine downloads the files gallery-dl lists (#769), as a file from the page would
         // be (Options' connections, proxy, network adapter, DNS, the limit for all downloads),
@@ -14877,11 +15011,7 @@ impl App {
         let refreshable = !live
             && !done
             && it.is_some_and(|i| {
-                i.torrent.is_none()
-                    && i.remote.is_none()
-                    && i.video.is_none()
-                    && i.gallery.is_none()
-                    && i.zip.is_none()
+                i.torrent.is_none() && i.remote.is_none() && i.gallery.is_none() && i.zip.is_none()
             });
         // Only what a player shows before it is complete (#1682): a video or a sound file.
         let previewable = it.is_some_and(|i| {
@@ -16323,6 +16453,24 @@ impl App {
         let duration = add.duration;
         // A part (#1662) is another file than the whole video, or than another part of it.
         let part = add.part;
+        // A video waiting for a new address (Refresh download address) that this is, picked
+        // again on its page: it takes this address and goes on from what it has, instead of a
+        // new row starting over.
+        let waiting = self
+            .items
+            .iter()
+            .find(|i| {
+                i.waits_for_address
+                    && i.live.is_none()
+                    && i.video.as_ref().is_some_and(|v| v.part == part)
+                    && refreshed_video(i, &address, page.as_deref(), duration)
+            })
+            .map(|i| i.id);
+        if let Some(id) = waiting {
+            let source = crate::refreshdlg::Source::Browser(Box::new(add.context));
+            self.take_video_address(id, address, source);
+            return DupStep::Existing(id);
+        }
         let same = |i: &Item| {
             same_video(i, &address, page.as_deref(), duration, &selector)
                 .filter(|_| i.video.as_ref().is_some_and(|v| v.part == part))
@@ -17606,11 +17754,25 @@ impl App {
             if self.hidden || ctx.input(|i| i.viewport().minimized == Some(true)) {
                 return;
             }
+            let due = crate::setup::due(self.settings.language_asked, self.settings.helpers_asked);
+            // Which helpers are there is looked for beside the window (helperstatus.rs): the
+            // setup waits for it, a moment at most, when it may offer them.
+            let helpers = if due && !self.settings.helpers_asked {
+                match crate::helperstatus::latest() {
+                    Some(status) => crate::helpers::worth_asking(&status),
+                    None => {
+                        ctx.request_repaint_after(std::time::Duration::from_millis(50));
+                        return;
+                    }
+                }
+            } else {
+                false
+            };
             self.setup_weighed = true;
-            if crate::setup::due(self.settings.language_asked, self.settings.helpers_asked) {
+            if due {
                 let need = crate::setup::Need {
                     language: !self.settings.language_asked,
-                    helpers: !self.settings.helpers_asked && crate::helpers::worth_asking(),
+                    helpers,
                     extension: !self.extension_weighed
                         && crate::extension::worth_asking(&self.settings),
                 };
@@ -17741,6 +17903,8 @@ impl App {
                 }
             }
         }
+        // A helper installed, updated, removed or chosen since: read again beside the window.
+        crate::helperstatus::tick();
         self.first_start_setup(ctx);
         if self
             .options
@@ -19452,6 +19616,7 @@ impl App {
         // What was read and looked at beside the window: resume states, videos' places.
         self.apply_state_reads();
         self.apply_video_places();
+        self.apply_gallery_waits();
         self.apply_gone_looks(ctx);
         self.track_window_focus(ctx);
         self.poll_missing_scan();
@@ -21005,6 +21170,87 @@ mod duplicate_tests {
             None,
             "beyond a u32"
         );
+    }
+
+    /// Refresh download address for a video: picked again on its page, its stream signed again
+    /// (in its query, or in its path and as long) is its new address; its very address, another
+    /// page's, or another video of the site is not. A copied link: its stream signed again in
+    /// its query, or its page.
+    #[test]
+    fn a_video_waiting_for_an_address_takes_its_stream_signed_again() {
+        const PAGE: &str = "https://videos.test/watch/a-clip";
+        let at = |s: &str| url::Url::parse(s).unwrap();
+        let mut item = Item::new(
+            1,
+            at("https://hls.cdn.test/q1w2-1700000000/v/ab/cd/hls.m3u8"),
+            PathBuf::from("Clip.mp4"),
+            Category::Video,
+        );
+        item.video = Some(model::VideoSpec {
+            selector: SELECTOR.into(),
+            duration: Some(1594),
+            ..Default::default()
+        });
+        // Listed before its page was kept: its Referer tells it.
+        item.referer = Some(PAGE.into());
+        let signed_again = at("https://hls.cdn.test/z9x8-1700000999/v/ab/cd/hls.m3u8");
+        assert!(refreshed_video(
+            &item,
+            &signed_again,
+            Some(PAGE),
+            Some(1594)
+        ));
+        assert!(refreshed_video(
+            &item,
+            &signed_again,
+            Some(&format!("{PAGE}#t=30")),
+            Some(1595)
+        ));
+        assert!(
+            !refreshed_video(&item, &signed_again, Some(PAGE), Some(40)),
+            "another length"
+        );
+        assert!(
+            !refreshed_video(
+                &item,
+                &signed_again,
+                Some("https://videos.test/watch/b"),
+                Some(1594)
+            ),
+            "another page"
+        );
+        assert!(
+            !refreshed_video(&item, &signed_again, None, Some(1594)),
+            "no page"
+        );
+        assert!(
+            !refreshed_video(&item, &item.url.clone(), Some(PAGE), Some(1594)),
+            "its very address"
+        );
+        assert!(
+            !refreshed_video(
+                &item,
+                &at("https://other.test/v/ab/cd/x/hls.m3u8"),
+                Some(PAGE),
+                Some(1594)
+            ),
+            "another site"
+        );
+
+        // Copied: the page, or the stream signed again in its query; not one signed again in its
+        // path (no length to tell it by), nor the expired one.
+        assert!(video_link_fits(&item, &at(PAGE)));
+        assert!(!video_link_fits(&item, &signed_again));
+        assert!(!video_link_fits(&item, &item.url.clone()));
+        item.url = at("https://cdn-1.videos.test/hls/77/master.m3u8?hash=aa&expires=1");
+        assert!(video_link_fits(
+            &item,
+            &at("https://cdn-7.videos.test/hls/77/master.m3u8?hash=bb&expires=2")
+        ));
+        assert!(!video_link_fits(
+            &item,
+            &at("https://cdn-7.videos.test/hls/78/master.m3u8?hash=bb&expires=2")
+        ));
     }
 
     /// A length tells a video only among streams of one kind: a feed's videos as long, played

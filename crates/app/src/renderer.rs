@@ -2108,6 +2108,8 @@ pub fn frame_done(ctx: &egui::Context) {
     // From now on the window's thread reads no file (#1292): fonts are read beside it.
     crate::diskwatch::first_frame();
     crate::theme::beside::start(ctx);
+    // The helpers' status, read beside the window, repaints it as it comes (helperstatus.rs).
+    crate::helperstatus::shared().set_wake(ctx);
     let api = clock_counted().map_or(String::new(), |d| {
         format!(" ({} ms of it counted for the API)", d.as_millis())
     });

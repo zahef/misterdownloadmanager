@@ -593,6 +593,12 @@ Bug fixes from the first days of 0.5.0, a Safari extension, and more file types.
 
 Everything below ships together, in version 0.6.0, the next release.
 
+- ✅ Download video from a page, Download a gallery and Helpers open without looking for yt-dlp,
+  ffmpeg, gallery-dl and Node.js on the window's thread: one status of the helpers is kept up to
+  date beside the window, and they say "Checking helpers..." for the moment it takes; the browser's
+  quality menu answers at once right after MDM starts
+  ([#2728](https://github.com/anefzaoui/misterdownloadmanager/issues/2728))
+
 - ✅ The notification-area icon's library moves to tray-icon 0.27 on every system
 - ✅ Download video: a long error is shown whole (it scrolls, and copies from its right-click menu), and the window can be resized, the list taking the room, never larger than the screen allows ([#2848](https://github.com/anefzaoui/misterdownloadmanager/issues/2848))
 - ✅ MDM's own Windows calls move to windows-sys 0.101; Windows 7's build keeps its checks

@@ -152,8 +152,14 @@ pub struct VideoDialog {
     install_progress: Arc<mdm_tools::update::Progress>,
     /// The helper whose install failed last: the phone's page offers Try again for it.
     install_failed: Option<Tool>,
-    /// The helpers found (read again when an install ends, not every frame: it reads files).
+    /// The helpers found, from the shared status read beside the window (helperstatus.rs);
+    /// None while it is first being read ("Checking helpers...").
     tools: Option<Tools>,
+    /// The status's ticket `tools` came from (None: set by a test, kept as set).
+    tools_seen: Option<u64>,
+    /// The ask a newer status must answer before it is taken (an install that ended, Helpers
+    /// closed): until then `tools` stays None.
+    tools_wanted: u64,
     /// The address the choices were looked up for (an edited one needs Look up again).
     looked_up: String,
     video: Option<(Video, Vec<Choice>)>,
@@ -305,18 +311,22 @@ const COVER_ROW: f32 = 19.0;
 /// the rows under it go that much lower, and the window grows by it.
 const SOUND_ROW: f32 = 31.0;
 
-/// What is installed in the tools folder: (folder, yt-dlp, ffmpeg).
+/// What is installed in the tools folder: (folder, yt-dlp, ffmpeg, MDM's own Node.js).
 type Tools = (
     Option<PathBuf>,
     Option<mdm_tools::Installed>,
     Option<mdm_tools::Installed>,
+    Option<mdm_tools::Installed>,
 );
 
-fn tools() -> Tools {
-    let dir = mdm_tools::tools_dir();
-    let ytdlp = dir.as_deref().and_then(mdm_tools::installed);
-    let ffmpeg = dir.as_deref().and_then(mdm_tools::ffmpeg::installed);
-    (dir, ytdlp, ffmpeg)
+/// The helpers as the shared status found them (helperstatus.rs: read beside the window, #2728).
+fn tools_of(s: &crate::helperstatus::Status) -> Tools {
+    (
+        s.dir.clone(),
+        s.found.ytdlp.clone(),
+        s.found.ffmpeg.clone(),
+        s.found.node.clone(),
+    )
 }
 
 impl VideoDialog {
@@ -365,6 +375,8 @@ impl VideoDialog {
             install_progress: Default::default(),
             install_failed: None,
             tools: None,
+            tools_seen: None,
+            tools_wanted: 0,
             looked_up: String::new(),
             video: None,
             preloaded: None,
@@ -482,9 +494,9 @@ impl VideoDialog {
             match &*found {
                 crate::videolookup::Found::Looking => State::Looking,
                 crate::videolookup::Found::Video(video, _) => State::Video(video.clone()),
-                crate::videolookup::Found::List | crate::videolookup::Found::Failed(_) => {
-                    State::Retry
-                }
+                crate::videolookup::Found::List
+                | crate::videolookup::Found::Failed(_)
+                | crate::videolookup::Found::NotLooked(..) => State::Retry,
             }
         };
         match state {
@@ -529,7 +541,9 @@ impl VideoDialog {
 
     /// The choices for a looked-up video: merged qualities when ffmpeg is there.
     fn set_video(&mut self, v: Video) {
-        let merge = self.tools.get_or_insert_with(tools).2.is_some();
+        // While the helpers are still being looked for: none merged yet, the choices made again
+        // when they come (`follow_tools`).
+        let merge = self.tools.as_ref().is_some_and(|t| t.2.is_some());
         self.set_video_with_merge(v, merge);
     }
 
@@ -881,6 +895,33 @@ impl VideoDialog {
         }
     }
 
+    /// Each frame: the helpers as the shared status has them now (helperstatus.rs), taken when a
+    /// newer copy is in; the window's first frame asks for one when the latest is old. The
+    /// choices are made again when ffmpeg came or went (the merged qualities). No file call.
+    fn follow_tools(&mut self) {
+        // A test's own helpers stay as it set them.
+        if self.tools.is_some() && self.tools_seen.is_none() {
+            return;
+        }
+        if self.tools_seen.is_none() && self.tools_wanted == 0 {
+            crate::helperstatus::opened();
+        }
+        let Some(status) = crate::helperstatus::latest_after(self.tools_wanted) else {
+            return;
+        };
+        if self.tools.is_some() && self.tools_seen == Some(status.ticket) {
+            return;
+        }
+        // Read again after an install or Helpers: the choices are made again, as they were then.
+        let again = self.tools.is_none() && self.tools_seen.is_some();
+        let merged = self.tools.as_ref().is_some_and(|t| t.2.is_some());
+        self.tools = Some(tools_of(&status));
+        self.tools_seen = Some(status.ticket);
+        if again || self.tools.as_ref().is_some_and(|t| t.2.is_some()) != merged {
+            self.refresh_video();
+        }
+    }
+
     /// Helpers..., as its button does (`/show video-helpers`).
     pub fn open_helpers(&mut self) {
         if self.helpers.is_none() {
@@ -890,6 +931,7 @@ impl VideoDialog {
 
     pub fn show(&mut self, ctx: &egui::Context, rt: &tokio::runtime::Handle) -> Outcome<VideoOut> {
         self.phone = crate::app::phone::active(ctx);
+        self.follow_tools();
         if let Some(clip) = self.clip.take() {
             self.fill_from_clipboard(&clip);
         }
@@ -902,9 +944,9 @@ impl VideoDialog {
             let action = match &*shared.lock().unwrap_or_else(|e| e.into_inner()) {
                 crate::videolookup::Found::Looking => Action::Wait,
                 crate::videolookup::Found::Video(video, _) => Action::Video(video.clone()),
-                crate::videolookup::Found::List | crate::videolookup::Found::Failed(_) => {
-                    Action::Retry
-                }
+                crate::videolookup::Found::List
+                | crate::videolookup::Found::Failed(_)
+                | crate::videolookup::Found::NotLooked(..) => Action::Retry,
             };
             match action {
                 Action::Wait => ctx.request_repaint_after(std::time::Duration::from_millis(50)),
@@ -958,7 +1000,9 @@ impl VideoDialog {
             .and_then(|(t, s)| s.lock().unwrap().take().map(|r| (*t, r)));
         if let Some((tool, res)) = installed {
             self.install = None;
+            // What is there now, read beside the window: "Checking helpers..." until it comes.
             self.tools = None;
+            self.tools_wanted = crate::helperstatus::refresh();
             match res {
                 Err(e) => {
                     tracing::info!("{} install failed: {e}", tool.name());
@@ -972,10 +1016,8 @@ impl VideoDialog {
                 // With a JavaScript runtime YouTube lists its qualities: the page is looked up
                 // again (#1448).
                 Ok(_) if tool == Tool::JsRuntime => self.auto_look = true,
-                // With ffmpeg the qualities that need merging appear.
-                Ok(_) if tool == Tool::Ffmpeg => {
-                    self.refresh_video();
-                }
+                // With ffmpeg the qualities that need merging appear (`follow_tools`, once the
+                // helpers are read again).
                 Ok(_) => {}
             }
         }
@@ -1022,7 +1064,7 @@ impl VideoDialog {
         {
             self.helpers = None;
             self.tools = None;
-            self.refresh_video();
+            self.tools_wanted = crate::helperstatus::refresh();
         }
         let folder = crate::dialogs::resolve_path(&self.folder);
         let out = crate::dialogs::ensure_folder(ctx, &mut self.asking, out, &folder);
@@ -1300,7 +1342,7 @@ impl VideoDialog {
 
     fn body(&mut self, ui: &mut Ui, o: Pos2, rt: &tokio::runtime::Handle) -> Outcome<()> {
         let p = ui.painter().clone();
-        let (dir, ytdlp, ffmpeg) = self.tools.get_or_insert_with(tools).clone();
+        let (dir, ytdlp, ffmpeg, _) = self.tools.clone().unwrap_or_default();
         text(
             &p,
             o.x + 11.0,
@@ -1499,6 +1541,20 @@ impl VideoDialog {
             if cut {
                 winui::full_on_hover(ui, rect, "video-title", &v.title);
             }
+        } else if self.tools.is_none() {
+            // The helpers are being looked for, beside the window (helperstatus.rs): none is
+            // said to be missing until they are known.
+            winui::fit(
+                ui,
+                &p,
+                o.x + 11.0,
+                line_y,
+                // i18n: Download video: MDM is still looking for its helper programs (yt-dlp, ffmpeg) on this computer; shown for a moment where a missing helper would be offered
+                crate::i18n::t("Checking helpers..."),
+                winui::MUTED(),
+                o.x + status_right,
+                "video-offer",
+            );
         } else if let Some((tool, _, msg)) = offer {
             // Windows 7's update: why, or how it stands (its failure in the error colour).
             let (msg, color) = if tool == Tool::WindowsUpdate {
@@ -2211,6 +2267,8 @@ impl VideoDialog {
         ytdlp: &Option<mdm_tools::Installed>,
         ffmpeg: &Option<mdm_tools::Installed>,
     ) -> Option<(Tool, &'static str, &'static str)> {
+        // Still looking for the helpers: none is said to be missing.
+        self.tools.as_ref()?;
         let runtime_note = self.runtime_note();
         // Windows 7 without the update its yt-dlp needs: that first, while MDM's own yt-dlp (or
         // none yet) is the one to run.
@@ -2246,10 +2304,7 @@ impl VideoDialog {
             (Some(_), _)
                 if runtime_note
                     && mdm_tools::jsruntime::available()
-                    && dir
-                        .as_deref()
-                        .and_then(mdm_tools::node::installed)
-                        .is_none() =>
+                    && self.tools.as_ref().is_some_and(|t| t.3.is_none()) =>
             {
                 Some((
                     Tool::JsRuntime,
@@ -4333,7 +4388,7 @@ mod tests {
                 .join("edited-folder")
                 .display()
                 .to_string();
-            d.tools = Some((None, None, None));
+            d.tools = Some((None, None, None, None));
             d.refresh_video();
             assert_eq!(
                 d.video.as_ref().unwrap().1[d.chosen].selector,
@@ -4397,7 +4452,7 @@ mod tests {
         let video = mdm_tools::resolve::parse(WITH_720.as_bytes()).unwrap();
         let refreshed = mdm_tools::resolve::parse(WITHOUT_720.as_bytes()).unwrap();
         let mut d = VideoDialog::blank(PathBuf::from("."));
-        d.tools = Some((None, None, None));
+        d.tools = Some((None, None, None, None));
         d.set_video_with_merge(video, false);
         let selected = d
             .video
@@ -4437,7 +4492,7 @@ mod tests {
             {"format_id":"a","ext":"m4a","vcodec":"none","acodec":"mp4a"}]}"#;
         let video = mdm_tools::resolve::parse(SPLIT.as_bytes()).unwrap();
         let mut d = VideoDialog::blank(PathBuf::from("."));
-        d.tools = Some((None, None, None));
+        d.tools = Some((None, None, None, None));
         d.set_video_with_merge(video, false);
         let old = d.video.as_ref().unwrap().1[d.chosen].selector.clone();
         assert!(!d.quality_explicit);
@@ -4448,6 +4503,7 @@ mod tests {
                 version: "test".into(),
                 exe: PathBuf::from("ffmpeg"),
             }),
+            None,
         ));
         d.refresh_video();
         let (video, choices) = d.video.as_ref().unwrap();
@@ -4464,7 +4520,7 @@ mod tests {
             {"format_id":"a","ext":"m4a","vcodec":"none","acodec":"mp4a"}]}"#;
         let video = mdm_tools::resolve::parse(SPLIT.as_bytes()).unwrap();
         let mut d = VideoDialog::blank(PathBuf::from("."));
-        d.tools = Some((None, None, None));
+        d.tools = Some((None, None, None, None));
         d.set_video_with_merge(video, false);
         let selected = d
             .video
@@ -4488,6 +4544,7 @@ mod tests {
                 version: "test".into(),
                 exe: PathBuf::from("ffmpeg"),
             }),
+            None,
         ));
         d.refresh_video();
         let choices = &d.video.as_ref().unwrap().1;
@@ -4522,7 +4579,7 @@ mod tests {
             {"format_id":"a","ext":"m4a","vcodec":"none","acodec":"mp4a"}]}"#;
         let video = mdm_tools::resolve::parse(SPLIT.as_bytes()).unwrap();
         let mut d = VideoDialog::blank(PathBuf::from("."));
-        d.tools = Some((None, None, None));
+        d.tools = Some((None, None, None, None));
         d.set_video_with_merge(video, false);
         let audio = d
             .video
@@ -4543,6 +4600,7 @@ mod tests {
                 version: "test".into(),
                 exe: PathBuf::from("ffmpeg"),
             }),
+            None,
         ));
         d.refresh_video();
         let (video, choices) = d.video.as_ref().unwrap();
@@ -4564,7 +4622,7 @@ mod tests {
             {"format_id":"a","ext":"m4a","vcodec":"none","acodec":"mp4a"}]}"#;
         let video = mdm_tools::resolve::parse(SPLIT.as_bytes()).unwrap();
         let mut d = VideoDialog::blank(PathBuf::from("."));
-        d.tools = Some((None, None, None));
+        d.tools = Some((None, None, None, None));
         d.set_video_with_merge(video, false);
         d.quality_explicit = true;
         d.part_on = true;
@@ -4579,6 +4637,7 @@ mod tests {
                 version: "test".into(),
                 exe: PathBuf::from("ffmpeg"),
             }),
+            None,
         ));
         d.refresh_video();
         let (video, choices) = d.video.as_ref().unwrap();
@@ -4723,7 +4782,7 @@ mod tests {
         let mut d = VideoDialog::for_page(video, "https://video.example/talk", Default::default())
             .with_music_folder(music.then_some(music_dir));
         // No helpers looked for on this computer: no merged qualities.
-        d.tools = Some((None, None, None));
+        d.tools = Some((None, None, None, None));
         d.looked_up = d.page.clone();
         d.set_video(mdm_tools::resolve::parse(SAMPLE.as_bytes()).unwrap());
         d
@@ -4840,7 +4899,7 @@ mod tests {
             .unwrap();
         let (video, _) = dirs();
         let mut d = VideoDialog::blank(video);
-        d.tools = Some((None, None, None));
+        d.tools = Some((None, None, None, None));
         let detail = "no such page on the server ".repeat(40);
         d.error = Some(format!("The page could not be looked up: {detail}"));
         let ctx = first_frame(&mut d, rt.handle());
@@ -5060,7 +5119,7 @@ mod tests {
         };
         let (video, _) = dirs();
         let mut d = VideoDialog::for_page(video, "https://video.example/talk", cmd);
-        d.tools = Some((None, None, None));
+        d.tools = Some((None, None, None, None));
         d.looked_up = d.page.clone();
         d.set_video(
             mdm_tools::resolve::parse(
@@ -5199,7 +5258,7 @@ mod tests {
             version: "test".into(),
             exe: PathBuf::from("ffmpeg"),
         };
-        d.tools = Some((None, None, Some(ffmpeg)));
+        d.tools = Some((None, None, Some(ffmpeg), None));
         d.show_sample();
         d.pick("most");
         let (_, choices) = d.video.as_ref().unwrap();
@@ -5252,7 +5311,7 @@ mod tests {
             exe: PathBuf::from("ffmpeg"),
         };
         let mut dialog = VideoDialog::blank(folder.clone());
-        dialog.tools = Some((None, None, Some(ffmpeg)));
+        dialog.tools = Some((None, None, Some(ffmpeg), None));
         let mut dialog = dialog.with_lookup(add, video).unwrap();
 
         let selected = &dialog.video.as_ref().unwrap().1[dialog.chosen];
@@ -5329,7 +5388,7 @@ mod tests {
             version: "test".into(),
             exe: PathBuf::from("ffmpeg"),
         };
-        d.tools = Some((None, None, Some(ffmpeg)));
+        d.tools = Some((None, None, Some(ffmpeg), None));
         d.show_sample_dubbed();
         let codes: Vec<&str> = d.sound_langs.iter().map(|l| l.code.as_str()).collect();
         assert_eq!(codes, ["en", "ar", "de", "es"]);
@@ -5448,7 +5507,7 @@ mod tests {
             version: "test".into(),
             exe: PathBuf::from("ffmpeg"),
         };
-        d.tools = Some((None, None, Some(ffmpeg)));
+        d.tools = Some((None, None, Some(ffmpeg), None));
         d.show_qualities(true, false);
         assert!(d.qualities);
         let (_, choices) = d.video.as_ref().unwrap();
