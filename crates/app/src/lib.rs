@@ -103,6 +103,7 @@ mod softgl;
 mod startcheck;
 mod store;
 mod sysprogress;
+mod table;
 mod theme;
 mod themefile;
 mod themeicons;

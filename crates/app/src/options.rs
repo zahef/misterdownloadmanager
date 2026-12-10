@@ -4414,29 +4414,51 @@ impl OptionsDialog {
         list_frame(&p, list_on_screen);
         let list = winui::rect(list_on_screen);
         let head_y = list.top() + 1.0;
-        // i18n: column title: the event a sound plays for
-        text(
+        // Its header: the shared table's (#3000), resizable, its widths kept.
+        let heads = [
+            // i18n: column title: the event a sound plays for
+            crate::table::Col::new(crate::i18n::t("Event"), o.x + 224.0 - (list.left() + 1.0))
+                .inset(7.0),
+            crate::table::Col::new(
+                crate::i18n::t("Sound file"),
+                list.right() - 1.0 - (o.x + 224.0),
+            )
+            .inset(7.0),
+        ];
+        let fit = |c: usize| {
+            let widest = self
+                .s
+                .sounds
+                .iter()
+                .enumerate()
+                .map(|(i, (_, file))| match c {
+                    0 => winui::text_width(&p, crate::i18n::t(SOUND_EVENTS[i])) + 26.0,
+                    _ => {
+                        let name = std::path::Path::new(file.as_str())
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_default();
+                        winui::text_width(&p, &name) + 11.0
+                    }
+                })
+                .fold(0.0, f32::max);
+            Some(widest.max(winui::text_width(&p, heads[c].title) + 10.0))
+        };
+        let at = crate::table::header(
+            ui,
             &p,
-            list.left() + 8.0,
+            Rect::from_min_max(
+                pos2(list.left() + 1.0, head_y),
+                pos2(list.right() - 1.0, head_y + 23.0),
+            ),
             head_y + 16.0,
-            crate::i18n::t("Event"),
+            "options-sounds",
+            &heads,
             LIGHT_TEXT(),
-        );
-        fill(
-            &p,
-            o.x + 224.0,
-            head_y + 1.0,
-            o.x + 224.0,
-            head_y + 23.0,
             winui::HEADER_LINE(),
+            fit,
         );
-        text(
-            &p,
-            o.x + 231.0,
-            head_y + 16.0,
-            crate::i18n::t("Sound file"),
-            LIGHT_TEXT(),
-        );
+        let (event_col, file_col) = (at[0], at[1]);
         // The events: the shared row list under the header (its frame on the list's). Space
         // ticks one, a double-click or Enter chooses its file, Delete clears it.
         let body = Rect::from_min_max(
@@ -4456,14 +4478,21 @@ impl OptionsDialog {
             |ui, clip, i, row, look| {
                 let top = row.top();
                 fill(clip, row.left(), top + 16.0, row.right(), top + 16.0, grid);
-                fill(clip, o.x + 225.0, top, o.x + 225.0, top + 16.0, grid);
+                fill(
+                    clip,
+                    event_col.1 + 1.0,
+                    top,
+                    event_col.1 + 1.0,
+                    top + 16.0,
+                    grid,
+                );
                 let (on, file) = &mut sounds[i];
                 let event = crate::i18n::t(SOUND_EVENTS[i]);
                 look.name = event.to_owned();
                 winui::row_check(
                     ui,
                     clip,
-                    pos2(o.x + 39.0, top + 2.0),
+                    pos2(event_col.0 + 5.0, top + 2.0),
                     on,
                     event,
                     ("sound", i),
@@ -4471,11 +4500,11 @@ impl OptionsDialog {
                 winui::fit(
                     ui,
                     clip,
-                    o.x + 57.0,
+                    event_col.0 + 23.0,
                     top + 12.0,
                     event,
                     look.ink,
-                    o.x + 221.0,
+                    event_col.1 - 3.0,
                     ("sound-event", i),
                 );
                 let name = std::path::Path::new(file.as_str())
@@ -4485,11 +4514,11 @@ impl OptionsDialog {
                 let drawn = winui::fit(
                     ui,
                     clip,
-                    o.x + 231.0,
+                    file_col.0 + 7.0,
                     top + 12.0,
                     &name,
                     look.ink,
-                    row.right() - 4.0,
+                    (file_col.1 - 4.0).min(row.right() - 4.0),
                     ("sound-file", i),
                 );
                 // The whole path on hover (the name alone says little).
@@ -8172,38 +8201,50 @@ fn report_body(rc: Rect) -> Rect {
 }
 
 /// A report list's frame and its header (25 px, `cols` are (title, right edge in client x)):
-/// the list's English left edge and the rect its rows take, for [`winui::row_list`].
-fn report_head(ui: &mut Ui, o: Pos2, rc: Rect, cols: &[(&str, f32)], id: &str) -> (f32, Rect) {
+/// the list's English left edge, the rect its rows take, for [`winui::row_list`], and each
+/// column's right edge (English) as the user left it. The header is the shared table's (#3000):
+/// a column's line dragged resizes it, double-clicked fits it (`fit(c)`, its widest cell).
+fn report_head(
+    ui: &mut Ui,
+    o: Pos2,
+    rc: Rect,
+    cols: &[(&str, f32)],
+    id: &str,
+    fit: impl Fn(usize) -> Option<f32>,
+) -> (f32, Rect, Vec<f32>) {
     let p = ui.painter().clone();
     list_frame(&p, rc);
     // Laid out in English, as `cols` are; each part made on screen.
     let rc = winui::rect(rc);
     let left = rc.left();
     let head = rc.top() + 1.0;
-    let divider = winui::HEADER_LINE();
-    fill(
+    let mut x0 = left + 1.0;
+    let heads: Vec<crate::table::Col> = cols
+        .iter()
+        .map(|(title, right)| {
+            let right = o.x + right;
+            let col = crate::table::Col::new(crate::i18n::t(title), right - x0).inset(7.0);
+            x0 = right;
+            col
+        })
+        .collect();
+    let at = crate::table::header(
+        ui,
         &p,
-        left + 1.0,
-        head,
-        rc.right() - 2.0,
-        head + 23.0,
-        winui::LIST_HEADER(),
+        Rect::from_min_max(pos2(left + 1.0, head), pos2(rc.right() - 2.0, head + 23.0)),
+        head + 16.0,
+        &format!("options-{id}"),
+        &heads,
+        LIGHT_TEXT(),
+        winui::HEADER_LINE(),
+        fit,
     );
-    winui::header_shade(&p, left + 1.0, rc.right() - 2.0, head + 23.0, false);
-    let mut x0 = left;
-    for (i, (title, right)) in cols.iter().enumerate() {
-        let title = crate::i18n::t(title);
-        let right = o.x + right;
-        let tx = if i == 0 { x0 + 8.0 } else { x0 + 7.0 };
-        let (rect, cut) = winui::text_fit(&p, tx, head + 16.0, title, LIGHT_TEXT(), right - 3.0);
-        if cut {
-            winui::full_on_hover(ui, rect, (id, "head", i), title);
-        }
-        winui::header_divider(&p, right, head + 1.0, head + 23.0, divider);
-        x0 = right;
-    }
     // The rows: the shared row list under the header (its frame on the list's).
-    (left, winui::rect(report_body(winui::rect(rc))))
+    (
+        left,
+        winui::rect(report_body(winui::rect(rc))),
+        at.iter().map(|e| e.1).collect(),
+    )
 }
 
 /// A report list (header 25 px, rows 17 px): `cols` are (title, right edge in client x).
@@ -8219,7 +8260,15 @@ fn report(
     grid: bool,
     id: &str,
 ) -> (bool, bool) {
-    let (left, body) = report_head(ui, o, rc, cols, id);
+    let p = ui.painter().clone();
+    // A column's fit: its widest cell, with the cell's room around it.
+    let fit = |c: usize| {
+        rows.iter()
+            .filter_map(|r| r.get(c))
+            .map(|cell| winui::text_width(&p, cell) + 9.0)
+            .reduce(f32::max)
+    };
+    let (left, body, rights) = report_head(ui, o, rc, cols, id, fit);
     let gridc = winui::GRID();
     let ev = winui::row_list(
         ui,
@@ -8248,8 +8297,7 @@ fn report(
                 );
             }
             let mut cx = left;
-            for (i, (_, right)) in cols.iter().enumerate() {
-                let right = o.x + right;
+            for (i, &right) in rights.iter().enumerate() {
                 if grid {
                     fill(clip, right + 1.0, top, right + 1.0, top + 16.0, gridc);
                 }
@@ -8348,7 +8396,17 @@ fn review_list(
             }
         })
         .collect();
-    let (left, body) = report_head(ui, o, rc, cols, id);
+    let p = ui.painter().clone();
+    // A column's fit: its widest cell, the first one after its arrow and box.
+    let fit = |c: usize| {
+        rows.iter()
+            .map(|(cells, depth, _, _)| {
+                let before = if c == 0 { 39.0 + 16.0 * depth } else { 6.0 };
+                winui::text_width(&p, &cells[c.min(3)]) + before + 3.0
+            })
+            .reduce(f32::max)
+    };
+    let (left, body, rights) = report_head(ui, o, rc, cols, id, fit);
     let gridc = winui::GRID();
     let (mut toggle, mut flip) = (None, None);
     let ev = winui::row_list(
@@ -8414,8 +8472,7 @@ fn review_list(
                 ),
             }
             let mut cx = left;
-            for (i, (_, right)) in cols.iter().enumerate() {
-                let right = o.x + right;
+            for (i, &right) in rights.iter().enumerate() {
                 fill(clip, right + 1.0, top, right + 1.0, top + 16.0, gridc);
                 let from = if i == 0 { glyph.x + 13.0 } else { cx };
                 winui::fit(

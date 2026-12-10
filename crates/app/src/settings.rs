@@ -706,6 +706,9 @@ pub struct Settings {
     /// The Scheduler's window as the user last sized it: its client, width and height in the
     /// layout's points. None: IDM's.
     pub scheduler_size: Option<[u32; 2]>,
+    /// Each table's column widths as the user last left them (#3000, `crate::table`), by
+    /// table, in the layout's points. A table not here has its own.
+    pub column_widths: std::collections::BTreeMap<String, Vec<u32>>,
     /// Download File Info's width as the user last left it (#2488): its client's, in the layout's
     /// points. None: its least (IDM's).
     pub file_info_width: Option<u32>,
@@ -960,6 +963,7 @@ impl Default for Settings {
             grabber_hide_pages: true,
             grabber_size: None,
             scheduler_size: None,
+            column_widths: Default::default(),
             file_info_width: None,
             grabber_depth: 3,
             grabber_types: String::new(),

@@ -2860,6 +2860,8 @@ impl App {
         start: crate::Start,
     ) -> Self {
         let settings = loaded.settings;
+        // The tables' column widths as the user left them (#3000).
+        crate::table::load(&settings.column_widths);
         let share_cap = crate::sharecap::UploadCap::new(settings.torrent_upload_measured.clone());
         let extracts = crate::extractq::Extracts::new(settings.hide_auto_7zip_notice);
         // Torrent settings from the start: a command at the first frame (a magnet link Windows
@@ -19633,6 +19635,11 @@ impl eframe::App for App {
         // MDM's own work: not counted as the graphics API's time to its first frame (#280).
         crate::renderer::own_work_begin();
         self.tick(ctx);
+        // A table's column widths the user changed, kept (#3000).
+        if let Some(widths) = crate::table::take_changed() {
+            self.settings.column_widths = widths;
+            self.dirty = true;
+        }
         // The windows asked to the front that show now (dialogs::focus).
         #[cfg(windows)]
         crate::dialogs::focus_pending(ctx);

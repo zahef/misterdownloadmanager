@@ -1122,99 +1122,6 @@ impl Scheduler {
         // The queue's files: File Name, Size, Status, Time left.
         let list = r(o, 229.0, 82.0, 396.0 + g.x, 294.0 + DY + g.y);
         crate::options::list_frame(&p, list);
-        fill(
-            &p,
-            o.x + 230.0,
-            o.y + 83.0,
-            o.x + 624.0 + g.x,
-            o.y + 106.0,
-            winui::LIST_HEADER(),
-        );
-        winui::header_shade(&p, o.x + 230.0, o.x + 624.0 + g.x, o.y + 106.0, false);
-        // Column widths: dragging a header border resizes the column on its left (kept while
-        // the app runs).
-        let widths_id = egui::Id::unique("sched-files-widths");
-        let mut widths: [f32; 4] = ui
-            .data(|d| d.get_temp(widths_id))
-            .unwrap_or([191.0, 67.0, 52.0, 67.0]);
-        let header = r(o, 230.0, 83.0, 394.0 + g.x, 23.0);
-        let hresp = ui.interact(header, widths_id.with("header"), Sense::drag());
-        let edges: Vec<f32> = widths
-            .iter()
-            .scan(230.0, |x, w| {
-                *x += w;
-                Some(*x)
-            })
-            .collect();
-        let near = |sx: f32| {
-            let x = winui::mcol(sx) - o.x;
-            edges.iter().position(|e| (x - e).abs() <= 4.0)
-        };
-        if hresp.hover_pos().is_some_and(|pp| near(pp.x).is_some()) || hresp.dragged() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
-        }
-        let drag_key = widths_id.with("drag");
-        if hresp.drag_started()
-            && let Some(pp) = ui.input(|i| i.pointer.press_origin())
-            && let Some(c) = near(pp.x)
-        {
-            ui.data_mut(|d| d.insert_temp(drag_key, (c, widths[c], winui::mcol(pp.x))));
-        }
-        if hresp.dragged()
-            && let Some((c, w0, x0)) = ui.data(|d| d.get_temp::<(usize, f32, f32)>(drag_key))
-            && let Some(pp) = hresp.interact_pointer_pos()
-        {
-            widths[c] = (w0 + winui::mcol(pp.x) - x0).round().clamp(30.0, 600.0);
-            ui.data_mut(|d| d.insert_temp(widths_id, widths));
-        }
-        if hresp.drag_stopped() {
-            ui.data_mut(|d| d.remove::<(usize, f32, f32)>(drag_key));
-        }
-        let titles = [
-            crate::i18n::mark("File Name"),
-            // i18n: column title: the file's size
-            crate::i18n::mark("Size"),
-            // i18n: column title: the download's state
-            crate::i18n::mark("Status"),
-            crate::i18n::mark("Time left"),
-        ];
-        let mut x = 230.0;
-        let cols: Vec<(&str, f32, f32)> = titles
-            .iter()
-            .zip(widths)
-            .map(|(t, w)| {
-                x += w;
-                (*t, x - w, x)
-            })
-            .collect();
-        let grid = winui::GRID();
-        // Columns past the list's right edge are cut there.
-        let hp = p.with_clip_rect(winui::rect(Rect::from_min_max(
-            o + vec2(230.0, 83.0),
-            o + vec2(623.0 + g.x, 106.0),
-        )));
-        for &(title, x0, x1) in &cols {
-            // Cut to its own column, as the cells ("File NaSize" on narrow columns).
-            let col = hp.with_clip_rect(
-                winui::rect(Rect::from_min_max(
-                    pos2(o.x + x0, o.y + 83.0),
-                    pos2(o.x + x1 - 1.0, o.y + 106.0),
-                ))
-                .intersect(hp.clip_rect()),
-            );
-            let title = crate::i18n::t(title);
-            winui::fit(
-                ui,
-                &col,
-                o.x + x0 + 6.0,
-                o.y + 99.0,
-                title,
-                LIGHT_TEXT(),
-                o.x + x1 - 3.0,
-                ("sched-title", x0 as i32),
-            );
-            winui::header_divider(&hp, o.x + x1, o.y + 83.0, o.y + 106.0, winui::HEADER_LINE());
-        }
         // The rows: the shared row list under the header (its frame on the list's).
         let body = Rect::from_min_max(
             o + vec2(230.0, 108.0),
@@ -1225,6 +1132,58 @@ impl Scheduler {
         let by_id: std::collections::HashMap<u64, &Item> =
             items.iter().map(|i| (i.id, i)).collect();
         let rows: Vec<&Item> = ids.iter().filter_map(|id| by_id.get(id).copied()).collect();
+        // Its header: the shared table's (#3000), each column's line dragged to resize it or
+        // double-clicked to fit it, the widths kept after a restart.
+        let titles = [
+            crate::i18n::mark("File Name"),
+            // i18n: column title: the file's size
+            crate::i18n::mark("Size"),
+            // i18n: column title: the download's state
+            crate::i18n::mark("Status"),
+            crate::i18n::mark("Time left"),
+        ];
+        let heads: Vec<crate::table::Col> = titles
+            .iter()
+            .zip([191.0, 67.0, 52.0, 67.0])
+            .map(|(t, w)| crate::table::Col::new(crate::i18n::t(t), w))
+            .collect();
+        // A column's fit: its title and every file's cell whole, with the cells' padding (the
+        // name's after its icon).
+        let fit = |c: usize| {
+            let cell = |item: &Item| match c {
+                0 => item.file_name.clone(),
+                1 => item.size.map(model::size_list).unwrap_or_default(),
+                2 => item.status_text(),
+                _ => item.time_left(),
+            };
+            let pad = if c == 0 {
+                7.0 + crate::fileicons::INDENT
+            } else {
+                9.0
+            };
+            let cells = rows
+                .iter()
+                .map(|i| winui::text_width(&p, &cell(i)) + pad)
+                .fold(0.0, f32::max);
+            Some(cells.max(winui::text_width(&p, heads[c].title) + 9.0))
+        };
+        let at = crate::table::header(
+            ui,
+            &p,
+            Rect::from_min_max(o + vec2(230.0, 83.0), o + vec2(624.0 + g.x, 106.0)),
+            o.y + 99.0,
+            "scheduler-files",
+            &heads,
+            LIGHT_TEXT(),
+            winui::HEADER_LINE(),
+            fit,
+        );
+        let cols: Vec<(&str, f32, f32)> = titles
+            .iter()
+            .zip(&at)
+            .map(|(t, &(x0, x1))| (*t, x0 - o.x, x1 - o.x))
+            .collect();
+        let grid = winui::GRID();
         // A list picked elsewhere (another queue, none) starts with nothing marked.
         if self.files_rows.selected.is_none() {
             self.files_marked.clear();
