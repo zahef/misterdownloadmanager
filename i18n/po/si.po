@@ -3567,6 +3567,11 @@ msgid "Download progress dialog"
 msgstr "බාගැනීම් ප්‍රගති සංවාදය"
 
 #. text in settingsnames.rs
+#. Import settings: a download's progress window opens with its details (connections, segments) shown, as Show details / Hide details last left it
+msgid "Download progress: show details"
+msgstr ""
+
+#. text in settingsnames.rs
 #. Import settings: a download's progress window opens minimized, on the taskbar
 msgid "Download progress: start minimized"
 msgstr "බාගැනීමේ ප්‍රගතිය: අවම කර ආරම්භ කරන්න"

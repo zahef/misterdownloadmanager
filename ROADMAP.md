@@ -593,6 +593,7 @@ Bug fixes from the first days of 0.5.0, a Safari extension, and more file types.
 
 Everything below ships together, in version 0.6.0, the next release.
 
+- ✅ Right-to-left languages: an English error, an address or a name shown on its own reads in its own direction, a size or a speed in the interface's words keeps its number first, a path broken across lines keeps its order, and Download File Info's free space line shows whole ([#2734](https://github.com/anefzaoui/misterdownloadmanager/issues/2734), [#2731](https://github.com/anefzaoui/misterdownloadmanager/issues/2731))
 - ✅ Download video from a page, Download a gallery and Helpers open without looking for yt-dlp,
   ffmpeg, gallery-dl and Node.js on the window's thread: one status of the helpers is kept up to
   date beside the window, and they say "Checking helpers..." for the moment it takes; the browser's
@@ -3184,6 +3185,10 @@ Everything below ships together, in version 0.6.0, the next release.
   machine mark, and a person's reviewed rows stay protected; pull requests on the catalogs still
   work
 - ✅ Lab: the screenshot script (`tools/lab/docs-shots.ps1`) waits until the window reports a theme as drawn (and for the window to appear) instead of a fixed pause, and stops with an error naming the theme when the deadline passes, so a slow build no longer shoots the previous theme ([#2916](https://github.com/anefzaoui/misterdownloadmanager/issues/2916))
+- ✅ Lab: one helper for the Windows test machines (`tools/lab/windows-vm/guest.ps1`): starts a
+  machine headless with its CPU cap, runs a program in it and returns its exit code and output,
+  copies files in and out, and shuts it down; the machine's account stays in a private file that
+  only the helper reads, never on a command line or on screen
 
 ## Being worked on
 

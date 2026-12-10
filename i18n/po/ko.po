@@ -3496,6 +3496,11 @@ msgid "Download progress dialog"
 msgstr "다운로드 진행률 대화 상자"
 
 #. text in settingsnames.rs
+#. Import settings: a download's progress window opens with its details (connections, segments) shown, as Show details / Hide details last left it
+msgid "Download progress: show details"
+msgstr ""
+
+#. text in settingsnames.rs
 #. Import settings: a download's progress window opens minimized, on the taskbar
 msgid "Download progress: start minimized"
 msgstr "다운로드 진행률: 최소화된 상태로 시작"
