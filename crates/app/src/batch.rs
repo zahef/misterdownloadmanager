@@ -129,7 +129,12 @@ impl Batch {
             // i18n: why Batch download's OK is greyed
             return Err(crate::i18n::mark("Use one * only"));
         }
-        let width: usize = self.size.parse().unwrap_or(1).clamp(1, 10);
+        // A number typed with its zeros (`01`, #2977) is as wide as typed, whatever the size says.
+        let width: usize = [&self.from, &self.to]
+            .into_iter()
+            .filter_map(|n| zero_padded(n))
+            .fold(self.size.parse().unwrap_or(1), usize::max)
+            .clamp(1, 10);
         let parts: Vec<String> = if self.letters {
             let (Some(a), Some(b)) = (self.from.chars().next(), self.to.chars().next()) else {
                 // i18n: why Batch download's OK is greyed
@@ -577,7 +582,18 @@ impl Batch {
             (0, 999_999_999)
         };
         if !letters {
-            return winui::spin_box(ui, rc, value, min, max, true, &id);
+            let typed = value.clone();
+            let resp = winui::spin_box(ui, rc, value, min, max, true, &id);
+            // #2977: left, the box writes `01` as `1`; the zeros it had go to Wildcard size, so
+            // the addresses keep them (and the size shows why).
+            if which != "size"
+                && resp.lost_focus()
+                && let Some(w) = zero_padded(&typed)
+                && self.size.parse::<usize>().unwrap_or(1) < w
+            {
+                self.size = w.min(10).to_string();
+            }
+            return resp;
         }
         let (resp, step) = winui::spin_frame(ui, rc, true, &id, |ui, text| {
             winui::field_text(ui, text, value, true)
@@ -601,9 +617,39 @@ impl Batch {
     }
 }
 
+/// The width a number was typed with when it starts with a zero (`01`, `007`): its zeros are
+/// part of the file names it stands for (#2977). None for a number without one (`1`, `10`, `0`).
+fn zero_padded(n: &str) -> Option<usize> {
+    let n = n.trim();
+    (n.len() > 1 && n.starts_with('0') && n.bytes().all(|b| b.is_ascii_digit())).then_some(n.len())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #2977: From typed as `01` keeps its zero in every address, Wildcard size left at 1; a
+    /// wider size still wins, and a plain number or a lone 0 pads nothing.
+    #[test]
+    fn a_number_typed_with_its_zeros_keeps_them() {
+        let mut b = batch("http://x/ep*.mp4");
+        b.from = "01".into();
+        b.to = "12".into();
+        let urls = b.expand();
+        assert_eq!(urls.len(), 12);
+        assert_eq!(urls[0].as_str(), "http://x/ep01.mp4");
+        assert_eq!(urls[11].as_str(), "http://x/ep12.mp4");
+        b.size = "3".into();
+        assert_eq!(b.expand()[0].as_str(), "http://x/ep001.mp4");
+        b.size = "1".into();
+        b.from = "0".into();
+        b.to = "2".into();
+        assert_eq!(b.expand()[0].as_str(), "http://x/ep0.mp4");
+        assert_eq!(zero_padded("007"), Some(3));
+        assert_eq!(zero_padded("10"), None);
+        assert_eq!(zero_padded("0"), None);
+        assert_eq!(zero_padded("0a"), None);
+    }
 
     fn batch(address: &str) -> Batch {
         Batch {
