@@ -6712,6 +6712,9 @@
 #. text in trash.rs
 #. after "{file} could not be deleted from the disk: ": the Recycle Bin wouldn't take the file, so it stayed (Windows would have deleted it for good)
 	the Recycle Bin can't take it (it is turned off for that drive, or the file is too big for it)	the Recycle Bin can't take it (it is turned off for that drive, or the file is too big for it)
+#. text in win32.rs
+#. after "{file} could not be deleted from the disk: ": the Recycle Bin didn't take the file, which is still in its folder
+	the Recycle Bin didn't take it	the Recycle Bin didn't take it
 #. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 #. why updates could not be checked: the newest release on the site has no number
 	the release has no version	the release has no version
@@ -7957,6 +7960,9 @@
 #. text in the Options window
 #. Options → Accounts: Windows Credential Manager didn't answer, so the sign-ins stay in MDM's settings, encrypted so that only this Windows account can read them
 	Windows Credential Manager didn't answer, so sign-ins and passwords are kept in MDM's settings, encrypted for your Windows account.	Windows Credential Manager didn't answer, so sign-ins and passwords are kept in MDM's settings, encrypted for your Windows account.
+#. text in win32.rs
+#. after "{file} could not be deleted from the disk: ": the file was meant for the Recycle Bin, but Windows erased it instead (it can't be restored)
+	Windows deleted it for good instead of moving it to the Recycle Bin	Windows deleted it for good instead of moving it to the Recycle Bin
 #. text in winupdate.rs
 #. Windows 7: Windows' own installer is installing the update (its window and the administrator prompt are Windows'); {kb} = its number
 	Windows is installing {kb}: follow its window.	Windows is installing {kb}: follow its window.

@@ -5989,15 +5989,137 @@ pub fn fixed_drive(file: &std::path::Path) -> bool {
     unsafe { GetDriveTypeW(root.as_ptr()) == DRIVE_FIXED }
 }
 
+/// Whether the Recycle Bin of `file`'s drive takes a file of `size` bytes, from its settings
+/// (the bin's Properties, per drive, and Group Policy): turned off for the drive
+/// (`NukeOnDelete`, "Don't move files to the Recycle Bin") or a file bigger than the bin may
+/// hold (`MaxCapacity`), and the shell deletes it for good, still telling its progress sink a
+/// recycle (#2661, seen in Windows 10 22H2). Asked before every recycle, and by the delete
+/// question (`crate::trash::has_bin`). It reads the registry and the drive's name and size, never
+/// the file; a setting it can't read leaves the decision to the shell, whose result [`recycle`]
+/// checks after.
+pub fn bin_takes(file: &std::path::Path, size: u64) -> bool {
+    bin_room(file).is_some_and(|room| size <= room)
+}
+
+/// The largest file `file`'s drive's Recycle Bin takes, in bytes; None when it takes none.
+fn bin_room(file: &std::path::Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{
+        GetDiskFreeSpaceExW, GetVolumeNameForVolumeMountPointW, GetVolumePathNameW,
+    };
+    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+    const POLICY: &str = r"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
+    let policy = |name: &str| {
+        reg_dword_in(HKEY_CURRENT_USER, POLICY, name)
+            .or_else(|| reg_dword_in(HKEY_LOCAL_MACHINE, POLICY, name))
+    };
+    let Ok(path) = std::path::absolute(file) else {
+        return Some(u64::MAX);
+    };
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    // The volume the file is on (`C:\`, or the folder another drive is mounted in), and its
+    // name, `\\?\Volume{guid}\`, under whose `{guid}` the bin's settings are kept.
+    let mut mount = [0u16; 1024];
+    let mut volume = [0u16; 64];
+    // SAFETY: NUL-terminated input; each output buffer's length passed in characters.
+    let named = unsafe {
+        GetVolumePathNameW(wide.as_ptr(), mount.as_mut_ptr(), mount.len() as u32) != 0
+            && GetVolumeNameForVolumeMountPointW(
+                mount.as_ptr(),
+                volume.as_mut_ptr(),
+                volume.len() as u32,
+            ) != 0
+    };
+    let mut drive_bytes = 0u64;
+    // SAFETY: `mount` is NUL-terminated (filled above); one u64 out, the others not asked.
+    let sized = named
+        && unsafe {
+            GetDiskFreeSpaceExW(
+                mount.as_ptr(),
+                std::ptr::null_mut(),
+                &mut drive_bytes,
+                std::ptr::null_mut(),
+            ) != 0
+        };
+    let end = volume.iter().position(|&c| c == 0).unwrap_or(volume.len());
+    let name = String::from_utf16_lossy(&volume[..end]);
+    let guid = match (named, name.find('{'), name.find('}')) {
+        (true, Some(start), Some(stop)) if start < stop => Some(&name[start..=stop]),
+        _ => None,
+    };
+    let settings = guid.map(|g| {
+        format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{g}")
+    });
+    let setting = |name: &str| {
+        settings
+            .as_deref()
+            .and_then(|key| reg_dword_in(HKEY_CURRENT_USER, key, name))
+    };
+    bin_room_from(BinSettings {
+        policy_off: policy("NoRecycleFiles") == Some(1),
+        policy_percent: policy("RecycleBinSize"),
+        nuke: setting("NukeOnDelete") == Some(1),
+        max_mb: setting("MaxCapacity"),
+        drive_bytes: sized.then_some(drive_bytes),
+        known: settings.is_some(),
+    })
+}
+
+/// A drive's Recycle Bin settings, as [`bin_room_from`] weighs them.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BinSettings {
+    /// Group Policy's "Do not move deleted files to the Recycle Bin" (`NoRecycleFiles` = 1).
+    pub policy_off: bool,
+    /// Group Policy's "Maximum allowed Recycle Bin size", a percentage of the drive.
+    pub policy_percent: Option<u32>,
+    /// The drive's "Don't move files to the Recycle Bin" (`NukeOnDelete` = 1).
+    pub nuke: bool,
+    /// The drive's "Custom size", in MB (`MaxCapacity`).
+    pub max_mb: Option<u32>,
+    /// The drive's size.
+    pub drive_bytes: Option<u64>,
+    /// Whether the drive's settings could be looked for at all (its volume name was read).
+    pub known: bool,
+}
+
+/// The largest file a Recycle Bin with `s` takes, in bytes (None: none, it deletes for good).
+/// The policy comes first, then the drive's own settings; a drive whose size isn't set yet has
+/// Windows' starting size: a tenth of the drive's first 40 GB and a twentieth of the rest (a
+/// 40 GB drive in Windows 10 22H2 starts at 4042 MB). What can't be read leaves it to the
+/// shell (no limit here).
+pub fn bin_room_from(s: BinSettings) -> Option<u64> {
+    const MB: u64 = 1024 * 1024;
+    if s.policy_off || s.nuke {
+        return None;
+    }
+    let share = |percent: u64| s.drive_bytes.map_or(u64::MAX, |d| d / 100 * percent);
+    if let Some(p) = s.policy_percent {
+        return Some(share(u64::from(p.min(100))));
+    }
+    if let Some(mb) = s.max_mb {
+        return Some(u64::from(mb) * MB);
+    }
+    if !s.known {
+        return Some(u64::MAX);
+    }
+    const FIRST: u64 = 40 * 1024 * MB;
+    Some(s.drive_bytes.map_or(u64::MAX, |d| {
+        d.min(FIRST) / 10 + d.saturating_sub(FIRST) / 20
+    }))
+}
+
 /// Send `file` to the Recycle Bin, silently (no question, no progress, no error box), and only
 /// there (`crate::trash`: a deleted download's finished file, an archive after extracting).
 /// Ok(true) when it went; Ok(false) when the shell would have deleted it for good instead (the
 /// bin turned off for its drive, the file bigger than the bin may hold, a drive with no bin):
-/// that delete is stopped before it starts and the file stays. `SHFileOperationW` with
-/// `FOF_ALLOWUNDO` and `FOF_NOCONFIRMATION` deleted such a file for good and still answered
-/// success; the shell's `IFileOperation` says beforehand, to a progress sink, whether each
-/// delete is a recycle ([`RecycleOnly`]). It runs on a thread of its own, in a single-threaded
-/// apartment as `IFileOperation` asks, whatever the caller's thread has made of COM.
+/// that delete is never started and the file stays. `SHFileOperationW` with `FOF_ALLOWUNDO`
+/// and `FOF_NOCONFIRMATION` deleted such a file for good and still answered success. Three
+/// checks, so none of them alone decides: the bin's settings before ([`bin_takes`]); the
+/// shell's `IFileOperation`, which tells a progress sink whether each delete is a recycle
+/// ([`RecycleOnly`]: a drive with no bin, a turned-off one); and after, whether the bin holds
+/// the file (an error when it doesn't, never "recycled"). It runs on a thread of its own, in a
+/// single-threaded apartment as `IFileOperation` asks, whatever the caller's thread has made
+/// of COM.
 pub fn recycle(file: &std::path::Path) -> std::io::Result<bool> {
     use std::os::windows::ffi::OsStrExt;
     use std::sync::Arc;
@@ -6011,15 +6133,22 @@ pub fn recycle(file: &std::path::Path) -> std::io::Result<bool> {
         IFileOperation, IFileOperationProgressSink, IShellItem, SHCreateItemFromParsingName,
     };
     let path = std::path::absolute(file)?;
+    // A file bigger than the bin may hold is still announced as a recycle (#2661): its settings
+    // say it first.
+    if !bin_takes(&path, std::fs::metadata(&path)?.len()) {
+        return Ok(false);
+    }
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
     let refused = Arc::new(AtomicBool::new(false));
+    let lost = Arc::new(AtomicBool::new(false));
     let perform = || -> windows::core::Result<()> {
         // SAFETY: COM objects made and used on this thread only, inside its apartment; `wide`
         // is a NUL-terminated path alive through the calls.
         unsafe {
             let op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_INPROC_SERVER)?;
             op.SetOperationFlags(FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT)?;
-            let sink: IFileOperationProgressSink = RecycleOnly(refused.clone()).into();
+            let sink: IFileOperationProgressSink =
+                RecycleOnly(refused.clone(), lost.clone()).into();
             let cookie = op.Advise(&sink)?;
             let item: IShellItem =
                 SHCreateItemFromParsingName(windows::core::PCWSTR(wide.as_ptr()), None)?;
@@ -6051,18 +6180,31 @@ pub fn recycle(file: &std::path::Path) -> std::io::Result<bool> {
     if refused.load(Ordering::SeqCst) && there {
         return Ok(false);
     }
+    if lost.load(Ordering::SeqCst) && !there {
+        let why =
+            // i18n: after "{file} could not be deleted from the disk: ": the file was meant for the Recycle Bin, but Windows erased it instead (it can't be restored)
+            crate::i18n::t("Windows deleted it for good instead of moving it to the Recycle Bin");
+        return Err(std::io::Error::other(why.to_owned()));
+    }
     done?;
     if there {
-        return Err(std::io::Error::other("the Recycle Bin didn't take it"));
+        // i18n: after "{file} could not be deleted from the disk: ": the Recycle Bin didn't take the file, which is still in its folder
+        let why = crate::i18n::t("the Recycle Bin didn't take it");
+        return Err(std::io::Error::other(why.to_owned()));
     }
     Ok(true)
 }
 
 /// `IFileOperation`'s progress sink for [`recycle`]: a delete the shell would make for good
 /// (no `TSF_DELETE_RECYCLE_IF_POSSIBLE` in `PreDeleteItem`'s flags) is stopped before it
-/// starts (`E_ABORT`), and said in the flag it holds. Everything else goes on.
+/// starts (`E_ABORT`), and said in its first flag. After the delete, its second flag says a
+/// file the bin didn't take (`PostDeleteItem` gives no item in the bin: deleted for good).
+/// Everything else goes on.
 #[windows_core::implement(windows::Win32::UI::Shell::IFileOperationProgressSink)]
-struct RecycleOnly(std::sync::Arc<std::sync::atomic::AtomicBool>);
+struct RecycleOnly(
+    std::sync::Arc<std::sync::atomic::AtomicBool>,
+    std::sync::Arc<std::sync::atomic::AtomicBool>,
+);
 
 /// Whether `PreDeleteItem`'s flags say the delete goes to the Recycle Bin.
 pub fn delete_recycles(flags: u32) -> bool {
@@ -6148,11 +6290,20 @@ impl windows::Win32::UI::Shell::IFileOperationProgressSink_Impl for RecycleOnly_
     }
     fn PostDeleteItem(
         &self,
-        _dwflags: u32,
+        dwflags: u32,
         _psiitem: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
-        _hrdelete: windows_core::HRESULT,
-        _psinewlycreated: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        hrdelete: windows_core::HRESULT,
+        psinewlycreated: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
     ) -> windows_core::Result<()> {
+        // A recycle names the file's new place in the bin; a delete for good names none. The
+        // result code can't tell them apart: both answer COPYENGINE_S_DONT_PROCESS_CHILDREN.
+        if hrdelete.is_ok() && psinewlycreated.is_null() {
+            tracing::warn!(
+                "the shell deleted a file for good instead of recycling it (flags {dwflags:#x}, {:#010x})",
+                hrdelete.0
+            );
+            self.1.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
         Ok(())
     }
     fn PreNewItem(

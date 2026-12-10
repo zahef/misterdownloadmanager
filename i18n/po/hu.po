@@ -11377,6 +11377,11 @@ msgstr "A(z) „{queue}” várólista indulási ideje elérkezett"
 msgid "the Recycle Bin can't take it (it is turned off for that drive, or the file is too big for it)"
 msgstr ""
 
+#. text in win32.rs
+#. after "{file} could not be deleted from the disk: ": the Recycle Bin didn't take the file, which is still in its folder
+msgid "the Recycle Bin didn't take it"
+msgstr ""
+
 #. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 #. why updates could not be checked: the newest release on the site has no number
 msgid "the release has no version"
@@ -13457,6 +13462,11 @@ msgstr "A Windows ellenőrzi az így megjelölt fájlokat: a SmartScreen egy pro
 #. Options → Accounts: Windows Credential Manager didn't answer, so the sign-ins stay in MDM's settings, encrypted so that only this Windows account can read them
 msgid "Windows Credential Manager didn't answer, so sign-ins and passwords are kept in MDM's settings, encrypted for your Windows account."
 msgstr "A Windows hitelesítőadat-kezelője nem válaszolt, így a bejelentkezések és jelszavak az MDM beállításaiban maradnak, titkosítva az Ön Windows-fiókja számára."
+
+#. text in win32.rs
+#. after "{file} could not be deleted from the disk: ": the file was meant for the Recycle Bin, but Windows erased it instead (it can't be restored)
+msgid "Windows deleted it for good instead of moving it to the Recycle Bin"
+msgstr ""
 
 #. text in winupdate.rs
 #. Windows 7: Windows' own installer is installing the update (its window and the administrator prompt are Windows'); {kb} = its number

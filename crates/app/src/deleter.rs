@@ -249,7 +249,11 @@ impl Deleter {
     pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Deleter {
         Deleter::with_bin(
             |p| std::fs::remove_file(p),
-            |p| crate::trash::has_bin(p).then(|| crate::trash::to_bin(p)),
+            |p| {
+                // A file that can't be read is sent (and found missing there, as a delete would).
+                let size = std::fs::metadata(p).map_or(0, |m| m.len());
+                crate::trash::has_bin(p, size).then(|| crate::trash::to_bin(p))
+            },
             move |failures| {
                 if let Some(text) = failures_text(&failures) {
                     crate::dialogs::tell(crate::i18n::mark("Delete"), text);

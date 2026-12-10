@@ -6865,11 +6865,15 @@ impl App {
                 .filter(|i| i.status == Status::Complete && i.gallery.is_none() && i.zip.is_none())
                 .count() as u64;
             // Of those, how many go to the system's bin (#2661): the question says which go for
-            // good (a drive with none).
+            // good (a drive with none, a bin turned off or too small for the file). The list's
+            // size, not the disk's: no file is looked at on the window's thread.
             let binned = gone
                 .iter()
                 .filter(|i| i.status == Status::Complete && i.gallery.is_none() && i.zip.is_none())
-                .filter(|i| i.torrent.is_none() && crate::trash::has_bin(&i.dest))
+                .filter(|i| {
+                    i.torrent.is_none()
+                        && crate::trash::has_bin(&i.dest, i.size.unwrap_or(i.downloaded))
+                })
                 .count() as u64;
             let mut question = dialogs::ConfirmDelete::new(
                 gone.iter().map(|i| i.id).collect(),

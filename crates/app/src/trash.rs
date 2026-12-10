@@ -6,9 +6,9 @@
 //! that; `crate::win32::recycle` says how it no longer can).
 //!
 //! A drive with no bin at all (a network share or a USB stick on Windows, a Linux drive other
-//! than the home folder's) is told beforehand by [`has_bin`], without touching the drive, so the
-//! delete question says which files go for good (`dialogs::ConfirmDelete`); the deleter deletes
-//! those as before.
+//! than the home folder's), and on Windows a bin turned off or too small for the file, is told
+//! beforehand by [`has_bin`], without opening the file, so the delete question says which
+//! files go for good (`dialogs::ConfirmDelete`); the deleter deletes those as before.
 //!
 //! Tests never reach the real bin: `MDM_TEST_TRASH_DIR` (README) names a folder that takes its
 //! place, and a unit test build without it deletes its own temporary files instead.
@@ -27,29 +27,30 @@ fn test_trash() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// Whether `file`'s drive has a bin to send it to, from its path alone (asked on the window's
-/// thread, before the delete question): Windows keeps one on its fixed drives only (a network
-/// share, a USB stick and a CD have none, and a file sent there would go for good); Linux's
-/// Trash is the home folder's, for the files on its file system (others go for good); macOS has
-/// one on every drive. None on Android.
-pub fn has_bin(file: &Path) -> bool {
-    test_trash().is_some() || bin_on(file)
+/// Whether `file`, of `size` bytes, has a bin to go to, from its path and size alone (asked on
+/// the window's thread, before the delete question): Windows keeps one on its fixed drives only
+/// (a network share, a USB stick and a CD have none, and a file sent there would go for good),
+/// and only if it is on for that drive and the file fits in it (its settings, in the
+/// registry); Linux's Trash is the home folder's, for the files on its file system (others go
+/// for good); macOS has one on every drive. None on Android.
+pub fn has_bin(file: &Path, size: u64) -> bool {
+    test_trash().is_some() || bin_on(file, size)
 }
 
 #[cfg(windows)]
-fn bin_on(file: &Path) -> bool {
-    crate::win32::fixed_drive(file)
+fn bin_on(file: &Path, size: u64) -> bool {
+    crate::win32::fixed_drive(file) && crate::win32::bin_takes(file, size)
 }
 
 #[cfg(target_os = "macos")]
-fn bin_on(_file: &Path) -> bool {
+fn bin_on(_file: &Path, _size: u64) -> bool {
     true
 }
 
 /// The mount table is the kernel's (`/proc`), never a drive's: a dead network mount can't hold
 /// the window here, as a look at the file's folder could.
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
-fn bin_on(file: &Path) -> bool {
+fn bin_on(file: &Path, _size: u64) -> bool {
     let (Some(trash), Ok(file)) = (freedesktop::home_trash(), std::path::absolute(file)) else {
         return false;
     };
@@ -62,7 +63,7 @@ fn bin_on(file: &Path) -> bool {
 }
 
 #[cfg(any(not(any(windows, unix)), target_os = "android"))]
-fn bin_on(_file: &Path) -> bool {
+fn bin_on(_file: &Path, _size: u64) -> bool {
     false
 }
 
@@ -410,7 +411,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_network_share_has_no_recycle_bin() {
-        assert!(!bin_on(Path::new(r"\\server\share\a.zip")));
+        assert!(!bin_on(Path::new(r"\\server\share\a.zip"), 1));
     }
 
     /// Only a delete the shell says is a recycle goes on (#2661): any other is stopped before
@@ -427,5 +428,61 @@ mod tests {
         ));
         assert!(!crate::win32::delete_recycles(0));
         assert!(!crate::win32::delete_recycles(0x400));
+    }
+
+    /// A Recycle Bin turned off, or too small for the file, deletes it for good while its
+    /// shell still announces a recycle (#2661, Windows 10 22H2): its settings decide first.
+    #[cfg(windows)]
+    #[test]
+    fn the_bin_settings_say_which_files_fit() {
+        use crate::win32::{BinSettings, bin_room_from};
+        const MB: u64 = 1024 * 1024;
+        let drive = BinSettings {
+            known: true,
+            drive_bytes: Some(100_000 * MB),
+            ..BinSettings::default()
+        };
+        // Its own size, in MB.
+        let sized = BinSettings {
+            max_mb: Some(1),
+            ..drive
+        };
+        assert_eq!(bin_room_from(sized), Some(MB));
+        // Turned off for the drive, or by policy: nothing fits.
+        assert_eq!(
+            bin_room_from(BinSettings {
+                nuke: true,
+                ..sized
+            }),
+            None
+        );
+        assert_eq!(
+            bin_room_from(BinSettings {
+                policy_off: true,
+                ..sized
+            }),
+            None
+        );
+        // The policy's size, a share of the drive, before the drive's own.
+        assert_eq!(
+            bin_room_from(BinSettings {
+                policy_percent: Some(10),
+                ..sized
+            }),
+            Some(10_000 * MB)
+        );
+        // No size set yet: Windows starts it at a tenth of the first 40 GB, a twentieth of the
+        // rest.
+        assert_eq!(
+            bin_room_from(drive),
+            Some(40 * 1024 * MB / 10 + (100_000 - 40 * 1024) * MB / 20)
+        );
+        let small = BinSettings {
+            drive_bytes: Some(20_000 * MB),
+            ..drive
+        };
+        assert_eq!(bin_room_from(small), Some(2_000 * MB));
+        // Settings that couldn't be read: the shell decides, and the result is checked after.
+        assert_eq!(bin_room_from(BinSettings::default()), Some(u64::MAX));
     }
 }
