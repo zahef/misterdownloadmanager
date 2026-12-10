@@ -161,6 +161,29 @@ fn text<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
     v.get(key).and_then(Value::as_str).filter(|s| !s.is_empty())
 }
 
+/// A page's length in seconds, when yt-dlp says (none for a live stream).
+fn seconds(v: &Value) -> Option<f64> {
+    v.get("duration")
+        .and_then(Value::as_f64)
+        .filter(|d| d.is_finite() && *d > 0.0)
+}
+
+/// A stream's size from its bitrate (yt-dlp's `tbr`, else `abr` for sound alone, in kbit/s)
+/// and the page's length, when yt-dlp gives no size: an HLS stream's BANDWIDTH is often all a
+/// site says (#2980). As the Download video window's estimate (`resolve::estimate`), so the
+/// progress has a total from the start instead of only once every stream has begun.
+fn by_bitrate(f: &Value, duration: Option<f64>) -> Option<u64> {
+    let rate = ["tbr", "abr"]
+        .iter()
+        .find_map(|k| f.get(*k).and_then(Value::as_f64))
+        .filter(|r| r.is_finite() && *r > 0.0)?;
+    Some(crate::resolve::estimate(
+        duration.or_else(|| seconds(f))?,
+        rate,
+    ))
+    .filter(|n| *n > 0)
+}
+
 fn number(v: &Value, key: &str) -> Option<u64> {
     let n = v.get(key)?;
     n.as_u64()
@@ -306,7 +329,7 @@ fn protocol_of(f: &Value) -> String {
 }
 
 /// Format `f` as the engine downloads it into `path`, or why yt-dlp downloads it.
-fn stream(f: &Value, path: PathBuf) -> Result<Stream, Helper> {
+fn stream(f: &Value, path: PathBuf, duration: Option<f64>) -> Result<Stream, Helper> {
     if f.get("has_drm").and_then(Value::as_bool) == Some(true) {
         return Err(Helper::Protected);
     }
@@ -350,7 +373,9 @@ fn stream(f: &Value, path: PathBuf) -> Result<Stream, Helper> {
     Ok(Stream {
         format_id: text(f, "format_id").unwrap_or("0").to_owned(),
         path,
-        size: exact.or_else(|| number(f, "filesize_approx")),
+        size: exact
+            .or_else(|| number(f, "filesize_approx"))
+            .or_else(|| by_bitrate(f, duration)),
         exact: exact.is_some(),
         url,
         headers: headers_of(f),
@@ -376,16 +401,17 @@ pub fn plan(selected: &Value) -> Result<Plan, Helper> {
         .map(PathBuf::from)
         .ok_or(Helper::NoAddress)?;
     let merged = text(selected, "ext").unwrap_or("");
+    let duration = seconds(selected);
     let streams = match selected.get("requested_formats").and_then(Value::as_array) {
         Some(formats) if !formats.is_empty() => formats
             .iter()
             .map(|f| {
                 let id = text(f, "format_id").unwrap_or("0");
                 let ext = text(f, "ext").unwrap_or(merged);
-                stream(f, stream_path(&output, merged, id, ext))
+                stream(f, stream_path(&output, merged, id, ext), duration)
             })
             .collect::<Result<Vec<_>, _>>()?,
-        _ => vec![stream(selected, output.clone())?],
+        _ => vec![stream(selected, output.clone(), duration)?],
     };
     Ok(Plan { output, streams })
 }
@@ -404,7 +430,7 @@ pub fn format_of<'a>(selected: &'a Value, id: &str) -> Option<&'a Value> {
 
 /// A format as yt-dlp gives it (a look-up's, again): its stream (no file of its own).
 pub fn stream_of(format: &Value) -> Option<Stream> {
-    stream(format, PathBuf::new()).ok()
+    stream(format, PathBuf::new(), seconds(format)).ok()
 }
 
 fn header_map(headers: &[(String, String)]) -> HeaderMap {
@@ -1093,6 +1119,38 @@ mod tests {
         });
         let p = plan(&v).unwrap();
         assert_eq!(p.total(), Some(u64::MAX));
+    }
+
+    /// #2980: streams whose site says no size, only a bitrate, have one from the start (the
+    /// bitrate times the page's length, as the Download video window shows it), so the progress
+    /// has a total before the second stream begins; without a bitrate or a length, none.
+    #[test]
+    fn a_stream_known_by_its_bitrate_has_a_size_from_the_start() {
+        let v = json!({
+            "id": "x", "ext": "mp4", "format_id": "1+2", "filename": "/v/x.mp4",
+            "duration": 100.0,
+            "requested_formats": [
+                {"format_id": "1", "ext": "mp4", "protocol": "https", "tbr": 800.0,
+                 "url": "https://x.test/1"},
+                {"format_id": "2", "ext": "m4a", "protocol": "https", "abr": 128.0,
+                 "url": "https://x.test/2"}
+            ]
+        });
+        let p = plan(&v).unwrap();
+        assert_eq!(p.streams[0].size, Some(10_000_000));
+        assert_eq!(p.streams[1].size, Some(1_600_000));
+        assert!(!p.streams[0].exact);
+        assert_eq!(p.total(), Some(11_600_000));
+        let mut none = v.clone();
+        none["duration"] = Value::Null;
+        assert_eq!(plan(&none).unwrap().total(), None, "no length");
+        let mut said = v;
+        said["requested_formats"][0]["filesize"] = json!(123);
+        assert_eq!(
+            plan(&said).unwrap().streams[0].size,
+            Some(123),
+            "the site's size first"
+        );
     }
 
     #[test]
