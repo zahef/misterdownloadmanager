@@ -5989,31 +5989,204 @@ pub fn fixed_drive(file: &std::path::Path) -> bool {
     unsafe { GetDriveTypeW(root.as_ptr()) == DRIVE_FIXED }
 }
 
-/// The shell's own delete with Undo: the Recycle Bin, without asking or showing progress.
-pub fn recycle(file: &std::path::Path) -> std::io::Result<()> {
-    use std::io;
+/// Send `file` to the Recycle Bin, silently (no question, no progress, no error box), and only
+/// there (`crate::trash`: a deleted download's finished file, an archive after extracting).
+/// Ok(true) when it went; Ok(false) when the shell would have deleted it for good instead (the
+/// bin turned off for its drive, the file bigger than the bin may hold, a drive with no bin):
+/// that delete is stopped before it starts and the file stays. `SHFileOperationW` with
+/// `FOF_ALLOWUNDO` and `FOF_NOCONFIRMATION` deleted such a file for good and still answered
+/// success; the shell's `IFileOperation` says beforehand, to a progress sink, whether each
+/// delete is a recycle ([`RecycleOnly`]). It runs on a thread of its own, in a single-threaded
+/// apartment as `IFileOperation` asks, whatever the caller's thread has made of COM.
+pub fn recycle(file: &std::path::Path) -> std::io::Result<bool> {
     use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::UI::Shell::{
-        FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, SHFILEOPSTRUCTW,
-        SHFileOperationW,
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+        CoUninitialize,
+    };
+    use windows::Win32::UI::Shell::{
+        FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FileOperation,
+        IFileOperation, IFileOperationProgressSink, IShellItem, SHCreateItemFromParsingName,
     };
     let path = std::path::absolute(file)?;
-    // A list of paths ends with two NULs.
-    let from: Vec<u16> = path.as_os_str().encode_wide().chain([0, 0]).collect();
-    // SAFETY: plain data; every field it reads is set below or left zero, as the shell
-    // takes it.
-    let mut op: SHFILEOPSTRUCTW = unsafe { std::mem::zeroed() };
-    op.wFunc = FO_DELETE;
-    op.pFrom = from.as_ptr();
-    op.fFlags = (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT) as _;
-    // SAFETY: `op` and the path list it points to live through the call.
-    let code = unsafe { SHFileOperationW(&mut op) };
-    if code != 0 || op.fAnyOperationsAborted != 0 || file.exists() {
-        return Err(io::Error::other(format!(
-            "the Recycle Bin didn't take it (code {code})"
-        )));
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let refused = Arc::new(AtomicBool::new(false));
+    let perform = || -> windows::core::Result<()> {
+        // SAFETY: COM objects made and used on this thread only, inside its apartment; `wide`
+        // is a NUL-terminated path alive through the calls.
+        unsafe {
+            let op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_INPROC_SERVER)?;
+            op.SetOperationFlags(FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT)?;
+            let sink: IFileOperationProgressSink = RecycleOnly(refused.clone()).into();
+            let cookie = op.Advise(&sink)?;
+            let item: IShellItem =
+                SHCreateItemFromParsingName(windows::core::PCWSTR(wide.as_ptr()), None)?;
+            let done = op
+                .DeleteItem(&item, None)
+                .and_then(|()| op.PerformOperations());
+            let _ = op.Unadvise(cookie);
+            done
+        }
+    };
+    let outcome = std::thread::scope(|s| {
+        s.spawn(|| {
+            // SAFETY: COM for this new thread alone, closed below once every object is gone
+            // (`perform` drops them before it returns).
+            let init = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+            init.ok().map_err(std::io::Error::from)?;
+            let done = perform().map_err(std::io::Error::from);
+            // SAFETY: pairs the successful CoInitializeEx above, on the same thread.
+            unsafe { CoUninitialize() };
+            done
+        })
+        .join()
+    });
+    let done = match outcome {
+        Ok(done) => done,
+        Err(_) => return Err(std::io::Error::other("the Recycle Bin's thread failed")),
+    };
+    let there = path.exists();
+    if refused.load(Ordering::SeqCst) && there {
+        return Ok(false);
     }
-    Ok(())
+    done?;
+    if there {
+        return Err(std::io::Error::other("the Recycle Bin didn't take it"));
+    }
+    Ok(true)
+}
+
+/// `IFileOperation`'s progress sink for [`recycle`]: a delete the shell would make for good
+/// (no `TSF_DELETE_RECYCLE_IF_POSSIBLE` in `PreDeleteItem`'s flags) is stopped before it
+/// starts (`E_ABORT`), and said in the flag it holds. Everything else goes on.
+#[windows_core::implement(windows::Win32::UI::Shell::IFileOperationProgressSink)]
+struct RecycleOnly(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+/// Whether `PreDeleteItem`'s flags say the delete goes to the Recycle Bin.
+pub fn delete_recycles(flags: u32) -> bool {
+    use windows::Win32::UI::Shell::TSF_DELETE_RECYCLE_IF_POSSIBLE;
+    flags & TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32 != 0
+}
+
+impl windows::Win32::UI::Shell::IFileOperationProgressSink_Impl for RecycleOnly_Impl {
+    fn PreDeleteItem(
+        &self,
+        dwflags: u32,
+        _psiitem: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+    ) -> windows_core::Result<()> {
+        if delete_recycles(dwflags) {
+            return Ok(());
+        }
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+        Err(windows::Win32::Foundation::E_ABORT.into())
+    }
+    fn StartOperations(&self) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn FinishOperations(&self, _hrresult: windows_core::HRESULT) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn PreRenameItem(
+        &self,
+        _dwflags: u32,
+        _psiitem: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psznewname: &windows_core::PCWSTR,
+    ) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn PostRenameItem(
+        &self,
+        _dwflags: u32,
+        _psiitem: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psznewname: &windows_core::PCWSTR,
+        _hrrename: windows_core::HRESULT,
+        _psinewlycreated: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+    ) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn PreMoveItem(
+        &self,
+        _dwflags: u32,
+        _psiitem: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psidestinationfolder: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psznewname: &windows_core::PCWSTR,
+    ) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn PostMoveItem(
+        &self,
+        _dwflags: u32,
+        _psiitem: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psidestinationfolder: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psznewname: &windows_core::PCWSTR,
+        _hrmove: windows_core::HRESULT,
+        _psinewlycreated: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+    ) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn PreCopyItem(
+        &self,
+        _dwflags: u32,
+        _psiitem: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psidestinationfolder: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psznewname: &windows_core::PCWSTR,
+    ) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn PostCopyItem(
+        &self,
+        _dwflags: u32,
+        _psiitem: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psidestinationfolder: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psznewname: &windows_core::PCWSTR,
+        _hrcopy: windows_core::HRESULT,
+        _psinewlycreated: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+    ) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn PostDeleteItem(
+        &self,
+        _dwflags: u32,
+        _psiitem: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _hrdelete: windows_core::HRESULT,
+        _psinewlycreated: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+    ) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn PreNewItem(
+        &self,
+        _dwflags: u32,
+        _psidestinationfolder: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psznewname: &windows_core::PCWSTR,
+    ) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn PostNewItem(
+        &self,
+        _dwflags: u32,
+        _psidestinationfolder: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+        _psznewname: &windows_core::PCWSTR,
+        _psztemplatename: &windows_core::PCWSTR,
+        _dwfileattributes: u32,
+        _hrnew: windows_core::HRESULT,
+        _psinewitem: windows_core::Ref<windows::Win32::UI::Shell::IShellItem>,
+    ) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn UpdateProgress(&self, _iworktotal: u32, _iworksofar: u32) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn ResetTimer(&self) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn PauseTimer(&self) -> windows_core::Result<()> {
+        Ok(())
+    }
+    fn ResumeTimer(&self) -> windows_core::Result<()> {
+        Ok(())
+    }
 }
 
 /// Windows' "Animation effects" (Settings → Accessibility → Visual effects; Control Panel's
@@ -9345,37 +9518,6 @@ pub fn map_file(path: &std::path::Path, max: u64) -> Option<MappedFile> {
             len: size as usize,
         })
     }
-}
-
-/// Move `files` to the Recycle Bin, silently (no confirmation, no progress, no error box): an
-/// archive and its volumes after extracting (#37), restorable from there. False when the shell
-/// refused or stopped part way; the files left are kept.
-pub fn to_recycle_bin(files: &[std::path::PathBuf]) -> bool {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::UI::Shell::{
-        FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, SHFILEOPSTRUCTW,
-        SHFileOperationW,
-    };
-    if files.is_empty() {
-        return true;
-    }
-    // Whole paths, each ended by a NUL, the list by another (the shell's own format).
-    let mut from: Vec<u16> = Vec::new();
-    for f in files {
-        let whole = std::path::absolute(f).unwrap_or_else(|_| f.clone());
-        from.extend(whole.as_os_str().encode_wide());
-        from.push(0);
-    }
-    from.push(0);
-    let mut op = SHFILEOPSTRUCTW {
-        wFunc: FO_DELETE,
-        pFrom: from.as_ptr(),
-        fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT) as u16,
-        ..Default::default()
-    };
-    // SAFETY: `op` points at `from`, a double-NUL-ended list alive for the call; no window.
-    let r = unsafe { SHFileOperationW(&mut op) };
-    r == 0 && op.fAnyOperationsAborted == 0
 }
 
 /// This process's hard page faults so far: the pages Windows had to read back from the disk

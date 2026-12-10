@@ -946,7 +946,8 @@ Everything below ships together, in version 0.6.0, the next release.
   to download (torrents only sharing don't count) ([#2487](https://github.com/anefzaoui/misterdownloadmanager/issues/2487), from
   [discussion #1687](https://github.com/anefzaoui/misterdownloadmanager/discussions/1687))
 - ✅ A finished file deleted with its download goes to the Recycle Bin (the Trash on macOS and
-  Linux), and the delete question says which go for good, on a drive with no bin
+  Linux), and the delete question says which go for good, on a drive with no bin; a file the bin
+  can't take stays where it is and is reported, archives after extracting too
   ([#2661](https://github.com/anefzaoui/misterdownloadmanager/issues/2661), in [#2739](https://github.com/anefzaoui/misterdownloadmanager/issues/2739))
 - ✅ An expired link is renewed from the page the download was started from, for any site that
   lists the file's link there: the same file (its size checked) takes over with no window

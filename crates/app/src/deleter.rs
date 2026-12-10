@@ -24,6 +24,10 @@ pub type Later = Box<dyn FnOnce() -> Vec<PathBuf> + Send>;
 /// How a file is deleted (`std::fs::remove_file`; the tests' own).
 type Remove = dyn Fn(&Path) -> io::Result<()> + Send + Sync;
 
+/// How a finished file goes to the system's bin ([`crate::trash`]; the tests' own): None when
+/// its drive has none (the file untouched, then deleted for good, as the delete question said).
+type Bin = dyn Fn(&Path) -> Option<io::Result<()>> + Send + Sync;
+
 /// What goes from the disk with one download taken off the list.
 pub struct Doomed {
     /// Its name as the list shows it: said when its file can't go.
@@ -44,7 +48,8 @@ pub struct Doomed {
     /// Files never deleted with it: other downloads' places (letter case aside).
     spare: Vec<PathBuf>,
     /// Its finished file goes to the system's bin where its drive has one (#2661,
-    /// [`crate::trash`]): a download deleted from the list with its file.
+    /// [`crate::trash`]): a download deleted from the list with its file. One the bin can't
+    /// take stays, and is said.
     to_bin: bool,
 }
 
@@ -140,7 +145,7 @@ const LET_GO: Duration = Duration::from_secs(2);
 /// finished file, last, so its name stays taken on the disk as long as anything of it is there.
 /// A file already gone is no failure, and only the finished file's are told: the rest is the
 /// download's own working data.
-fn delete_one(mut d: Doomed, remove: &dyn Fn(&Path) -> io::Result<()>) -> Option<Failure> {
+fn delete_one(mut d: Doomed, remove: &Remove, bin: &Bin) -> Option<Failure> {
     // Paused a moment before and still writing to a slow disk (#1328): its last write and its
     // resume state come first, so neither comes back after the delete.
     naming::wait_settled(&d.place);
@@ -168,13 +173,11 @@ fn delete_one(mut d: Doomed, remove: &dyn Fn(&Path) -> io::Result<()>) -> Option
         let _ = remove(&f);
     }
     // The finished file to the bin, where it can be had back (#2661); for good where its
-    // drive has none (the delete question said which).
-    let gone = |f: &Path| {
-        if d.to_bin && crate::trash::has_bin(f) {
-            crate::trash::to_bin(f)
-        } else {
-            remove(f)
-        }
+    // drive has none (the delete question said which). One the bin refuses stays: never
+    // deleted for good instead.
+    let gone = |f: &Path| match d.to_bin.then(|| bin(f)).flatten() {
+        Some(binned) => binned,
+        None => remove(f),
     };
     let failed = finished.and_then(|f| match gone(&f) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Some(Failure {
@@ -191,10 +194,10 @@ fn delete_one(mut d: Doomed, remove: &dyn Fn(&Path) -> io::Result<()>) -> Option
 }
 
 /// A batch, in order; the finished files that couldn't go.
-fn delete_batch(batch: Vec<Doomed>, remove: &dyn Fn(&Path) -> io::Result<()>) -> Vec<Failure> {
+fn delete_batch(batch: Vec<Doomed>, remove: &Remove, bin: &Bin) -> Vec<Failure> {
     batch
         .into_iter()
-        .filter_map(|d| delete_one(d, remove))
+        .filter_map(|d| delete_one(d, remove, bin))
         .collect()
 }
 
@@ -235,6 +238,7 @@ pub struct Deleter {
     /// None when no thread could be made: then each batch goes on the caller's.
     tx: Option<mpsc::Sender<Work>>,
     remove: Arc<Remove>,
+    bin: Arc<Bin>,
     report: Arc<dyn Fn(Vec<Failure>) + Send + Sync>,
     pending: Arc<(Mutex<usize>, Condvar)>,
 }
@@ -243,8 +247,9 @@ impl Deleter {
     /// Deleting from the disk; a batch's failures told in the main window's notice
     /// (`dialogs::tell`), which `wake` has drawn.
     pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Deleter {
-        Deleter::with(
+        Deleter::with_bin(
             |p| std::fs::remove_file(p),
+            |p| crate::trash::has_bin(p).then(|| crate::trash::to_bin(p)),
             move |failures| {
                 if let Some(text) = failures_text(&failures) {
                     crate::dialogs::tell(crate::i18n::mark("Delete"), text);
@@ -254,19 +259,33 @@ impl Deleter {
         )
     }
 
-    /// [`Deleter::new`] with its own way to delete a file and to say what failed (tests).
+    /// [`Deleter::new`] with its own way to delete a file and to say what failed, and no bin:
+    /// every file deleted with `remove` (tests).
+    #[cfg(test)]
     pub(crate) fn with(
         remove: impl Fn(&Path) -> io::Result<()> + Send + Sync + 'static,
         report: impl Fn(Vec<Failure>) + Send + Sync + 'static,
     ) -> Deleter {
+        Deleter::with_bin(remove, |_| None, report)
+    }
+
+    /// [`Deleter::new`] with its own way to delete a file, to send a finished one to the bin,
+    /// and to say what failed.
+    pub(crate) fn with_bin(
+        remove: impl Fn(&Path) -> io::Result<()> + Send + Sync + 'static,
+        bin: impl Fn(&Path) -> Option<io::Result<()>> + Send + Sync + 'static,
+        report: impl Fn(Vec<Failure>) + Send + Sync + 'static,
+    ) -> Deleter {
         let remove: Arc<Remove> = Arc::new(remove);
+        let bin: Arc<Bin> = Arc::new(bin);
         let report: Arc<dyn Fn(Vec<Failure>) + Send + Sync> = Arc::new(report);
         let pending: Arc<(Mutex<usize>, Condvar)> = Arc::default();
         let (tx, rx) = mpsc::channel::<Work>();
         let spawned = std::thread::Builder::new()
             .name("delete files".into())
             .spawn({
-                let (remove, report, pending) = (remove.clone(), report.clone(), pending.clone());
+                let (remove, bin, report, pending) =
+                    (remove.clone(), bin.clone(), report.clone(), pending.clone());
                 move || {
                     for work in rx {
                         let batch = match work {
@@ -288,7 +307,7 @@ impl Deleter {
                             }
                         };
                         let (many, began) = (batch.len(), Instant::now());
-                        let failures = delete_batch(batch, &*remove);
+                        let failures = delete_batch(batch, &*remove, &*bin);
                         // What a disk held, for a report's log.
                         if began.elapsed() >= Duration::from_secs(1) {
                             tracing::info!(
@@ -316,6 +335,7 @@ impl Deleter {
         Deleter {
             tx,
             remove,
+            bin,
             report,
             pending,
         }
@@ -335,7 +355,7 @@ impl Deleter {
             },
             None => batch,
         };
-        let failures = delete_batch(batch, &*self.remove);
+        let failures = delete_batch(batch, &*self.remove, &*self.bin);
         if !failures.is_empty() {
             (self.report)(failures);
         }
@@ -511,6 +531,93 @@ mod tests {
         assert!(text.contains("1 more file could not be deleted"), "{text}");
         assert!(!failures_text(&told[..1]).unwrap().contains("more"));
         assert_eq!(failures_text(&[]), None);
+    }
+
+    /// #2661: a binned download's finished file goes to the bin, its state and part file for
+    /// good; one the bin refuses stays on the disk and is said, never deleted for good instead;
+    /// one on a drive with no bin goes for good (the delete question said so); a download not
+    /// binned never reaches the bin.
+    #[test]
+    fn a_finished_file_goes_to_the_bin_or_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let bin_dir = d.join("bin");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        let (film, refused, share, plain) = (
+            d.join("film.mkv"),
+            d.join("refused.iso"),
+            d.join("share.zip"),
+            d.join("plain.bin"),
+        );
+        for f in [
+            &film,
+            &naming::part_path(&film),
+            &mdm_engine::state::state_path(&film),
+            &refused,
+            &share,
+            &plain,
+        ] {
+            std::fs::write(f, b"x").unwrap();
+        }
+        let removed: Arc<Mutex<Vec<PathBuf>>> = Arc::default();
+        let binned: Arc<Mutex<Vec<PathBuf>>> = Arc::default();
+        let (tx, failures) = mpsc::channel();
+        let tx = Mutex::new(tx);
+        let deleter = Deleter::with_bin(
+            {
+                let removed = removed.clone();
+                move |p| {
+                    removed.lock().unwrap().push(p.to_owned());
+                    std::fs::remove_file(p)
+                }
+            },
+            {
+                let (binned, bin_dir) = (binned.clone(), bin_dir.clone());
+                move |p| {
+                    binned.lock().unwrap().push(p.to_owned());
+                    let name = p.file_name().unwrap().to_string_lossy().into_owned();
+                    match name.as_str() {
+                        // A drive with no bin.
+                        "share.zip" => None,
+                        // The bin would have deleted it for good: stopped.
+                        "refused.iso" => Some(Err(io::Error::other("the bin can't take it"))),
+                        _ => Some(std::fs::rename(p, bin_dir.join(&name))),
+                    }
+                }
+            },
+            move |f| {
+                let _ = tx.lock().unwrap().send(f);
+            },
+        );
+        deleter.delete(vec![
+            doomed(&film, true).binned(),
+            doomed(&refused, true).binned(),
+            doomed(&share, true).binned(),
+            doomed(&plain, true),
+        ]);
+        let told = failures.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert!(deleter.finish(Duration::from_secs(10)));
+        assert_eq!(
+            told,
+            vec![Failure {
+                name: "refused.iso".into(),
+                error: "the bin can't take it".into()
+            }]
+        );
+        // In the bin, where it can be had back; its working files gone for good.
+        assert!(!film.exists());
+        assert!(bin_dir.join("film.mkv").exists());
+        assert!(!naming::part_path(&film).exists());
+        assert!(!mdm_engine::state::state_path(&film).exists());
+        // Refused: still on the disk, never removed.
+        assert!(refused.exists());
+        let removed = removed.lock().unwrap().clone();
+        assert!(!removed.contains(&refused), "{removed:?}");
+        assert!(!removed.contains(&film), "{removed:?}");
+        // No bin on its drive: for good. Not binned: for good, the bin never asked.
+        assert!(!share.exists() && removed.contains(&share));
+        assert!(!plain.exists() && removed.contains(&plain));
+        assert_eq!(*binned.lock().unwrap(), vec![film, refused, share]);
     }
 
     /// The window hands a batch over and goes on: a delete the disk holds for seconds holds the

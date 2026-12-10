@@ -499,7 +499,7 @@ impl App {
             |s| s.extract_auto = !s.extract_auto,
         );
         // Not on Android: "Then move the archives to the Trash" has no Trash there to move them
-        // to (unix.rs to_trash finds no `gio` or `trash-put`), so the archives would stay.
+        // to (trash.rs has no bin on Android), so the archives would stay.
         value_row(
             ui,
             &mut tap,

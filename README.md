@@ -382,7 +382,9 @@ right-to-left window.
   choose them and their order in the **Columns** window (from the keyboard too), and filter any
   column ([how](docs/download-list.md)). Finished downloads whose file is gone are greyed out,
   and **Delete Missing** clears them from the list after asking
-  ([how](docs/download-list.md#downloads-whose-file-is-gone)).
+  ([how](docs/download-list.md#downloads-whose-file-is-gone)). A finished file deleted with its
+  download goes to the **Recycle Bin** (the Trash on macOS and Linux), so you can restore it
+  ([how](docs/download-list.md#deleting-downloads)).
 - **Downloads overnight** with queues and a scheduler that can wake the computer, then shuts it
   down if you like. Drag files into the order you want on the Scheduler’s **Files in the queue** tab.
 - **Through your VPN only**, if you want: hold every download to one network adapter, with a kill
@@ -543,7 +545,7 @@ pieces fit.
 | `python tools/readme/social.py` | The repository's social preview card (`docs/images/social-preview.png`) |
 | `MDM_FIT_AUDIT=<file>` | Lists every text that doesn't fit its window or runs over another, for checking a translation |
 | `MDM_OFFSCREEN=1` | Opens every window off the screen, without focus, tray icon or sound (screenshots and checks) |
-| `MDM_TEST_TRASH_DIR=<folder>` | Tests only: archives deleted after extracting go into this folder, never into the real Recycle Bin or Trash |
+| `MDM_TEST_TRASH_DIR=<folder>` | Tests only: files sent to the bin (archives deleted after extracting, deleted downloads' finished files) go into this folder, never into the real Recycle Bin or Trash |
 | `MDM_TEST_7ZIP=<program>\|none` | Tests only: the 7-Zip program to use for 7z and RAR archives, or `none` to act as if 7-Zip weren't installed |
 | `MDM_TEST_HATCHZIP=<program>\|none` | Tests only: the HatchZip program to use (extraction in place), or `none` to act as if HatchZip weren't installed |
 

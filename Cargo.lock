@@ -5048,6 +5048,7 @@ dependencies = [
  "wgpu",
  "windows",
  "windows-collections",
+ "windows-core",
  "windows-future",
  "windows-sys 0.101.0",
  "winit",
