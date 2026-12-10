@@ -1,5 +1,8 @@
 # Weblate (https://hosted.weblate.org/projects/mister-download-manager/) pushes its translators'
-# work to the `weblate` branch here and opens a pull request from it. Weblate reads and writes
+# work to a branch here and opens a pull request from it: `weblate-<project>-<component>` (Weblate's
+# GitHub app; today weblate-mister-download-manager-interface), or `weblate` as first planned. This
+# job listened only on `weblate`, so it never ran on the app's branch and each of its pull requests
+# waited for the import by hand. Weblate reads and writes
 # gettext PO files, not our catalogs, so its commits change i18n/po/*.po only. This job puts those
 # edits into the catalogs (tools/i18n/po.py import) and the add-on's locale files made from them,
 # as one more commit on the branch, so the pull request holds what the app reads. The catalogs
@@ -13,10 +16,10 @@ name: Weblate
 
 on:
   push:
-    branches: [weblate]
+    branches: [weblate, "weblate-*"]
 
 concurrency:
-  group: weblate
+  group: weblate-${{ github.ref_name }}
   cancel-in-progress: true
 
 permissions:
@@ -28,13 +31,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: write # push the converted catalogs to the weblate branch (never main)
+      contents: write # push the converted catalogs to Weblate's branch (never main)
       statuses: write # this job's checks on that commit
       actions: write # start CI on that commit (a push with this token starts none)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: weblate
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -65,6 +68,7 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           WEBLATE_SHA: ${{ github.sha }}
+          BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           if [ -z "$(git status --porcelain)" ]; then
@@ -89,12 +93,12 @@ jobs:
           } > "$RUNNER_TEMP/message.txt"
           git commit --quiet -F "$RUNNER_TEMP/message.txt"
           # Never forced: if Weblate pushed again meanwhile, its push wins and runs this again.
-          git push "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/weblate"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/${BRANCH}"
           sha=$(git rev-parse HEAD)
           gh api "repos/$REPO/statuses/$sha" -f state="$state" -f context="Weblate: catalogs" \
             -f target_url="$RUN_URL" \
             -f description="PO files match the catalogs; reviewed rows kept ($state)" > /dev/null
-          gh workflow run ci.yml --repo "$REPO" --ref weblate
+          gh workflow run ci.yml --repo "$REPO" --ref "$BRANCH"
           {
             echo "## Weblate's edits in the catalogs: $state"
             echo

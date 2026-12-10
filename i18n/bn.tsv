@@ -1590,6 +1590,10 @@
 #. title of the folder picker of the category dialog
 #. Import settings: a category's folder (Options → Save to)
 	Category folder	শ্রেণির ফোল্ডার
+#. message or event log entry in the main window
+#. title of an error preparing the download category folders
+#, machine
+	Category folders	শ্রেণির ফোল্ডার
 #. text in categories.rs
 	Category properties	শ্রেণির বৈশিষ্ট্য
 #. text in countries.rs
@@ -2134,6 +2138,11 @@
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: the proxy set in Options ({proxy}, its address) didn't let MDM connect
 #, machine
 	could not connect through the proxy {proxy}	প্রক্সি {proxy}-এর মাধ্যমে সংযোগ করা যায়নি
+#. text in categories.rs
+#. a category folder couldn't be created; {folder} is its path, {error} is the system's explanation
+#. {error} = an error message (keep the braces as they are)
+#, machine
+	Could not create {folder}: {error}	{folder} তৈরি করা যায়নি: {error}
 #. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}) couldn't be reached
 #. {host} = a server name such as "example.com" (keep the braces as they are)

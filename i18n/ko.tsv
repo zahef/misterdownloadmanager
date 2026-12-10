@@ -1643,6 +1643,10 @@
 #. Import settings: a category's folder (Options → Save to)
 #, machine
 	Category folder	범주 폴더
+#. message or event log entry in the main window
+#. title of an error preparing the download category folders
+#, machine
+	Category folders	범주 폴더
 #. text in categories.rs
 #, machine
 	Category properties	범주 속성
@@ -2200,6 +2204,11 @@
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: the proxy set in Options ({proxy}, its address) didn't let MDM connect
 #, machine
 	could not connect through the proxy {proxy}	프록시 {proxy}를 통해 연결할 수 없음
+#. text in categories.rs
+#. a category folder couldn't be created; {folder} is its path, {error} is the system's explanation
+#. {error} = an error message (keep the braces as they are)
+#, machine
+	Could not create {folder}: {error}	{folder} 폴더를 만들 수 없음: {error}
 #. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}) couldn't be reached
 #. {host} = a server name such as "example.com" (keep the braces as they are)

@@ -1643,6 +1643,10 @@
 #. Import settings: a category's folder (Options → Save to)
 #, machine
 	Category folder	വിഭാഗം ഫോൾഡർ
+#. message or event log entry in the main window
+#. title of an error preparing the download category folders
+#, machine
+	Category folders	വിഭാഗം ഫോൾഡറുകൾ
 #. text in categories.rs
 #, machine
 	Category properties	വിഭാഗത്തിന്റെ ഗുണവിശേഷതകൾ
@@ -2200,6 +2204,11 @@
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: the proxy set in Options ({proxy}, its address) didn't let MDM connect
 #, machine
 	could not connect through the proxy {proxy}	പ്രോക്സി {proxy} വഴി കണക്റ്റുചെയ്യാനായില്ല
+#. text in categories.rs
+#. a category folder couldn't be created; {folder} is its path, {error} is the system's explanation
+#. {error} = an error message (keep the braces as they are)
+#, machine
+	Could not create {folder}: {error}	{folder} സൃഷ്ടിക്കാനായില്ല: {error}
 #. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}) couldn't be reached
 #. {host} = a server name such as "example.com" (keep the braces as they are)

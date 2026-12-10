@@ -321,7 +321,7 @@ right-to-left window.
   </tr>
   <tr>
     <td><img src="docs/images/add-url.webp" alt="Add URL"><br><sub><b>Add a download</b>: paste a link, or let MDM catch it from your browser.</sub></td>
-    <td><img src="docs/images/add-torrent.webp" alt="Add torrent"><br><sub><b>Torrents and magnet links</b>: pick the files you want, skip the rest; find them by name, <code>*.srt</code> or a regular expression.</sub></td>
+    <td><img src="docs/images/add-torrent.webp" alt="Add torrent"><br><sub><b>Torrents and magnet links</b>: pick the files you want and which come first, skip the rest; find them by name, <code>*.srt</code> or a regular expression.</sub></td>
   </tr>
   <tr>
     <td><img src="docs/images/progress-torrent.webp" alt="A torrent's progress window"><br><sub><b>A torrent's progress</b>: its files, peers, trackers and pieces, in tabs.</sub></td>
@@ -344,7 +344,8 @@ right-to-left window.
 - **Resumes** after a crash, a restart or a dropped connection, without starting over. A link
   that expired doesn't stop it either: **Refresh download address** waits for the new one from
   your browser or the clipboard, checks it is the same file first, and goes on
-  ([how](docs/guide-resume-broken-download.md#when-the-link-has-expired)).
+  ([how](docs/guide-resume-broken-download.md#when-the-link-has-expired)). For a video, it reads
+  the page you picked it on for the stream's new address by itself.
 - **Plays a video or song while it downloads**: right-click it → **Preview**, and MDM fetches it
   from the start first ([how](docs/download-list.md#opening-a-download)).
 - **Site rules**: a User-Agent, extra request headers, a number of connections, "connect the
@@ -361,7 +362,7 @@ right-to-left window.
   right-click menu's **Download all links** brings the page's pictures too, hidden until you ask.
 - **Downloads videos** from web pages (a button appears just above the video, never over the picture, on many pages before it plays, dark or light as the site is; playlists,
   subtitles, also those a page's own player shows, the sound alone), **image galleries** with gallery-dl, and **torrents and magnet links**
-  (files picked by search, `*.srt` or a regular expression; sequential order, RSS feeds, your own trackers and an optional public tracker list for more peers; finished torrents share
+  (files picked by search, `*.srt` or a regular expression, each with a priority; sequential order, RSS feeds, your own trackers and an optional public tracker list for more peers; finished torrents share
   only once you say yes, stop at a share ratio of 1.00, use at most half your upload speed and pause on metered connections).
 - **Many links at once**: the Link grabber sorts them into packages and extracts the archives
   (zip, 7z, rar) when they're in. Give it an **FTP folder or a web server's "Index of" page** and it
@@ -376,6 +377,8 @@ right-to-left window.
   download in one folder** if you prefer, the categories still sorting the list; a category can
   take its files **from some sites only**, matched by the page you downloaded from
   ([how](docs/options.md#save-to)).
+  The installed desktop app prepares missing category folders on its first start and when
+  you add a category, following your saved folder choices and keeping existing files.
 - **A list laid out your way**: show, move, resize and sort its columns, **Save To** (the folder
   each download is in) and optional **Download duration** (active time per download) and
   **Average speed** among them,
@@ -386,7 +389,7 @@ right-to-left window.
   download goes to the **Recycle Bin** (the Trash on macOS and Linux), so you can restore it
   ([how](docs/download-list.md#deleting-downloads)).
 - **Downloads overnight** with queues and a scheduler that can wake the computer, then shuts it
-  down if you like. Drag files into the order you want on the Scheduler’s **Files in the queue** tab.
+  down if you like. Drag files into the order you want on the Scheduler’s **Files in the queue** tab, or select several with a box.
 - **Through your VPN only**, if you want: hold every download to one network adapter, with a kill
   switch, and choose an encrypted DNS. Each download shows its server's country.
 - **From your phone, or on a server**: control MDM from a phone on your home network, or run it

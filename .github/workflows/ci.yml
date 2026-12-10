@@ -130,6 +130,14 @@ jobs:
         if: matrix.target
         run: rustup target add ${{ matrix.target }}
 
+      # Linux's copy is kept per Ubuntu release (the runner's ImageOS, e.g. ubuntu24): the C code
+      # and build scripts compiled there ask for its glibc, and so do the programs linked from them,
+      # so a copy from a newer Ubuntu would make the programs need that one (the artifact below).
+      - name: The runner's system, in the cache's name
+        id: image
+        shell: bash
+        run: if [ "$RUNNER_OS" = Linux ] && [ -n "${ImageOS:-}" ]; then echo "tag=-$ImageOS" >> "$GITHUB_OUTPUT"; fi
+
       # Restored everywhere, saved from main only (the step after the tests): a pull request's
       # own copy (up to 6 GB on Windows) counted against the repository's 10 GB as well.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -139,8 +147,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-${{ runner.arch }}${{ matrix.target }}-cargo-${{ hashFiles('Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}${{ matrix.target }}-cargo-
+          key: ${{ runner.os }}-${{ runner.arch }}${{ matrix.target }}${{ steps.image.outputs.tag }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}${{ matrix.target }}${{ steps.image.outputs.tag }}-cargo-
 
       # The compiled-code cache (.github/actions/sccache): read by pull requests, written by main,
       # the nightly and manual runs; without its secrets, nothing. Every leg, each with its own
@@ -208,6 +216,28 @@ jobs:
         shell: pwsh
         run: '& $env:RUSTC_WRAPPER --show-stats'
 
+      # A pull request's programs as the tests above built them (debug; nothing compiled again),
+      # for a reviewer's test VM to download instead of building the pull request in it
+      # (tools/ci/pr-programs.sh: only those whose crate this run built; their sizes and SHA-256
+      # in the summary). Kept 3 days. The pull request's code: never run outside a test VM.
+      - name: The app's programs, for review in a test VM
+        id: programs
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          CARGO_ARGS: ${{ needs.plan.outputs.cargo_args }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash tools/ci/pr-programs.sh runner debug target/debug
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.programs.outputs.name != ''
+        with:
+          name: ${{ steps.programs.outputs.name }}
+          path: ${{ steps.programs.outputs.dir }}
+          if-no-files-found: error
+          retention-days: 3
+
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name != 'pull_request' && steps.cargo-cache.outputs.cache-hit != 'true'
         with:
@@ -215,7 +245,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-${{ runner.arch }}${{ matrix.target }}-cargo-${{ hashFiles('Cargo.lock') }}
+          key: ${{ runner.os }}-${{ runner.arch }}${{ matrix.target }}${{ steps.image.outputs.tag }}-cargo-${{ hashFiles('Cargo.lock') }}
 
       # Safari's extension (macOS): its native half relays to the helper from inside the
       # sandbox Safari makes it run in. Safari itself isn't needed.
@@ -294,6 +324,27 @@ jobs:
             ForEach-Object { "target/$env:TARGET/release/$_.exe" }
           python tools/win7/imports.py check @programs
           if ($LASTEXITCODE) { throw "a program imports a function Windows 7 doesn't have" }
+
+      # A pull request's Windows 7 programs (release, as built above), for a reviewer's Windows
+      # test VM, as the rust job's (tools/ci/pr-programs.sh). They run on Windows 7 SP1 to 11.
+      - name: The app's programs, for review in a test VM
+        id: programs
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          CARGO_ARGS: -p mdm-app -p mdm-cli
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ARCH: ${{ matrix.arch }}
+        run: bash tools/ci/pr-programs.sh "windows7-$ARCH" release-win7 "target/$TARGET/release"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.programs.outputs.name != ''
+        with:
+          name: ${{ steps.programs.outputs.name }}
+          path: ${{ steps.programs.outputs.dir }}
+          if-no-files-found: error
+          retention-days: 3
 
       # The checker itself: its PE reader against every program, as LLVM's reader lists them.
       - name: The import check's own tests
@@ -430,7 +481,8 @@ jobs:
     name: changed tests, 10 runs
     needs: plan
     if: github.event_name == 'pull_request' && needs.plan.outputs.rust == 'true'
-    runs-on: ubuntu-latest
+    # The Linux test job's system (tools/ci/affected.py's LINUX), whose cache it restores.
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -447,7 +499,11 @@ jobs:
         if: steps.tests.outputs.count != '0'
         run: rustup show active-toolchain || rustup toolchain install
 
-      # The Linux test job's cache (saved from main), restored only.
+      # The Linux test job's cache (saved from main), restored only; named as there.
+      - name: The runner's system, in the cache's name
+        id: image
+        if: steps.tests.outputs.count != '0'
+        run: if [ -n "${ImageOS:-}" ]; then echo "tag=-$ImageOS" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.tests.outputs.count != '0'
         with:
@@ -455,8 +511,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-${{ runner.arch }}-cargo-${{ hashFiles('Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-cargo-
+          key: ${{ runner.os }}-${{ runner.arch }}${{ steps.image.outputs.tag }}-cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}${{ steps.image.outputs.tag }}-cargo-
 
       - name: Linux libraries
         if: steps.tests.outputs.count != '0'

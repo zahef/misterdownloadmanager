@@ -1643,6 +1643,10 @@
 #. Import settings: a category's folder (Options → Save to)
 #, machine
 	Category folder	ថតឯកសារប្រភេទ
+#. message or event log entry in the main window
+#. title of an error preparing the download category folders
+#, machine
+	Category folders	ថតប្រភេទ
 #. text in categories.rs
 #, machine
 	Category properties	លក្ខណសម្បត្តិប្រភេទ
@@ -2200,6 +2204,11 @@
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: the proxy set in Options ({proxy}, its address) didn't let MDM connect
 #, machine
 	could not connect through the proxy {proxy}	មិនអាចភ្ជាប់តាមប្រូកស៊ី {proxy} បានទេ
+#. text in categories.rs
+#. a category folder couldn't be created; {folder} is its path, {error} is the system's explanation
+#. {error} = an error message (keep the braces as they are)
+#, machine
+	Could not create {folder}: {error}	មិនអាចបង្កើត {folder} បានទេ៖ {error}
 #. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}) couldn't be reached
 #. {host} = a server name such as "example.com" (keep the braces as they are)

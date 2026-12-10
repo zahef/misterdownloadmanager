@@ -617,15 +617,33 @@ msgstr "&Бетерергә"
 msgid "&Help"
 msgstr "&Ярдәм"
 
+#. text in filetreeview.rs
+#. a torrent's files, right-click menu: give the highlighted files (and folders) a high download priority
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgid "&High"
+msgstr ""
+
 #. button in the Scheduler window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "&New queue"
 msgstr "&Яңа чират"
 
+#. text in filetreeview.rs
+#. a torrent's files, right-click menu: give the highlighted files (and folders) the usual download priority
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgid "&Normal"
+msgstr ""
+
 #. text in phonesystem.rs
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "&Scheduler and queues"
 msgstr "&Планлаштыргыч һәм чиратлар"
+
+#. text in filetreeview.rs
+#. a torrent's files, right-click menu: don't download the highlighted files (untick them)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgid "&Skip"
+msgstr ""
 
 #. text in the Scheduler window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -2205,6 +2223,11 @@ msgstr "Категория"
 msgid "Category folder"
 msgstr "Категория папкасы"
 
+#. message or event log entry in the main window
+#. title of an error preparing the download category folders
+msgid "Category folders"
+msgstr "Категория папкалары"
+
 #. text in categories.rs
 msgid "Category properties"
 msgstr "Категория үзлекләре"
@@ -2904,6 +2927,12 @@ msgstr "Бу адресны тикшереп булмады: {error}"
 msgid "could not connect through the proxy {proxy}"
 msgstr "{proxy} прокси аша тоташып булмады"
 
+#. text in categories.rs
+#. a category folder couldn't be created; {folder} is its path, {error} is the system's explanation
+#. {error} = an error message (keep the braces as they are)
+msgid "Could not create {folder}: {error}"
+msgstr "{folder} папкасын ясап булмады: {error}"
+
 #. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}) couldn't be reached
 #. {host} = a server name such as "example.com" (keep the braces as they are)
@@ -2915,6 +2944,12 @@ msgstr "{host} адресына тоташып булмады"
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 msgid "could not reach {host} ({cause})"
 msgstr "{host} адресына тоташып булмады ({cause})"
+
+#. text in the Refresh download address window
+#. in the Refresh download address window, when MDM couldn't read the video's page to look for its new address; {error} = the reason
+#. {error} = an error message (keep the braces as they are)
+msgid "Could not read its page: {error}"
+msgstr ""
 
 #. text in helpers.rs
 #. Helpers: the last update check failed (no network...); MDM checks again later by itself
@@ -4925,6 +4960,11 @@ msgstr "Белдерү өлкәсенә яшерү"
 msgid "Hide web pages"
 msgstr "Веб-битләрне яшерергә"
 
+#. text in phonefiletree.rs
+#. a torrent file's download priority: before the Normal ones
+msgid "High"
+msgstr ""
+
 #. text in phonebrowser.rs
 #. the phone's browser's menu: the pages seen
 msgid "History"
@@ -5489,6 +5529,11 @@ msgstr "аның {folder} папкасына кереп булмый"
 msgid "Its own limits:"
 msgstr "Үз чикләүләре:"
 
+#. text in the Refresh download address window
+#. in the Refresh download address window, after MDM looked on the video's page for its new address by itself and found none
+msgid "Its page has no new link for it. Open the page and pick it again, or copy the new link."
+msgstr ""
+
 #. text in the download list (sizes, speeds, status)
 #. why a video download failed: ffmpeg couldn't join its picture and sound into one file; {error} = ffmpeg's reason, in English
 #. {error} = an error message (keep the braces as they are)
@@ -5987,6 +6032,12 @@ msgstr "Эзләнә..."
 msgid "Luxembourg"
 msgstr "Люксембург"
 
+#. text in filetreeview.rs
+#. a torrent's files, right-click menu: give the highlighted files (and folders) the highest download priority
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgid "Ma&ximum"
+msgstr ""
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Macau"
@@ -6117,6 +6168,11 @@ msgstr "Макс. тоташулар саны"
 #. a window's title-bar button: makes the window fill the screen
 msgid "Maximize"
 msgstr "Җәю"
+
+#. text in phonefiletree.rs
+#. a torrent file's download priority: its pieces are downloaded before all others
+msgid "Maximum"
+msgstr ""
 
 #. text in a dialog box
 #. {kb} is an input box (kilobytes per second), drawn where it stands in the translation
@@ -6563,6 +6619,11 @@ msgstr "Mister Download Managerның үз күчермәсе, {version} вер�
 msgid "Mister Download Manager's X11 window needs {libraries}, which this system lacks: it opens on Wayland instead, where its menus may open away from their titles."
 msgstr "Mister Download Manager X11 тәрәзәсенә {libraries} кирәк, алар бу системада юк: ул Wayland'та ачыла, анда менюлар үз исемнәреннән ераграк ачылырга мөмкин."
 
+#. text in phonefiletree.rs
+#. a torrent folder's download priority when its files have different ones
+msgid "Mixed"
+msgstr ""
+
 #. text in the Scheduler window
 #. Monday, as short as a calendar's column head (two letters in English)
 msgid "Mo"
@@ -6893,6 +6954,12 @@ msgstr "Бу сайтларда беркайчан да күрсәтмәскә:"
 #. button: create a new item
 msgid "New"
 msgstr "Яңа"
+
+#. message or event log entry in the main window
+#. event log: MDM read the page a video was picked on and found its stream's new address there by itself; it goes on from it; {host} = the new address's server
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "New address found on its page ({host}): going on from it"
+msgstr ""
 
 #. message or event log entry in the main window
 #. event log: the browser's new download of the same file gave a download that waited for a new address (its link had expired) its address, and it goes on from there; {host} = the new address's server
@@ -7341,6 +7408,11 @@ msgstr "Юк: тиңдәшләр DHT һәм башка тиңдәшләрдән 
 #. a country's name (where a download's server is)
 msgid "Norfolk Island"
 msgstr "Норфолк утравы"
+
+#. text in phonefiletree.rs
+#. a torrent file's download priority: the usual one
+msgid "Normal"
+msgstr ""
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -8422,6 +8494,16 @@ msgstr "Алдан карау өлкәсе"
 #. the phone's browser: a button, the match before
 msgid "Previous"
 msgstr "Алдагысы"
+
+#. text in filetreeview.rs
+#. column title in a torrent's files: each file's download priority (Maximum, High, Normal, Skip)
+msgid "Priority"
+msgstr ""
+
+#. text in phonefiletree.rs
+#. the phone's torrent files: what a screen reader says for the button that sets a file's (or folder's) download priority; {file} is the file's or folder's name, {priority} its priority now
+msgid "Priority of {file}: {priority}"
+msgstr ""
 
 #. link (opens a web page) in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phoneoptions.rs
 msgid "Privacy policy"
@@ -9979,6 +10061,11 @@ msgstr "зурлыгы билгесез"
 msgid "Size:"
 msgstr "Зурлык:"
 
+#. text in phonefiletree.rs
+#. a torrent file's download priority: not downloaded at all (as its checkbox unticked)
+msgid "Skip"
+msgstr ""
+
 #. text in a download's progress window; text in torrentfiles.rs
 #. a torrent file the user chose not to download
 #. status of a torrent file the user chose not to download
@@ -10741,6 +10828,11 @@ msgstr "Бу шул ук адрес. Биттән яңа сылтама алыг
 #. Options → Archives, in red: the program chosen with "Use another program..." isn't 7-Zip's command line program (an archiver's window was picked instead); 7z.exe is that program's file name
 msgid "That isn't 7-Zip's command line program (7z.exe)."
 msgstr "Бу 7-Zip'ның команда юлы программасы (7z.exe) түгел."
+
+#. message or event log entry in the main window
+#. error in the Refresh download address window when a video download gets a link that is neither its stream's new address nor its page
+msgid "That link is not this video's stream or page."
+msgstr ""
 
 #. text in the Refresh download address window
 #. error in the Refresh download address window when the new link leads to an HTML page

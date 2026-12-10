@@ -1439,6 +1439,10 @@
 #. title of the folder picker of the category dialog
 #. Import settings: a category's folder (Options → Save to)
 	Category folder	Folder kategori
+#. message or event log entry in the main window
+#. title of an error preparing the download category folders
+#, machine
+	Category folders	Folder kategori
 #. text in categories.rs
 	Category properties	Properti kategori
 #. text in countries.rs
@@ -1932,6 +1936,11 @@
 #. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: the proxy set in Options ({proxy}, its address) didn't let MDM connect
 	could not connect through the proxy {proxy}	tidak dapat menyambung melalui proksi {proxy}
+#. text in categories.rs
+#. a category folder couldn't be created; {folder} is its path, {error} is the system's explanation
+#. {error} = an error message (keep the braces as they are)
+#, machine
+	Could not create {folder}: {error}	Tidak dapat membuat {folder}: {error}
 #. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}) couldn't be reached
 #. {host} = a server name such as "example.com" (keep the braces as they are)

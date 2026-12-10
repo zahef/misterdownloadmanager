@@ -72,6 +72,8 @@ pub const LEFT_OUT: &[(&str, Left)] = &[
     // What this copy asked once, its snooze and its last update check.
     ("language_asked", Left::Machine),
     ("helpers_asked", Left::Machine),
+    // Folder preparation belongs to this installation; another copy must prepare its own.
+    ("category_folders_initialized", Left::Machine),
     ("extension_never_ask", Left::Machine),
     ("software_renderer_asked", Left::Machine),
     ("win7_switch_asked", Left::Machine),

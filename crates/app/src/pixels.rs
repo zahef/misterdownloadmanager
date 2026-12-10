@@ -11,7 +11,12 @@
 //! - a gradient is one colour per pixel row ([`Canvas::rows`]), worked out here;
 //! - a picture (a theme's caption glyph, the window's icon) is put in pixel for pixel, resampled
 //!   here when its size isn't the box's ([`Canvas::picture`]);
-//! - every colour is laid over what is under it here ([`over`]), so each pixel ends opaque.
+//! - a circle's edge is covered in part by a fixed share worked out here ([`Canvas::disc`]), not
+//!   feathered by each renderer's anti-aliasing;
+//! - every colour is laid over what is under it here ([`over`]), so each pixel ends opaque;
+//! - a rounded corner, a soft glow, is a fixed coverage per pixel worked out here
+//!   ([`Canvas::rounded_rows`], [`Canvas::ring`], [`Canvas::glow`]), never a renderer's
+//!   feathering.
 //!
 //! [`Canvas::shape`] then hands egui runs of equal pixels, each one quad of one colour, which
 //! every renderer copies as is (egui's untextured quads sample its font atlas's white pixel).
@@ -22,8 +27,8 @@
 //! and only when something differs from the last frame's canvas of the same window
 //! ([`Canvas::shape`]): an unchanged title bar costs a comparison of a few notes per frame.
 //!
-//! The flat looks' title bars are painted with it (winui::caption); the others' painters move to
-//! it one by one (docs/themes.md).
+//! The flat looks' and Windows 7's title bars are painted with it (winui::caption); the others'
+//! painters move to it one by one (docs/themes.md).
 
 use std::sync::Arc;
 
@@ -59,6 +64,15 @@ enum Op {
     Rows(Px, Vec<Color32>),
     Picture(Px, Arc<ColorImage>, Color32),
     Text(i32, i32, TextPixels),
+    /// Rows clipped to a box with rounded corners (nw, ne, sw, se radii, in pixels).
+    Rounded(Px, [f32; 4], Vec<Color32>),
+    /// The ring this wide (whole pixels) inside a box with rounded corners.
+    Ring(Px, [f32; 4], i32, Color32),
+    /// A soft rounded box: a box (left, top, right, bottom, in pixels), its corner radius, how
+    /// wide its fall to nothing is, and its colour.
+    Glow([f32; 4], f32, f32, Color32),
+    /// A disc filling the box ([`Canvas::disc`]).
+    Disc(Px, Color32),
 }
 
 impl PartialEq for Op {
@@ -72,6 +86,10 @@ impl PartialEq for Op {
             (Op::Rows(a, c), Op::Rows(b, d)) => a == b && c == d,
             (Op::Picture(a, i, c), Op::Picture(b, j, d)) => a == b && c == d && Arc::ptr_eq(i, j),
             (Op::Text(x, y, p), Op::Text(u, v, q)) => x == u && y == v && Arc::ptr_eq(p, q),
+            (Op::Rounded(a, r, c), Op::Rounded(b, s, d)) => a == b && r == s && c == d,
+            (Op::Ring(a, r, w, c), Op::Ring(b, s, v, d)) => a == b && r == s && w == v && c == d,
+            (Op::Glow(a, r, f, c), Op::Glow(b, s, g, d)) => a == b && r == s && f == g && c == d,
+            (Op::Disc(a, c), Op::Disc(b, d)) => a == b && c == d,
             _ => false,
         }
     }
@@ -162,15 +180,23 @@ impl Canvas {
     /// A gradient down the pixels `b`: each row one colour, `colour` of the place of the row's
     /// middle in the box's height (0 at its top edge, 1 at its bottom edge). No renderer
     /// interpolates it.
-    // For the era looks' shaded bars and buttons (steps 3 to 6 of the theme API: Aero, Luna,
-    // Adwaita and Breeze, Aqua), whose painters move here; only the tests use it until then.
-    #[allow(dead_code)]
     pub fn rows(&mut self, b: Px, colour: impl Fn(f32) -> Color32) {
         let h = b.height().max(1) as f32;
         let rows = (0..b.height())
             .map(|y| colour((y as f32 + 0.5) / h))
             .collect();
         self.ops.push(Op::Rows(b, rows));
+    }
+
+    /// A disc of `c` filling the pixels `b` (a circle when `b` is square): each pixel whose
+    /// square lies inside it takes `c`, each one its edge crosses `c` at the share of its 8 × 8
+    /// samples inside ([`disc_coverage`]), laid over what is there. GNOME's and KDE's round
+    /// caption buttons: egui would feather the edge, and each renderer blends that feather its
+    /// own way.
+    pub fn disc(&mut self, b: Px, c: Color32) {
+        if b.width() > 0 && b.height() > 0 && c != Color32::TRANSPARENT {
+            self.ops.push(Op::Disc(b, c));
+        }
     }
 
     /// The picture `img` (premultiplied, as egui's) in the pixels `at`, each of its pixels
@@ -182,6 +208,46 @@ impl Canvas {
             return;
         }
         self.ops.push(Op::Picture(at, img.clone(), tint));
+    }
+
+    /// [`Self::rows`] clipped to the box `b` with its corners rounded by `radii` pixels (nw,
+    /// ne, sw, se; 0: square): each pixel at a corner gets its share of the curve
+    /// ([`coverage`]), the same on every renderer.
+    pub fn rounded_rows(&mut self, b: Px, radii: [f32; 4], colour: impl Fn(f32) -> Color32) {
+        let h = b.height().max(1) as f32;
+        let rows = (0..b.height())
+            .map(|y| colour((y as f32 + 0.5) / h))
+            .collect();
+        self.ops.push(Op::Rounded(b, radii, rows));
+    }
+
+    /// A ring `width` whole pixels wide in `c` just inside the box `b` with its corners rounded
+    /// by `radii` pixels (a rounded rectangle's edge, as egui strokes one inside), its corners
+    /// covered by their share of the curve.
+    pub fn ring(&mut self, b: Px, radii: [f32; 4], width: i32, c: Color32) {
+        if width > 0 {
+            self.ops.push(Op::Ring(b, radii, width, c));
+        }
+    }
+
+    /// A soft glow as egui draws a shadow's rounded box (`epaint::Shadow`): `rc` (points) with
+    /// its corners rounded by `radius`, `c` fading to nothing across `blur` points centred on
+    /// its edge (no wider than the box's shorter side, the radius grown by half of it, as
+    /// egui's tessellator makes it), each pixel's share worked out at its centre here.
+    pub fn glow(&mut self, rc: Rect, radius: f32, blur: f32, c: Color32) {
+        let ppp = self.ppp;
+        let (ox, oy) = ((self.origin.x * ppp).round(), (self.origin.y * ppp).round());
+        // On whole pixels, as egui's tessellator rounds a rectangle before it feathers it.
+        let b = [
+            (rc.min.x * ppp).round() - ox,
+            (rc.min.y * ppp).round() - oy,
+            (rc.max.x * ppp).round() - ox,
+            (rc.max.y * ppp).round() - oy,
+        ];
+        let short = (rc.width().min(rc.height()) - 0.1).max(0.0);
+        let blur = blur.min(short).max(0.0);
+        let radius = (radius + blur / 2.0).min(rc.width().min(rc.height()) / 2.0);
+        self.ops.push(Op::Glow(b, radius * ppp, blur * ppp, c));
     }
 
     /// The text `galley` at `pos` (points), as egui's tessellator would draw it: placed on a
@@ -313,10 +379,168 @@ impl Canvas {
                         lay(x0 + x, y0 + y, c);
                     }
                 }
+                Op::Rounded(b, radii, rows) => {
+                    let c = clip(*b);
+                    for y in c.y0..c.y1 {
+                        let row = rows[(y - b.y0) as usize];
+                        for x in c.x0..c.x1 {
+                            let k = coverage(*b, *radii, x, y);
+                            if k > 0.0 {
+                                lay(x, y, row.gamma_multiply(k));
+                            }
+                        }
+                    }
+                }
+                Op::Ring(b, radii, width, colour) => {
+                    let inner = Px {
+                        x0: b.x0 + width,
+                        y0: b.y0 + width,
+                        x1: b.x1 - width,
+                        y1: b.y1 - width,
+                    };
+                    let inner_radii = radii.map(|r| (r - *width as f32).max(0.0));
+                    let c = clip(*b);
+                    for y in c.y0..c.y1 {
+                        for x in c.x0..c.x1 {
+                            let k = coverage(*b, *radii, x, y)
+                                - if inner.width() > 0 && inner.height() > 0 {
+                                    coverage(inner, inner_radii, x, y)
+                                } else {
+                                    0.0
+                                };
+                            if k > 0.0 {
+                                lay(x, y, colour.gamma_multiply(k));
+                            }
+                        }
+                    }
+                }
+                Op::Glow(b, radius, blur, colour) => {
+                    let reach = blur / 2.0 + 1.0;
+                    let y0 = (b[1] - reach).floor() as i32;
+                    let y1 = (b[3] + reach).ceil() as i32;
+                    let x0 = (b[0] - reach).floor() as i32;
+                    let x1 = (b[2] + reach).ceil() as i32;
+                    for y in y0.max(0)..y1.min(h) {
+                        for x in x0.max(0)..x1.min(w) {
+                            let d = rounded_distance(*b, *radius, x as f32 + 0.5, y as f32 + 0.5);
+                            let k = if *blur > 0.0 {
+                                (0.5 - d / blur).clamp(0.0, 1.0)
+                            } else if d <= 0.0 {
+                                1.0
+                            } else {
+                                0.0
+                            };
+                            if k > 0.0 {
+                                lay(x, y, colour.gamma_multiply(k));
+                            }
+                        }
+                    }
+                }
+                Op::Disc(b, c) => {
+                    let (bw, bh) = (b.width(), b.height());
+                    for y in 0..bh {
+                        for x in 0..bw {
+                            let k = disc_coverage(bw, bh, x, y);
+                            if k > 0 {
+                                lay(b.x0 + x, b.y0 + y, covered(*c, k));
+                            }
+                        }
+                    }
+                }
             }
         }
         px
     }
+}
+
+/// How much of the pixel `x`, `y` the box `b` with its corners rounded by `radii` pixels (nw,
+/// ne, sw, se) covers, from 0 to 1: 1 inside, 0 outside, and at a corner the share of 8 × 8
+/// points spread evenly over the pixel that fall inside its curve (a fixed count, so the same
+/// on every system).
+fn coverage(b: Px, radii: [f32; 4], x: i32, y: i32) -> f32 {
+    if x < b.x0 || x >= b.x1 || y < b.y0 || y >= b.y1 {
+        return 0.0;
+    }
+    let most = b.width().min(b.height()) as f32 / 2.0;
+    let [nw, ne, sw, se] = radii.map(|r| r.clamp(0.0, most));
+    let (l, t, r, bt) = (b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32);
+    // The corner whose curve the pixel touches: its circle's centre, its radius, and which way
+    // the corner lies from that centre.
+    let (fx, fy) = (x as f32, y as f32);
+    let corner = if nw > 0.0 && fx < l + nw && fy < t + nw {
+        Some((l + nw, t + nw, nw, -1.0, -1.0))
+    } else if ne > 0.0 && fx + 1.0 > r - ne && fy < t + ne {
+        Some((r - ne, t + ne, ne, 1.0, -1.0))
+    } else if sw > 0.0 && fx < l + sw && fy + 1.0 > bt - sw {
+        Some((l + sw, bt - sw, sw, -1.0, 1.0))
+    } else if se > 0.0 && fx + 1.0 > r - se && fy + 1.0 > bt - se {
+        Some((r - se, bt - se, se, 1.0, 1.0))
+    } else {
+        None
+    };
+    let Some((cx, cy, rad, sx, sy)) = corner else {
+        return 1.0;
+    };
+    const N: i32 = 8;
+    let mut inside = 0;
+    for j in 0..N {
+        for i in 0..N {
+            let px = fx + (i as f32 + 0.5) / N as f32;
+            let py = fy + (j as f32 + 0.5) / N as f32;
+            // Only past the circle's centre, toward the corner, is the edge curved.
+            let dx = (sx * (px - cx)).max(0.0);
+            let dy = (sy * (py - cy)).max(0.0);
+            if dx * dx + dy * dy <= rad * rad {
+                inside += 1;
+            }
+        }
+    }
+    inside as f32 / (N * N) as f32
+}
+
+/// The distance from the point `x`, `y` to the edge of the box `b` (left, top, right, bottom)
+/// with every corner rounded by `radius`: negative inside.
+fn rounded_distance(b: [f32; 4], radius: f32, x: f32, y: f32) -> f32 {
+    let (cx, cy) = ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
+    let (hw, hh) = ((b[2] - b[0]) / 2.0, (b[3] - b[1]) / 2.0);
+    let r = radius.clamp(0.0, hw.min(hh).max(0.0));
+    let qx = (x - cx).abs() - (hw - r);
+    let qy = (y - cy).abs() - (hh - r);
+    let outside = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt();
+    outside + qx.max(qy).min(0.0) - r
+}
+
+/// The samples a pixel takes across and down for [`disc_coverage`].
+const SAMPLES: i32 = 8;
+
+/// How many of the pixel `x`, `y`'s 8 × 8 samples (at their centres) lie inside the ellipse
+/// filling a box `w` × `h` pixels: 0 to 64. Whole numbers only, so it is the same everywhere.
+fn disc_coverage(w: i32, h: i32, x: i32, y: i32) -> u32 {
+    // In units of 1 / (2 × SAMPLES) of a pixel, so each sample's centre is a whole number.
+    let n = 2 * SAMPLES as i64;
+    let (rx, ry) = (w as i64 * n / 2, h as i64 * n / 2);
+    let mut k = 0;
+    for j in 0..SAMPLES as i64 {
+        let dy = y as i64 * n + 2 * j + 1 - ry;
+        for i in 0..SAMPLES as i64 {
+            let dx = x as i64 * n + 2 * i + 1 - rx;
+            // dx² / rx² + dy² / ry² <= 1, without dividing.
+            if dx * dx * ry * ry + dy * dy * rx * rx <= rx * rx * ry * ry {
+                k += 1;
+            }
+        }
+    }
+    k
+}
+
+/// `c` (premultiplied) at `k` 64ths of its strength, rounded to the nearest level.
+fn covered(c: Color32, k: u32) -> Color32 {
+    let full = (SAMPLES * SAMPLES) as u32;
+    if k >= full {
+        return c;
+    }
+    let of = |v: u8| ((v as u32 * k + full / 2) / full) as u8;
+    Color32::from_rgba_premultiplied(of(c.r()), of(c.g()), of(c.b()), of(c.a()))
 }
 
 #[cfg(test)]
@@ -625,6 +849,67 @@ mod tests {
         }
     }
 
+    /// Windows 7's tile: a box with its bottom corners rounded covers every pixel inside fully
+    /// and each corner pixel by its share of the curve, the same at both corners (mirrored),
+    /// nothing outside; its edge ring is one pixel wide along the straight sides.
+    #[test]
+    fn rounded_boxes_cover_their_corners_by_a_share() {
+        let b = Px {
+            x0: 2,
+            y0: 0,
+            x1: 22,
+            y1: 12,
+        };
+        let radii = [0.0, 0.0, 4.0, 4.0];
+        assert_eq!(coverage(b, radii, 2, 0), 1.0);
+        assert_eq!(coverage(b, radii, 12, 11), 1.0);
+        assert_eq!(coverage(b, radii, 1, 5), 0.0);
+        let corner = coverage(b, radii, 2, 10);
+        assert!(corner > 0.0 && corner < 1.0, "{corner}");
+        assert_eq!(corner, coverage(b, radii, 21, 10));
+        // Past the curve, nothing.
+        assert_eq!(coverage(b, radii, 2, 11), 0.0);
+        // Inside the curve, near its centre, whole.
+        assert_eq!(coverage(b, radii, 5, 8), 1.0);
+
+        let red = rgb(200, 0, 0);
+        let mut c = Canvas::new(Rect::from_min_size(Pos2::ZERO, vec2(24.0, 12.0)), 1.0);
+        c.fill_px(whole(24, 12), rgb(0, 0, 200));
+        c.rounded_rows(b, radii, |_| rgb(0, 200, 0));
+        c.ring(b, radii, 1, red);
+        assert_eq!(c.get(2, 0), red, "the left edge");
+        assert_eq!(c.get(12, 0), red, "the top edge");
+        assert_eq!(c.get(3, 1), rgb(0, 200, 0), "the face");
+        assert_eq!(c.get(1, 5), rgb(0, 0, 200), "outside");
+        let at_corner = c.get(2, 10);
+        assert_eq!(at_corner.a(), 255);
+        assert_ne!(at_corner, red);
+        assert_ne!(at_corner, rgb(0, 0, 200));
+        assert_eq!(at_corner, c.get(21, 10));
+        assert_eq!(c.get(2, 11), rgb(0, 0, 200), "past the curve");
+    }
+
+    /// The title's glow, as egui's shadow: full inside, nothing beyond half its blur outside the
+    /// box, and halfway at the box's edge.
+    #[test]
+    fn a_glow_falls_off_across_its_edge() {
+        let white = Color32::WHITE;
+        let mut c = Canvas::new(Rect::from_min_size(Pos2::ZERO, vec2(80.0, 32.0)), 1.0);
+        c.glow(
+            Rect::from_min_max(pos2(20.0, 8.0), pos2(60.0, 24.0)),
+            2.0,
+            8.0,
+            white,
+        );
+        assert_eq!(c.get(40, 16).a(), 255);
+        assert_eq!(c.get(40, 1).a(), 0);
+        assert_eq!(c.get(5, 16).a(), 0);
+        // Half a pixel outside: 0.5 - 0.5 / 8 of it.
+        assert_eq!(c.get(19, 16).a(), 112);
+        // Mirrored.
+        assert_eq!(c.get(60, 16), c.get(19, 16));
+    }
+
     /// The shape: a run per colour per row, equal rows one quad, transparent pixels none; every
     /// vertex on a whole pixel and every quad opaque.
     #[test]
@@ -650,6 +935,54 @@ mod tests {
                 assert!((p - p.round()).abs() < 1e-4, "{p} isn't a whole pixel");
             }
         }
+    }
+
+    /// A disc (GNOME's and KDE's round caption buttons): full inside, nothing outside its box's
+    /// corners, its edge pixels a fixed share of the colour, the same in each quarter (mirrored),
+    /// its area within a pixel of a circle's; every pixel opaque over the bar.
+    #[test]
+    fn a_disc_is_covered_on_the_processor() {
+        let bar = rgb(0xeb, 0xeb, 0xeb);
+        let face = Color32::from_rgba_premultiplied(5, 5, 5, 26);
+        for d in [18, 22, 24, 30] {
+            let mut c = Canvas::new(Rect::from_min_size(Pos2::ZERO, vec2(40.0, 40.0)), 1.0);
+            c.fill_px(whole(40, 40), bar);
+            c.disc(
+                Px {
+                    x0: 3,
+                    y0: 5,
+                    x1: 3 + d,
+                    y1: 5 + d,
+                },
+                face,
+            );
+            let at = |x: i32, y: i32| c.get(3 + x, 5 + y);
+            // The middle is the face over the bar; the box's corners and outside it, the bar.
+            assert_eq!(at(d / 2, d / 2), over(bar, face), "{d}");
+            assert_eq!(at(0, 0), bar, "{d}");
+            assert_eq!(at(d - 1, d - 1), bar, "{d}");
+            assert_eq!(at(-1, d / 2), bar, "{d}");
+            assert_eq!(at(d, d / 2), bar, "{d}");
+            for y in 0..d {
+                for x in 0..d {
+                    let p = at(x, y);
+                    assert_eq!(p.a(), 255);
+                    assert_eq!(p, at(d - 1 - x, y), "{d}: {x},{y} mirrored");
+                    assert_eq!(p, at(x, d - 1 - y), "{d}: {x},{y} flipped");
+                    assert_eq!(p, at(y, x), "{d}: {x},{y} transposed");
+                }
+            }
+            let area: u32 = (0..d)
+                .flat_map(|y| (0..d).map(move |x| disc_coverage(d, d, x, y)))
+                .sum();
+            let circle = std::f64::consts::PI * (d as f64 / 2.0).powi(2);
+            assert!((area as f64 / 64.0 - circle).abs() < 1.0, "{d}: {area}");
+        }
+        // A transparent colour or an empty box paints nothing.
+        let mut c = Canvas::new(Rect::from_min_size(Pos2::ZERO, vec2(4.0, 4.0)), 1.0);
+        c.disc(whole(4, 4), Color32::TRANSPARENT);
+        c.disc(whole(0, 4), face);
+        assert!(c.ops.is_empty());
     }
 
     /// A picture of the box's size goes in pixel for pixel, tinted; a picture twice the size is

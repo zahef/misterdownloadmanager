@@ -167,8 +167,9 @@ pub struct Scheduler {
     files_anchor: Option<usize>,
     /// The file where a drag started, so a row removed during a drag cannot move another file.
     files_dragged: Option<u64>,
-    /// A selection box being dragged in the files list, from blank space.
-    files_box: Option<FilesBox>,
+    /// While a selection box is dragged in the files list: the files picked before it (Ctrl
+    /// held: it adds to them; else none).
+    files_box: Option<std::collections::HashSet<u64>>,
     /// Each queue's downloads as the app last had them ([`Scheduler::sync_items`]).
     base: std::collections::HashMap<String, Vec<u64>>,
     focus: Focus,
@@ -184,25 +185,21 @@ pub struct Scheduler {
     grow: egui::Vec2,
 }
 
-/// A selection box in the files list: where it started (English x; y in the list's own rows,
-/// scroll included), the files picked before it (Ctrl held: it adds to them), and when it may
-/// next scroll the list a row.
-struct FilesBox {
-    start: Pos2,
-    before: std::collections::HashSet<u64>,
-    scroll_at: f64,
-}
-
-/// The rows a box from `y0` to `y1` touches, in a list's own y (0 at its first row's top) of
-/// `n` rows `row_h` high.
-fn rows_in_box(y0: f32, y1: f32, n: usize, row_h: f32) -> std::ops::Range<usize> {
-    let (y0, y1) = (y0.min(y1).max(0.0), y0.max(y1));
-    if n == 0 || y1 < 0.0 {
-        return 0..0;
-    }
-    let first = (y0 / row_h).floor() as usize;
-    let last = ((y1 / row_h).floor() as usize).min(n - 1);
-    first.min(last + 1)..last + 1
+/// Where a drag takes a file in the Files list (English, in its `row`), as in Explorer's
+/// details view: its name's whole cell (column 0), another column's text (`text`, clipped to
+/// its `cell`); the empty part of those cells is where a selection box starts.
+fn file_grip(
+    col: usize,
+    cell: std::ops::RangeInclusive<f32>,
+    text: egui::Rangef,
+    row: Rect,
+) -> Option<Rect> {
+    let (x0, x1) = if col == 0 {
+        (*cell.start(), *cell.end())
+    } else {
+        (text.min.max(*cell.start()), text.max.min(*cell.end()))
+    };
+    (x1 > x0).then(|| Rect::from_x_y_ranges(x0..=x1, row.y_range()))
 }
 
 /// On a phone (phone.rs), how far the queue's page moves from its desktop place: left to the
@@ -1245,37 +1242,16 @@ impl Scheduler {
         let marked = &self.files_marked;
         // Named for screen readers (#102), as its tab reads.
         self.files_rows.name = crate::i18n::t("Files in the queue");
-        // Blank space, where a drag draws a selection box as in the download list: right of the
-        // columns, or below the rows (not the scroll bar). A drag on a row still moves it.
-        const ROW_H: f32 = 17.0;
-        let page = (((body.height() - 1.0) / ROW_H).floor() as usize).max(1);
-        let bar = if rows.len() > page {
-            crate::scrollbar::THICK
-        } else {
-            0.0
-        };
-        let cols_right = o.x + cols.last().map_or(230.0, |c| c.2);
-        let (first, n) = (self.files_rows.first, rows.len());
-        let blank = move |sp: Pos2| {
-            let e = pos2(winui::mcol(sp.x), sp.y);
-            body.contains(e)
-                && e.x < body.right() - bar
-                && (e.x > cols_right
-                    || first + ((e.y - body.top() - 1.0) / ROW_H).floor() as usize >= n)
-        };
-        let (over_blank, pressed_blank) = ui.input(|i| {
-            (
-                i.pointer.hover_pos().is_some_and(blank),
-                i.pointer.primary_down() && i.pointer.press_origin().is_some_and(blank),
-            )
-        });
-        self.files_rows.reorderable = self.files_box.is_none() && !over_blank && !pressed_blank;
+        // As in Explorer's details view: a drag on a file's name moves it; one from the empty
+        // part of another column's cell, or from blank space, draws a selection box.
+        self.files_rows.reorderable = true;
+        self.files_rows.box_select = Some(o.x + cols.last().map_or(230.0, |c| c.2));
         let ev = winui::row_list(
             ui,
             "sched-files",
             winui::rect(body.expand(1.0)),
             rows.len(),
-            ROW_H,
+            17.0,
             &mut self.files_rows,
             |ui, clip, k, row, look| {
                 let item = rows[k];
@@ -1327,7 +1303,7 @@ impl Scheduler {
                         );
                         tx = o.x + x0 + 4.0 + crate::fileicons::INDENT;
                     }
-                    winui::fit(
+                    let drawn = winui::fit(
                         ui,
                         &cell_clip,
                         tx,
@@ -1337,6 +1313,12 @@ impl Scheduler {
                         o.x + x1 - 3.0,
                         ("sched-cell", k, c as i32),
                     );
+                    look.grips.extend(file_grip(
+                        c,
+                        o.x + x0..=o.x + x1,
+                        winui::rect(drawn).x_range(),
+                        row,
+                    ));
                 }
             },
         );
@@ -1384,90 +1366,27 @@ impl Scheduler {
         if ev.focused && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::A)) {
             self.files_marked = rows.iter().map(|r| r.id).collect();
         }
-        // The selection box: the files it touches are picked (Ctrl adds them to those picked
-        // before); held past the top or bottom, the list scrolls.
-        let (down, dragging, press, pointer, now) = ui.input(|i| {
-            (
-                i.pointer.primary_down(),
-                i.pointer.is_decidedly_dragging(),
-                i.pointer.press_origin(),
-                i.pointer.interact_pos(),
-                i.time,
-            )
-        });
-        let top = body.top() + 1.0;
-        if self.files_box.is_none()
-            && down
-            && dragging
-            && let Some(at) = press.filter(|p| blank(*p))
-        {
-            self.files_box = Some(FilesBox {
-                start: pos2(
-                    winui::mcol(at.x),
-                    at.y - top + self.files_rows.first as f32 * ROW_H,
-                ),
-                before: if mods.command {
+        // A selection box: the files it touches are picked (with Ctrl, added to those picked
+        // before it), the first of them the Shift anchor.
+        if let Some(b) = &ev.boxed {
+            let before = self.files_box.get_or_insert_default();
+            if b.started {
+                *before = if b.add {
                     self.files_marked.clone()
                 } else {
                     Default::default()
-                },
-                scroll_at: now,
-            });
-        }
-        if let Some(b) = &mut self.files_box {
-            if let Some(pp) = pointer {
-                let max_first = n.saturating_sub(page);
-                let step = if pp.y < body.top() {
-                    -1
-                } else if pp.y > body.bottom() {
-                    1
-                } else {
-                    0
                 };
-                let first = &mut self.files_rows.first;
-                if step != 0 && now >= b.scroll_at {
-                    *first = first.saturating_add_signed(step).min(max_first);
-                    b.scroll_at = now + 0.05;
-                }
-                if step != 0 {
-                    ui.ctx().request_repaint();
-                }
-                let scroll = *first as f32 * ROW_H;
-                let end = pos2(winui::mcol(pp.x), pp.y - top + scroll);
-                let (x0, x1) = (b.start.x.min(end.x), b.start.x.max(end.x));
-                let touched = if x0 <= cols_right {
-                    rows_in_box(b.start.y, end.y, n, ROW_H)
-                } else {
-                    0..0
-                };
-                self.files_marked = b.before.clone();
-                self.files_marked
-                    .extend(rows[touched.clone()].iter().map(|r| r.id));
-                if !touched.is_empty() {
-                    self.files_rows.selected = Some(touched.start);
-                    self.files_anchor = Some(touched.start);
-                } else if b.before.is_empty() {
-                    self.files_rows.selected = None;
-                    self.files_anchor = None;
-                }
-                let (y0, y1) = (b.start.y.min(end.y), b.start.y.max(end.y));
-                let shown = Rect::from_min_max(
-                    pos2(x0, y0 + top - scroll),
-                    pos2(x1, y1 + top - scroll),
-                );
-                let colors = crate::theme::colors();
-                let bp = ui.painter().with_clip_rect(winui::rect(body));
-                bp.rect_filled(winui::rect(shown), 0.0, colors.marquee);
-                bp.rect_stroke(
-                    winui::rect(shown),
-                    0.0,
-                    egui::Stroke::new(1.0, colors.marquee_border),
-                    egui::StrokeKind::Inside,
-                );
             }
-            if !down {
-                self.files_box = None;
+            self.files_marked = before.clone();
+            self.files_marked
+                .extend(rows[b.rows.clone()].iter().map(|r| r.id));
+            if !b.rows.is_empty() {
+                self.files_anchor = Some(b.rows.start);
+            } else if before.is_empty() {
+                self.files_anchor = None;
             }
+        } else {
+            self.files_box = None;
         }
         // Delete on a file: Remove from the queue.
         let delete_key = ev.delete.is_some();
@@ -2578,19 +2497,6 @@ mod tests {
         assert_eq!(move_marked(&m, false), vec![1, 0, 4, 2, 3]);
     }
 
-    /// A selection box picks the rows it touches, either way it is dragged; one from below the
-    /// last row up picks from the last row up.
-    #[test]
-    fn a_selection_box_picks_the_rows_it_touches() {
-        assert_eq!(rows_in_box(5.0, 40.0, 10, 17.0), 0..3);
-        assert_eq!(rows_in_box(40.0, 5.0, 10, 17.0), 0..3);
-        assert_eq!(rows_in_box(300.0, 40.0, 5, 17.0), 2..5);
-        assert_eq!(rows_in_box(-20.0, 10.0, 5, 17.0), 0..1);
-        assert!(rows_in_box(100.0, 300.0, 5, 17.0).is_empty(), "below the rows");
-        assert!(rows_in_box(-30.0, -5.0, 5, 17.0).is_empty(), "above them");
-        assert!(rows_in_box(0.0, 50.0, 0, 17.0).is_empty(), "no rows");
-    }
-
     #[test]
     fn dragging_preserves_the_order_of_selected_files_and_the_rest_of_the_queue() {
         let marks = [false, true, false, true, false];
@@ -2657,6 +2563,89 @@ mod tests {
         assert!(
             matches!(actions.as_slice(), [Action::Apply { queues, .. }] if queues[0].items == [2, 4, 1, 3])
         );
+    }
+
+    /// As in Explorer's details view (the owner's call): a drag on a file's name moves it (the
+    /// test above); one from the empty part of another column's cell, or from below the files,
+    /// draws a box that picks the files it touches (Ctrl adds them) without moving any, and
+    /// gives the list the keys.
+    #[test]
+    fn a_box_from_an_empty_cell_or_below_the_files_picks_them_and_takes_the_keys() {
+        use egui::{Event, Key, Modifiers, PointerButton, RawInput};
+        let ctx = egui::Context::default();
+        let mut queue = Queue::new("test", false);
+        queue.items = vec![1, 2, 3, 4];
+        let items: Vec<_> = queue
+            .items
+            .iter()
+            .map(|&id| {
+                let name = format!("{id}.zip");
+                Item::new(
+                    id,
+                    url::Url::parse(&format!("http://127.0.0.1:9/{name}")).unwrap(),
+                    name.into(),
+                    crate::model::Category::General,
+                )
+            })
+            .collect();
+        let mut s = Scheduler::new(&[queue], &Settings::default());
+        s.show_queue(0, true);
+        let mut icons = ShellIcons;
+        // The keys held through the frame come first, as the window sends them.
+        let mut frame = |s: &mut Scheduler, events: Vec<Event>, modifiers| {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(700.0, 550.0))),
+                    events: std::iter::once(Event::ModifiersChanged(modifiers))
+                        .chain(events)
+                        .collect(),
+                    ..Default::default()
+                },
+                |ui| s.files_page(ui, Pos2::ZERO, &mut icons, &items),
+            );
+            output.textures_delta.clear();
+        };
+        // A press, a drag to `to` in two steps and the release.
+        let drag = |from: Pos2, to: Pos2, modifiers| {
+            let button = |pos, pressed| Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers,
+            };
+            [
+                vec![Event::PointerMoved(from)],
+                vec![button(from, true)],
+                vec![Event::PointerMoved(from.lerp(to, 0.5))],
+                vec![Event::PointerMoved(to)],
+                vec![button(to, false)],
+            ]
+        };
+        // Rows are 17 high from y 109; Size is x 421 to 488 and empty (no size known yet).
+        frame(&mut s, vec![], Modifiers::NONE);
+        for events in drag(pos2(450.0, 113.0), pos2(450.0, 150.0), Modifiers::NONE) {
+            frame(&mut s, events, Modifiers::NONE);
+        }
+        assert_eq!(s.files_marked, [1, 2, 3].into());
+        assert_eq!(s.files_rows.selected, Some(0));
+        // Shift+Down goes on from it: the box gave the list the keys.
+        let down = Event::Key {
+            key: Key::ArrowDown,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::SHIFT,
+        };
+        frame(&mut s, vec![down], Modifiers::SHIFT);
+        assert_eq!(s.files_rows.selected, Some(1));
+        assert_eq!(s.files_marked, [1, 2].into());
+        // From below the files up into the last one, with Ctrl: added to them.
+        for events in drag(pos2(450.0, 200.0), pos2(300.0, 165.0), Modifiers::COMMAND) {
+            frame(&mut s, events, Modifiers::COMMAND);
+        }
+        assert_eq!(s.files_marked, [1, 2, 4].into());
+        // Nothing moved.
+        assert_eq!(s.queues[0].items, [1, 2, 3, 4]);
     }
 
     #[test]

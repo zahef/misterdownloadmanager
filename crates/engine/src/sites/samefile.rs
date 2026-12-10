@@ -21,6 +21,18 @@ const MOST: usize = 4096;
 /// address: `old` under a new key first, else one whose file name is `old`'s. None: no such link
 /// (or only `old` itself).
 pub(crate) fn same_file_link(page: &str, at: &Url, old: &Url) -> Option<Url> {
+    same_file_link_where(page, at, old, |_| true)
+}
+
+/// [`same_file_link`] among the links `accept` takes only: a page may list `old`'s place more
+/// than once (another video's stream on the same path, told apart by its query), and a first one
+/// the caller refuses must not hide a later one it takes.
+pub(crate) fn same_file_link_where(
+    page: &str,
+    at: &Url,
+    old: &Url,
+    accept: impl Fn(&Url) -> bool,
+) -> Option<Url> {
     let name = file_name(old);
     let mut by_name = None;
     for raw in quoted(page) {
@@ -31,9 +43,12 @@ pub(crate) fn same_file_link(page: &str, at: &Url, old: &Url) -> Option<Url> {
             continue;
         }
         if same_place(&url, old) {
-            return Some(url);
+            if accept(&url) {
+                return Some(url);
+            }
+            continue;
         }
-        if by_name.is_none() && name.is_some() && file_name(&url) == name {
+        if by_name.is_none() && name.is_some() && file_name(&url) == name && accept(&url) {
             by_name = Some(url);
         }
     }
@@ -138,5 +153,29 @@ mod tests {
         let others = r#"<a href="https://cdn.example.com/a/Film.mkv.torrent">t</a>
             <a href="https://cdn.example.com/a/Film.mp4?t=2">mp4</a>"#;
         assert_eq!(same_file_link(others, &at, &named), None);
+    }
+
+    /// A first link at the same place that the caller refuses (another video's stream on the
+    /// same path, its query naming another id) doesn't hide a later one it takes; refused all,
+    /// there is none.
+    #[test]
+    fn a_refused_first_link_does_not_hide_the_next() {
+        let old = url("https://hls.example.com/v/42/master.m3u8?id=7&hash=old");
+        let at = url("https://example.com/watch/42");
+        let page = r#"<a href="https://hls.example.com/v/42/master.m3u8?id=8&amp;hash=new">x</a>
+            <a href="https://hls.example.com/v/42/master.m3u8?id=7&amp;hash=new">y</a>"#;
+        let same_id = |u: &Url| u.query_pairs().any(|(k, v)| k == "id" && v == "7");
+        assert_eq!(
+            same_file_link(page, &at, &old).unwrap().as_str(),
+            "https://hls.example.com/v/42/master.m3u8?id=8&hash=new",
+            "unfiltered: the first"
+        );
+        assert_eq!(
+            same_file_link_where(page, &at, &old, same_id)
+                .unwrap()
+                .as_str(),
+            "https://hls.example.com/v/42/master.m3u8?id=7&hash=new"
+        );
+        assert_eq!(same_file_link_where(page, &at, &old, |_| false), None);
     }
 }

@@ -200,8 +200,9 @@ impl RefreshDialog {
     }
 
     /// Look on `page`, the page a video was picked on, for its stream's new address (the old one
-    /// under a new key, which `same` confirms), and take it as soon as it is found; else say so,
-    /// and the window waits for the browser or a copied link as before.
+    /// under a new key, the first link `same` confirms: another video's stream listed before it
+    /// is passed over), and take it as soon as it is found; else say so, and the window waits for
+    /// the browser or a copied link as before.
     pub fn look_on_page(
         &mut self,
         rt: &tokio::runtime::Handle,
@@ -221,8 +222,9 @@ impl RefreshDialog {
             self.gone.clone(),
         );
         let handle = rt.spawn(async move {
-            let outcome = match mdm_engine::fresh_link_on_page(at, &old, headers, &opts).await {
-                Ok(Some(url)) if same(&url) => CheckOutcome::Matched {
+            let found = mdm_engine::fresh_link_on_page(at, &old, headers, &opts, same).await;
+            let outcome = match found {
+                Ok(Some(url)) => CheckOutcome::Matched {
                     url,
                     kept: None,
                     source: Source::Page,

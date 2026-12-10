@@ -8,6 +8,10 @@
 #
 #   tools/shots/android.sh <full debug apk> <out folder>
 #
+# SHOT_LANGS picks the languages (default `en de ar`), so emulators can share them
+# (android.yml's shots job): English brings its font size 2.0, the tablet's screen and what
+# TalkBack reads.
+#
 # Needs adb with one emulator, and the lab server (mdm-labserver's `labserver`) listening on the
 # host's 127.0.0.1:8090 (the emulator's 10.0.2.2). The app's data is its own and is cleared
 # before each language.
@@ -15,6 +19,10 @@ set -euo pipefail
 
 APK=$1
 OUT=$2
+LANGS=${SHOT_LANGS:-en de ar}
+for lang in $LANGS; do
+  case "$lang" in en|de|ar) ;; *) echo "SHOT_LANGS: unknown language $lang (en, de, ar)" >&2; exit 2 ;; esac
+done
 mkdir -p "$OUT"
 
 PKG=com.misterdownloadmanager.android.debug
@@ -143,7 +151,7 @@ adb shell settings put system font_scale 1.0
 adb shell wm size > "$OUT/screen.txt"
 adb shell wm density >> "$OUT/screen.txt"
 
-for lang in en de ar; do
+for lang in $LANGS; do
   echo "== $lang"
   start_in "$lang"
   # The download at 512K paused, as its own Pause does (it ran first: its bar is partly there).
@@ -244,7 +252,8 @@ talkback() {
   fi
   echo "TalkBack reads the Downloads and Settings screens"
 }
-talkback
+# In the emulator that takes English (it reads the app in English).
+case " $LANGS " in *" en "*) talkback ;; esac
 
 adb logcat -d > "$OUT/shots-logcat.txt" || true
 adb uninstall "$PKG" > /dev/null || true

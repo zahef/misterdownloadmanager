@@ -5216,6 +5216,58 @@ pub fn macos_hide_window() {
     }
 }
 
+/// Whether hiding the main window on macOS should also hide `NSApp` so focus returns cleanly
+/// to the previously active application: only when no other titled window (progress window,
+/// dialog) is visible alongside it.
+#[cfg(any(target_os = "macos", test))]
+fn macos_should_hide_app_on_main_close(visible_titled: usize) -> bool {
+    visible_titled <= 1
+}
+
+/// macOS: orders out the main window and hides the application when no other titled window is
+/// visible, returning focus cleanly to the previously active app without disturbing open dialogs
+/// or progress windows.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+pub fn macos_hide_main_window() {
+    use objc2::msg_send;
+    use objc2::runtime::{AnyObject, Bool};
+    // SAFETY: on the main thread (`ns_app`); inspects `NSApp.windows` and hides `NSApp` only
+    // when no other visible titled window remains open.
+    unsafe {
+        let Some(app) = ns_app() else {
+            return;
+        };
+        let null_obj: *mut AnyObject = std::ptr::null_mut();
+        let windows: *mut AnyObject = msg_send![app, windows];
+        let mut visible_titled = Vec::new();
+        if !windows.is_null() {
+            let count: usize = msg_send![windows, count];
+            for i in 0..count {
+                let win: *mut AnyObject = msg_send![windows, objectAtIndex: i];
+                if win.is_null() {
+                    continue;
+                }
+                let style: usize = msg_send![win, styleMask];
+                if (style & 1) == 0 {
+                    continue;
+                }
+                let visible: Bool = msg_send![win, isVisible];
+                let mini: Bool = msg_send![win, isMiniaturized];
+                if visible.as_bool() && !mini.as_bool() {
+                    visible_titled.push(win);
+                }
+            }
+        }
+        if macos_should_hide_app_on_main_close(visible_titled.len()) {
+            for win in visible_titled {
+                let _: () = msg_send![win, orderOut: null_obj];
+            }
+            let _: () = msg_send![app, hide: null_obj];
+        }
+    }
+}
+
 /// Whether bringing a dialog or progress window forward on macOS should activate MDM and order
 /// that window front: true when MDM is inactive, hidden, or that window isn't key yet.
 #[cfg(any(target_os = "macos", test))]
@@ -5947,6 +5999,13 @@ mod macos_focus_tests {
         assert_eq!(lifted_watch(false, true, true, false), LiftedWatch::Forget);
     }
 
+    #[test]
+    fn macos_main_close_hides_app_only_without_other_titled_windows() {
+        assert!(super::macos_should_hide_app_on_main_close(0));
+        assert!(super::macos_should_hide_app_on_main_close(1));
+        assert!(!super::macos_should_hide_app_on_main_close(2));
+    }
+
     /// AppKit off the main thread does nothing (`ns_app`): Download File Info's same address
     /// again brought its window forward from a test's thread, and the first `NSApp` made there
     /// trapped and ended the whole macOS test run (#1741).
@@ -5958,6 +6017,7 @@ mod macos_focus_tests {
             super::macos_activate_app();
             super::macos_unhide_app();
             super::macos_hide_window();
+            super::macos_hide_main_window();
             super::macos_activate_and_show();
             assert!(!super::macos_is_active_and_visible());
             assert_eq!(

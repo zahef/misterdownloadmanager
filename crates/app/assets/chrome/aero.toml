@@ -1,6 +1,7 @@
 # Windows 7: the icon and the title, the buttons one strip 20 points high hung from the bar's top,
-# Close wider. Their colours and the bar's glass are still painted by code until this look's faces
-# move here.
+# Close wider. Each face is shaded toward the theme's gloss in two halves, under a one-pixel edge
+# shared with the next button; the glyphs are white, outlined in dark all round. While the window
+# isn't the active one, or a button is greyed, its face is faded into the bar.
 
 [caption]
 align = "start"
@@ -16,6 +17,43 @@ end = 6
 face-width = 0
 face-height = 20
 glyph-width = 2
+
+[buttons.rest]
+face = "caption.button"
+glyph = "caption.close.text"
+edge = "shade(caption, -0.35)"
+outline = "#00000078"
+[buttons.hover]
+face = "mix(caption.button, gloss, 0.3)"
+[buttons.pressed]
+face = "shade(caption.button, -0.1)"
+[buttons.disabled]
+face = "mix(caption.button, caption, 0.55)"
+glyph = "fade(caption.close.text, 0.7)"
+edge = "shade(caption, -0.35)"
+outline = "#00000078"
+[buttons.inactive.rest]
+face = "mix(caption.button, caption.inactive, 0.55)"
+glyph = "fade(caption.close.text, 0.7)"
+edge = "shade(caption.inactive, -0.35)"
+[buttons.inactive.hover]
+face = "mix(mix(caption.button, gloss, 0.3), caption.inactive, 0.55)"
+[buttons.inactive.pressed]
+face = "mix(shade(caption.button, -0.1), caption.inactive, 0.55)"
+[buttons.close.rest]
+face = "caption.close"
+[buttons.close.hover]
+face = "mix(caption.close, gloss, 0.3)"
+[buttons.close.pressed]
+face = "shade(caption.close, -0.1)"
+[buttons.close.disabled]
+face = "mix(caption.close, caption, 0.55)"
+[buttons.close.inactive.rest]
+face = "mix(caption.close, caption.inactive, 0.55)"
+[buttons.close.inactive.hover]
+face = "mix(mix(caption.close, gloss, 0.3), caption.inactive, 0.55)"
+[buttons.close.inactive.pressed]
+face = "mix(shade(caption.close, -0.1), caption.inactive, 0.55)"
 
 [frame]
 # Outlined, hung buttons: under Windows 11's border their top edge showed as a second line, so

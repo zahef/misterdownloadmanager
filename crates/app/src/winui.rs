@@ -1741,6 +1741,51 @@ pub struct RowList {
     pending: bool,
     /// Wheel travel not yet a whole row.
     wheel: f32,
+    /// `Some(right)`: rows can also be picked with a box ([`RowEvents::boxed`]), dragged from
+    /// where no row's grip is ([`RowLook::grips`]): below the rows, right of them or the empty
+    /// part of a row, as in Explorer's details view. `right` is where the rows' columns end
+    /// (English): a box wholly right of it touches no row. A drag on a grip still moves the
+    /// row ([`Self::reorderable`]).
+    pub box_select: Option<f32>,
+    /// Where the primary button went down in the list (screen), whether on a row's grip, and
+    /// whether Ctrl was held (kept while it is down, with [`Self::box_select`] only).
+    press: Option<(Pos2, bool, bool)>,
+    /// The selection box being dragged.
+    boxing: Option<RowBox>,
+}
+
+/// A selection box in a [`row_list`]: where it started (screen x; y in the list's own rows, 0
+/// at the first row's top, so it stays put as the list scrolls), whether it adds to the rows
+/// picked before (Ctrl), and when holding it past an edge may next scroll a row.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct RowBox {
+    x: f32,
+    y: f32,
+    add: bool,
+    scroll_at: f64,
+}
+
+/// A selection box's rows this frame ([`RowList::box_select`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoxPick {
+    /// The rows the box touches.
+    pub rows: std::ops::Range<usize>,
+    /// Ctrl was held as it started: the rows add to those picked before it.
+    pub add: bool,
+    /// It started this frame (the owner keeps what was picked before it).
+    pub started: bool,
+}
+
+/// The rows a box from `y0` to `y1` touches, in a list's own y (0 at its first row's top) of
+/// `n` rows `row_h` high.
+fn rows_in_box(y0: f32, y1: f32, n: usize, row_h: f32) -> std::ops::Range<usize> {
+    let (y0, y1) = (y0.min(y1).max(0.0), y0.max(y1));
+    if n == 0 || y1 < 0.0 {
+        return 0..0;
+    }
+    let first = (y0 / row_h).floor() as usize;
+    let last = ((y1 / row_h).floor() as usize).min(n - 1);
+    first.min(last + 1)..last + 1
 }
 
 impl RowList {
@@ -1795,6 +1840,8 @@ pub struct RowEvents {
     pub context: Option<(usize, Pos2)>,
     /// The list has the keys (a tree adds Left / Right).
     pub focused: bool,
+    /// A selection box is being dragged ([`RowList::box_select`]).
+    pub boxed: Option<BoxPick>,
 }
 
 /// How [`row_list`] drew a row's background: the row's text goes in `ink`.
@@ -1804,6 +1851,10 @@ pub struct RowLook {
     /// What a screen reader says for the row: the row's painter sets it (its text, e.g. a
     /// file's name and size). Left empty, the row is read without a name.
     pub name: String,
+    /// In a list with [`RowList::box_select`], the parts of the row (English rects) a drag
+    /// takes the row by (a file's name); a drag from elsewhere in it draws a selection box.
+    /// None given: the whole row.
+    pub grips: Vec<Rect>,
 }
 
 /// Rows of a virtual list a screen reader reaches (#111): every row of a list up to
@@ -1911,7 +1962,9 @@ pub fn take_keys_with(ctx: &egui::Context) -> Option<egui::Id> {
 /// Up, Down, Home, End, Page Up, Page Down move the selection; Enter, Space and Delete are
 /// reported. `rc` is where the box is on screen ([`r`]); `paint` draws row `i`'s contents in
 /// its English rect, after its background, and may put controls in it (they take their own
-/// clicks).
+/// clicks). With [`RowList::box_select`], a drag from where no row's grip is draws a selection
+/// box: the rows it touches are reported, the list takes the keys, and held past the top or
+/// bottom it scrolls.
 pub fn row_list(
     ui: &mut Ui,
     id: impl std::hash::Hash + std::fmt::Debug,
@@ -1949,6 +2002,54 @@ pub fn row_list(
         st.wheel -= whole;
         st.first = (st.first as f32 + whole).max(0.0) as usize;
     }
+    // A selection box held past the top or bottom scrolls a row at a time.
+    if let Some(b) = &mut st.boxing
+        && let Some(pp) = ui.input(|i| i.pointer.interact_pos())
+    {
+        let step = if pp.y < inner.top() {
+            -1
+        } else if pp.y > inner.bottom() {
+            1
+        } else {
+            0
+        };
+        if step != 0 {
+            let now = ui.input(|i| i.time);
+            if now >= b.scroll_at {
+                st.first = st.first.saturating_add_signed(step).min(max_first);
+                b.scroll_at = now + 0.05;
+            }
+            ui.ctx().request_repaint();
+        }
+    }
+    // A press in the list, for a box: where, and with Ctrl or not (the press's own, as a quick
+    // Ctrl-click's key may be up by the next frame).
+    let pressed = if st.box_select.is_some() {
+        ui.input(|i| {
+            let at = i
+                .pointer
+                .press_origin()
+                .filter(|_| i.pointer.primary_pressed())?;
+            let ctrl = i
+                .events
+                .iter()
+                .find_map(|e| match e {
+                    egui::Event::PointerButton {
+                        button: egui::PointerButton::Primary,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } => Some(modifiers.command),
+                    _ => None,
+                })
+                .unwrap_or(i.modifiers.command);
+            Some((at, ctrl))
+        })
+    } else {
+        None
+    };
+    let mut pressed_here = None;
+    let mut row_dragged = None;
     if focused && n > 0 {
         let at = st.selected.map_or(-1, |s| s as isize);
         let last = n as isize - 1;
@@ -2054,11 +2155,6 @@ pub fn row_list(
             pointer_only()
         };
         let r = rows_ui.interact(rect(row), id.with(i), sense);
-        if r.drag_started_by(egui::PointerButton::Primary) {
-            ev.drag_started = Some(i);
-            st.drag_scroll_at = Some(ui.input(|i| i.time) + 0.2);
-            resp.request_focus();
-        }
         let selected = st.selected == Some(i);
         let fill = if !in_view {
             None
@@ -2066,6 +2162,9 @@ pub fn row_list(
             Some(ROW_SELECTED())
         } else if selected {
             Some(SELECTED_INACTIVE())
+        } else if st.boxing.is_some() {
+            // No row is hot or pressed under a box.
+            None
         } else {
             // Hot, and pressed lighter still on a dark field (subtle_fill's pressed grey was the
             // dark field's own).
@@ -2112,6 +2211,7 @@ pub fn row_list(
                 TEXT()
             },
             name: String::new(),
+            grips: Vec::new(),
         };
         // What the painter puts in the row (a tree's check box) belongs to the row: the row's
         // node made first (named below, once its painter has said what it shows), so those
@@ -2123,6 +2223,17 @@ pub fn row_list(
                 .accessibility_parent(r.id),
         );
         paint(&mut row_ui, &clip, i, row, &mut look);
+        // Pressed on this row: on a grip (the whole row when its painter named none), or where
+        // a drag draws a box.
+        if let Some((at, ctrl)) = pressed
+            && r.is_pointer_button_down_on()
+        {
+            let grip = look.grips.is_empty() || look.grips.iter().any(|g| rect(*g).contains(at));
+            pressed_here = Some((at, grip, ctrl));
+        }
+        if r.drag_started_by(egui::PointerButton::Primary) {
+            row_dragged = Some(i);
+        }
         // Named by what its painter drew (#95: rows were read as blank items, and alike rows
         // couldn't be told apart by UI Automation).
         expose(&r, egui::Role::ListBoxOption, &look.name, true, None);
@@ -2139,6 +2250,90 @@ pub fn row_list(
         if selected && focused && in_view {
             focus_ring(&clip, rect(row));
         }
+    }
+    if let Some((at, ctrl)) = pressed {
+        // Below or beside the rows is no grip.
+        st.press = pressed_here.or_else(|| {
+            (resp.is_pointer_button_down_on() && rect(area).contains(at))
+                .then_some((at, false, ctrl))
+        });
+    }
+    let (down, decided, now) = ui.input(|i| {
+        (
+            i.pointer.primary_down(),
+            i.pointer.is_decidedly_dragging(),
+            i.time,
+        )
+    });
+    let on_grip = st.press.is_none_or(|(_, grip, _)| grip);
+    if let Some(i) = row_dragged
+        && (st.box_select.is_none() || on_grip)
+    {
+        ev.drag_started = Some(i);
+        st.drag_scroll_at = Some(now + 0.2);
+        resp.request_focus();
+    }
+    // A drag from where no grip is: a selection box, and the list takes the keys (Shift and
+    // the arrows go on from it).
+    let mut box_started = false;
+    if let Some((at, false, ctrl)) = st.press
+        && st.boxing.is_none()
+        && st.drag_scroll_at.is_none()
+        && down
+        && (decided || row_dragged.is_some())
+    {
+        st.boxing = Some(RowBox {
+            x: at.x,
+            y: at.y - (inner.top() + 1.0) + st.first as f32 * row_h,
+            add: ctrl,
+            scroll_at: now,
+        });
+        box_started = true;
+        resp.request_focus();
+    }
+    if let Some(b) = st.boxing {
+        if let Some(pp) = ui.input(|i| i.pointer.interact_pos()) {
+            let top = inner.top() + 1.0;
+            let scroll = st.first as f32 * row_h;
+            let end = pp.y - top + scroll;
+            let (x0, x1) = (b.x.min(pp.x), b.x.max(pp.x));
+            // Its English span (the screen's, mirrored back in RTL) against the columns'.
+            let span = rect(Rect::from_x_y_ranges(x0..=x1, 0.0..=0.0));
+            let columns_right = st.box_select.unwrap_or(f32::INFINITY);
+            let rows = if span.left() <= columns_right && span.right() >= inner.left() {
+                rows_in_box(b.y, end, n, row_h)
+            } else {
+                0..0
+            };
+            if !rows.is_empty() {
+                st.selected = Some(rows.start);
+            } else if !b.add {
+                st.selected = None;
+            }
+            ev.boxed = Some(BoxPick {
+                rows,
+                add: b.add,
+                started: box_started,
+            });
+            let shown = Rect::from_min_max(
+                pos2(x0, b.y.min(end) + top - scroll),
+                pos2(x1, b.y.max(end) + top - scroll),
+            );
+            let colors = crate::theme::colors();
+            clip.rect_filled(shown, 0.0, colors.marquee);
+            clip.rect_stroke(
+                shown,
+                0.0,
+                Stroke::new(1.0, colors.marquee_border),
+                egui::StrokeKind::Inside,
+            );
+        }
+        if !down {
+            st.boxing = None;
+        }
+    }
+    if !down {
+        st.press = None;
     }
     if let Some(next_scroll) = st.drag_scroll_at {
         let (down, released, pos, now) = ui.input(|i| {
@@ -2467,6 +2662,36 @@ pub fn fill_shaded_sides(
         }
     }
     p.add(egui::Shape::mesh(mesh));
+}
+
+/// The colour [`fill_shaded`] gives at `t` of the height (0 at the top, 1 at the bottom) through
+/// `stops`, as a renderer interpolates its bands' corners there: for a canvas row
+/// (`crate::pixels::Canvas::rows`), worked out on the processor. Where two stops share a
+/// place (a sharp change), a row past it takes the lower band's colour.
+pub fn shaded_at(stops: &[(f32, Color32)], t: f32) -> Color32 {
+    let (Some(first), Some(last)) = (stops.first(), stops.last()) else {
+        return Color32::TRANSPARENT;
+    };
+    let lerp = |a: Color32, b: Color32, t: f32| {
+        let m = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
+        Color32::from_rgba_premultiplied(
+            m(a.r(), b.r()),
+            m(a.g(), b.g()),
+            m(a.b(), b.b()),
+            m(a.a(), b.a()),
+        )
+    };
+    let mut all = Vec::with_capacity(stops.len() + 2);
+    all.push((0.0, first.1));
+    all.extend(stops.iter().map(|&(t, c)| (t.clamp(0.0, 1.0), c)));
+    all.push((1.0, last.1));
+    for w in all.windows(2) {
+        let ((t0, c0), (t1, c1)) = (w[0], w[1]);
+        if t1 > t0 && t >= t0 && t < t1 {
+            return lerp(c0, c1, (t - t0) / (t1 - t0));
+        }
+    }
+    last.1
 }
 
 /// How an era theme's glossy parts shade (#45): Windows XP's soft fall from white, Windows 7's
@@ -8316,12 +8541,6 @@ pub mod caption {
     fn caption_ink_inactive() -> Color32 {
         crate::theme::colors().caption_text_inactive
     }
-    /// Close's hover red with a white glyph; pressed, the red at 0.9 and the glyph at 0.7
-    /// (WinUI's, both themes).
-    fn close_pressed() -> Color32 {
-        CLOSE_HOVER().gamma_multiply(0.9)
-    }
-
     /// A drawn title bar's height, in points (Windows 11's); its buttons' widths are the
     /// theme's chrome (`crate::chromespec`).
     pub const CAPTION_H: f32 = 32.0;
@@ -8336,16 +8555,14 @@ pub mod caption {
         button_w: f32,
         close_w: f32,
         end: f32,
-        /// GNOME's round buttons (a circle this wide, tinted at rest), else Windows' tiles the
-        /// bar's height.
+        /// GNOME's and KDE's round buttons (a circle this wide), else Windows' tiles the bar's
+        /// height.
         circle: Option<f32>,
         /// The window's icon at the start (the system menu's place).
         icon: bool,
         /// The title centred in the bar (else after the icon), and in bold.
         centred: bool,
         bold: bool,
-        /// A button under the pointer or pressed draws its glyph in the bar's colour (KDE).
-        invert: bool,
         /// The era themes (#45): the bar and its buttons shaded in the era's way, each button
         /// a tile of this size (a zero width: its place's) with a face of its own at rest, hung
         /// from the bar's top (`hang`, Windows 7) or centred in it.
@@ -8391,8 +8608,6 @@ pub mod caption {
             icon: c.caption.icon,
             centred: c.caption.align == Align::Centre,
             bold: c.caption.bold,
-            // KDE: a button under the pointer in the title's colour, its glyph the bar's.
-            invert: c.base == CaptionLook::Breeze,
             era,
             tile: vec2(b.face_width, b.face_height),
             hang: b.place == Place::Hung && era.is_some(),
@@ -8848,9 +9063,11 @@ pub mod caption {
         ui.ctx().accesskit_node_builder(resp.id, |n| n.set_hidden());
     }
 
-    /// One caption button: Windows 11's 46 × 32, a hover and a pressed tint (Close turns red, its
-    /// glyph white), greyed when `enabled` is false, its glyph grey while the window is inactive.
-    /// Exposed as a button with its name; a tooltip only for ours (the system's have none).
+    /// One caption button in its place `rc`: its face (a tile or, for GNOME and KDE, a circle)
+    /// and glyph in the theme's colours for its state (`crate::chromespec`: hover and pressed,
+    /// greyed when `enabled` is false, the window inactive), or the era looks' own
+    /// ([`era_button`]). Exposed as a button with its name; a tooltip only for ours (the
+    /// system's have none).
     #[allow(clippy::too_many_arguments)]
     fn caption_button(
         ui: &mut Ui,
@@ -8873,7 +9090,6 @@ pub mod caption {
         } else {
             unspoken(ui, &resp);
         }
-        let p = ui.painter();
         let (frame_hot, frame_pressed) = if b == CaptionButton::Maximize {
             FRAME_MAX.with(|c| c.get())
         } else {
@@ -8887,15 +9103,28 @@ pub mod caption {
         let st = style();
         let maximized = ui.ctx().input(|i| i.viewport().maximized) == Some(true);
         if let Some(era) = st.era {
-            era_button(
-                ui,
-                &resp,
-                rc,
-                b,
-                era,
-                (hover, pressed, enabled, active),
-                (maximized, top),
-            );
+            match canvas {
+                // Windows 7's strip: its colours are the theme's chrome, composed on the
+                // processor (`crate::pixels`).
+                Some(cv) if era == Shine::Aero => strip_button(
+                    ui,
+                    &resp,
+                    cv,
+                    rc,
+                    b,
+                    (hover, pressed, enabled, active),
+                    (maximized, top),
+                ),
+                _ => era_button(
+                    ui,
+                    &resp,
+                    rc,
+                    b,
+                    era,
+                    (hover, pressed, enabled, active),
+                    (maximized, top),
+                ),
+            }
             let clicked = resp.clicked();
             if b == CaptionButton::ToTray {
                 resp.on_hover_text(name);
@@ -8917,9 +9146,9 @@ pub mod caption {
             ),
             None => rc,
         };
-        // Flat buttons (Windows 8 to 11): each state's colours are the theme's chrome
-        // (`crate::chromespec`); GNOME's and KDE's round ones are still painted here.
-        let flat = circle.is_none().then(|| {
+        // Every look but the era ones (Windows 8 to 11's flat buttons, GNOME's and KDE's round
+        // ones): each state's colours are the theme's chrome (`crate::chromespec`).
+        let (fill, ink, width) = {
             use crate::chromespec::{Part, State};
             let state = if !enabled {
                 State::Disabled
@@ -8937,66 +9166,223 @@ pub mod caption {
                 ink.unwrap_or(Color32::TRANSPARENT),
                 ch.buttons.glyph_width,
             )
+        };
+        let centre = glyph_centre(face, ppp);
+        // A round face is centred on the glyph's whole pixel, an even number of pixels across,
+        // so it is as wide on each side of the glyph at every scale.
+        let disc = circle.map(|d| {
+            let px = 2.0 * (d * ppp / 2.0).round().max(1.0);
+            Rect::from_center_size(centre, vec2(px, px) / ppp)
         });
-        let fill = match (pressed, hover, close) {
-            _ if flat.is_some() => flat.as_ref().and_then(|f| f.0),
-            (true, _, true) => Some(close_pressed()),
-            (false, true, true) => Some(CLOSE_HOVER()),
-            (true, _, false) => Some(CAPTION_PRESSED()),
-            (false, true, false) => Some(CAPTION_HOVER()),
-            // GNOME's round buttons show at rest too.
-            _ if circle.is_some() && enabled => Some(CAPTION_BUTTON()),
-            _ => None,
-        };
-        // The flat looks' faces and glyphs are composed on the processor, into the bar's canvas
+        // The faces and glyphs are composed on the processor, into the bar's canvas
         // (`crate::pixels`): the same pixels from every renderer.
-        if let (Some((_, ink, width)), Some(cv)) = (flat, canvas) {
-            if let Some(f) = fill {
-                cv.fill(face, f);
-            }
-            b.glyph_px(ui, cv, glyph_centre(face, ppp), ink, maximized, 1.0, width);
-            show_focus(ui, &resp, face.shrink(3.0));
-            let clicked = resp.clicked();
-            if b == CaptionButton::ToTray {
-                resp.on_hover_text(name);
-            }
-            return clicked;
-        }
-        if let Some(f) = fill {
-            match circle {
-                Some(d) => {
-                    p.circle_filled(rc.center(), d / 2.0, f);
+        match canvas {
+            Some(cv) => {
+                if let Some(f) = fill {
+                    match disc {
+                        Some(d) => cv.disc(cv.to_px(d), f),
+                        None => cv.fill(face, f),
+                    }
                 }
-                None => {
-                    p.rect_filled(face, 0.0, f);
+                b.glyph_px(ui, cv, centre, ink, maximized, 1.0, width);
+            }
+            None => {
+                let p = ui.painter();
+                if let Some(f) = fill {
+                    match disc {
+                        Some(d) => {
+                            p.circle_filled(d.center(), d.width() / 2.0, f);
+                        }
+                        None => {
+                            p.rect_filled(face, 0.0, f);
+                        }
+                    }
                 }
+                b.glyph(ui, p, centre, ink, maximized, 1.0, width);
             }
         }
-        let ink = if let Some((_, ink, _)) = flat {
-            ink
-        } else if st.invert && (hover || pressed) {
-            CAPTION_BG()
-        } else if close && pressed {
-            CLOSE_INK().gamma_multiply(0.7)
-        } else if close && hover {
-            CLOSE_INK()
-        } else if !enabled || !active {
-            caption_ink_inactive()
-        } else {
-            CAPTION_INK()
-        };
-        let width = flat.map_or(1.0, |f| f.2);
-        b.glyph(ui, p, glyph_centre(face, ppp), ink, maximized, 1.0, width);
-        let ring = match circle {
-            Some(d) => Rect::from_center_size(rc.center(), vec2(d, d)),
-            None => face.shrink(3.0),
-        };
-        show_focus(ui, &resp, ring);
+        show_focus(ui, &resp, disc.unwrap_or(face.shrink(3.0)));
         let clicked = resp.clicked();
         if b == CaptionButton::ToTray {
             resp.on_hover_text(name);
         }
         clicked
+    }
+
+    /// An era theme's button tile in its place `rc` (`top`: the room above a hung tile for the
+    /// window's border): the tile on whole pixels, which of its sides (west, east) are rounded,
+    /// and its glyph's centre.
+    fn era_tile(
+        st: &Style,
+        rc: Rect,
+        b: CaptionButton,
+        era: Shine,
+        top: f32,
+        ppp: f32,
+    ) -> (Rect, (bool, bool), Pos2) {
+        let size = vec2(
+            if st.tile.x > 0.0 {
+                st.tile.x
+            } else {
+                rc.width()
+            },
+            st.tile.y,
+        );
+        let tile = tile_in(rc, size, st.hang, top);
+        // Windows 7's Minimize, Maximize and Close are one strip: each shares its edge with the
+        // next (one line between them, not two side by side), only the strip's outer bottom
+        // corners rounded. Ours (to the tray) stays a button of its own.
+        let joined = era == Shine::Aero && b != CaptionButton::ToTray;
+        // The strip's outer ends: Close's at the window's end, Minimize's toward the title.
+        let (lead_round, end_round) = match b {
+            _ if !joined => (true, true),
+            CaptionButton::Close => (false, true),
+            CaptionButton::Minimize => (true, false),
+            _ => (false, false),
+        };
+        let sides = if rtl() {
+            (end_round, lead_round)
+        } else {
+            (lead_round, end_round)
+        };
+        let tile = if joined && b != CaptionButton::Close {
+            if rtl() {
+                Rect::from_min_max(pos2(tile.min.x - 1.0, tile.min.y), tile.max)
+            } else {
+                Rect::from_min_max(tile.min, pos2(tile.max.x + 1.0, tile.max.y))
+            }
+        } else {
+            tile
+        };
+        // The glyph's place, from the tile as laid out (unchanged by the snap below).
+        let glyph_at = glyph_centre(tile, ppp);
+        // The tile on whole pixels, once, and both its face and its edge drawn from it: an odd
+        // size centred on a whole point (Luna's 21, Windows 7's 27) has half-pixel sides, where
+        // the face (a mesh, filling every pixel whose centre it covers) began a pixel before
+        // the edge (rounded to whole pixels when drawn), a sliver of the face outside the
+        // button's top and left edge (#1612).
+        (super::snap(ppp, tile), sides, glyph_at)
+    }
+
+    /// Windows 7's caption button (the theme's `shape = "strip"`, its colours the theme's
+    /// chrome: `crate::chromespec`) composed into the bar's canvas `cv`: the tile, shaded toward
+    /// the theme's gloss in two halves, its outer bottom corners rounded, under its one-pixel
+    /// edge (shared with the next button's); the glyph outlined, then drawn. Every edge on whole
+    /// pixels and every corner a fixed coverage, so every renderer draws the same pixels.
+    fn strip_button(
+        ui: &Ui,
+        resp: &Response,
+        cv: &mut crate::pixels::Canvas,
+        rc: Rect,
+        b: CaptionButton,
+        (hover, pressed, enabled, active): (bool, bool, bool, bool),
+        (maximized, top): (bool, f32),
+    ) {
+        use crate::chromespec::{Part, State};
+        let st = style();
+        let ppp = cv.ppp();
+        let (tile, (west, east), glyph_at) = era_tile(&st, rc, b, Shine::Aero, top, ppp);
+        let state = if !enabled {
+            State::Disabled
+        } else if pressed {
+            State::Pressed
+        } else if hover {
+            State::Hover
+        } else {
+            State::Rest
+        };
+        let (ch, pal) = (crate::chromespec::current(), crate::theme::colors());
+        let close = b == CaptionButton::Close;
+        let colour = |part| ch.colour(pal, close, !active, state, part);
+        // The bar shows through a translucent face, worked out here: the shading starts from
+        // the colour seen.
+        let bar = bar_colour(active);
+        let at = cv.to_px(tile);
+        // Windows 7's tile: square at the top (hung from the bar's edge), its outer bottom
+        // corners rounded by 4 points.
+        let r = (4.0 * ppp).round();
+        let radii = [
+            0.0,
+            0.0,
+            if west { r } else { 0.0 },
+            if east { r } else { 0.0 },
+        ];
+        if let Some(face) = colour(Part::Face) {
+            let stops = Shine::Aero.stops(crate::pixels::over(bar, face), pal.gloss);
+            cv.rounded_rows(at, radii, |t| super::shaded_at(&stops, t));
+        }
+        if let Some(edge) = colour(Part::Edge) {
+            cv.ring(at, radii, ppp.round().max(1.0) as i32, edge);
+        }
+        // Windows 7's glyphs: white, outlined all round (not a shadow below).
+        let (size, width) = (0.9, 2.0);
+        // Minimize's dash and Maximize's box, where the theme has no picture for them: whole
+        // pixels around the glyph's centre, as a 2-point line is drawn crisp there (a picture
+        // drawn at 0.9 of its size lands between pixels: soft, and thinner at 125 %).
+        let spans =
+            (crate::themeicons::source(b.need(maximized), 16.0 * size * ppp, Color32::WHITE, true)
+                .is_none())
+            .then(|| {
+                let c = cv.to_px(Rect::from_min_size(glyph_at, egui::Vec2::ZERO));
+                let (cx, cy) = (c.x0, c.y0);
+                let thick = (width * ppp).round().max(1.0) as i32;
+                let px = |x0, y0, x1, y1| crate::pixels::Px { x0, y0, x1, y1 };
+                match b {
+                    CaptionButton::Minimize => {
+                        let half = (4.5 * ppp).round() as i32;
+                        let y0 = cy - thick / 2;
+                        Some(vec![px(cx - half, y0, cx + half, y0 + thick)])
+                    }
+                    CaptionButton::Maximize if !maximized => {
+                        // A frame `thick` wide round a box 8 points across, its sides apart (each
+                        // pixel in one of them, so an outline's copy lays over it once).
+                        let side = (8.0 * ppp).round() as i32;
+                        let (x0, y0) = (cx - side / 2, cy - side / 2);
+                        let (x1, y1) = (x0 + side, y0 + side);
+                        Some(vec![
+                            px(x0, y0, x1, y0 + thick),
+                            px(x0, y1 - thick, x1, y1),
+                            px(x0, y0 + thick, x0 + thick, y1 - thick),
+                            px(x1 - thick, y0 + thick, x1, y1 - thick),
+                        ])
+                    }
+                    _ => None,
+                }
+            })
+            .flatten();
+        let step = ppp.round().max(1.0) as i32;
+        if let Some(outline) = colour(Part::Outline) {
+            for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                match &spans {
+                    Some(spans) => {
+                        for d in spans {
+                            let moved = crate::pixels::Px {
+                                x0: d.x0 + dx * step,
+                                y0: d.y0 + dy * step,
+                                x1: d.x1 + dx * step,
+                                y1: d.y1 + dy * step,
+                            };
+                            cv.fill_px(moved, outline);
+                        }
+                    }
+                    None => {
+                        let d = vec2(dx as f32, dy as f32);
+                        b.glyph_px(ui, cv, glyph_at + d, outline, maximized, size, width);
+                    }
+                }
+            }
+        }
+        if let Some(ink) = colour(Part::Glyph) {
+            match &spans {
+                Some(spans) => {
+                    for d in spans {
+                        cv.fill_px(*d, ink);
+                    }
+                }
+                None => b.glyph_px(ui, cv, glyph_at, ink, maximized, size, width),
+            }
+        }
+        show_focus(ui, resp, tile);
     }
 
     /// An era theme's caption button (#45) in its place `rc`: a shaded tile with an edge, its
@@ -9041,48 +9427,9 @@ pub mod caption {
             show_focus(ui, resp, Rect::from_center_size(at, vec2(22.0, 22.0)));
             return;
         }
-        let size = vec2(
-            if st.tile.x > 0.0 {
-                st.tile.x
-            } else {
-                rc.width()
-            },
-            st.tile.y,
-        );
-        let tile = tile_in(rc, size, st.hang, top);
-        // Windows 7's Minimize, Maximize and Close are one strip: each shares its edge with the
-        // next (one line between them, not two side by side), only the strip's outer bottom
-        // corners rounded. Ours (to the tray) stays a button of its own.
-        let joined = era == Shine::Aero && b != CaptionButton::ToTray;
-        // The strip's outer ends: Close's at the window's end, Minimize's toward the title.
-        let (lead_round, end_round) = match b {
-            _ if !joined => (true, true),
-            CaptionButton::Close => (false, true),
-            CaptionButton::Minimize => (true, false),
-            _ => (false, false),
-        };
-        let sides = if rtl() {
-            (end_round, lead_round)
-        } else {
-            (lead_round, end_round)
-        };
-        let tile = if joined && b != CaptionButton::Close {
-            if rtl() {
-                Rect::from_min_max(pos2(tile.min.x - 1.0, tile.min.y), tile.max)
-            } else {
-                Rect::from_min_max(tile.min, pos2(tile.max.x + 1.0, tile.max.y))
-            }
-        } else {
-            tile
-        };
-        // The glyph's place, from the tile as laid out (unchanged by the snap below).
-        let glyph_at = glyph_centre(tile, ui.ctx().pixels_per_point());
-        // The tile on whole pixels, once, and both its face and its edge drawn from it: an odd
-        // size centred on a whole point (Luna's 21, Windows 7's 27) has half-pixel sides, where
-        // the face (a mesh, filling every pixel whose centre it covers) began a pixel before
-        // the edge (rounded to whole pixels when drawn), a sliver of the face outside the
-        // button's top and left edge (#1612).
-        let tile = super::snap(ui.ctx().pixels_per_point(), tile);
+        let (tile, sides, glyph_at) = era_tile(&st, rc, b, era, top, ui.ctx().pixels_per_point());
+        // The tile's height as laid out (Mac OS X's corners are half of it).
+        let tile_h = st.tile.y;
         // While the window isn't the active one, the theme's own faces for it where it has them
         // (Windows XP: the buttons and Close half-faded into the bar, their edge and glyph
         // still crisp), else the button's own faded into the bar, as a greyed one's.
@@ -9123,7 +9470,7 @@ pub mod caption {
         let (top, bottom) = match era {
             Shine::Luna => (3.0, 3.0),
             Shine::Aero => (0.0, 4.0),
-            Shine::Aqua => (size.y / 2.0, size.y / 2.0),
+            Shine::Aqua => (tile_h / 2.0, tile_h / 2.0),
         };
         let stops = match era {
             // Windows XP: a light corner at the top, the face deep below it.
@@ -9305,16 +9652,23 @@ pub mod caption {
         let st = style();
         let bar = bar_colour(active);
         let ppp = ui.ctx().pixels_per_point();
-        // The flat looks (Windows 8 to 11): the bar, its buttons and the icon composed on the
-        // processor (`crate::pixels`), handed to egui as opaque whole-pixel quads in the bar's
-        // place below the title. The other looks are still painted by egui (their own steps).
-        let mut canvas = (st.era.is_none() && st.circle.is_none())
+        // The flat looks (Windows 8 to 11), the round ones (GNOME, KDE) and Windows 7's: the bar,
+        // its buttons and the icon composed on the processor (`crate::pixels`), handed to egui as
+        // opaque whole-pixel quads in the bar's place below the title. The other era looks are
+        // still painted by egui (their own steps).
+        let mut canvas = (st.era.is_none() || st.era == Some(Shine::Aero))
             .then(|| crate::pixels::Canvas::new(rect, ppp));
         let slot = p.add(egui::Shape::Noop);
         let top = match st.era {
             Some(era) => {
                 let stops = bar_stops(era, bar, crate::theme::colors().gloss, active);
-                fill_shaded(&p, rect, 0.0, &stops);
+                match canvas.as_mut() {
+                    Some(cv) => {
+                        let b = cv.to_px(rect);
+                        cv.rows(b, |t| super::shaded_at(&stops, t));
+                    }
+                    None => fill_shaded(&p, rect, 0.0, &stops),
+                }
                 stops.first().map_or(bar, |s| s.1)
             }
             None => {
@@ -9408,15 +9762,17 @@ pub mod caption {
                 let g = p.layout_no_wrap(shown.clone(), font.clone(), shadow);
                 p.galley(drawn.min + vec2(1.0, 1.0), g, shadow);
             }
-            // Windows 7: the title on a soft glow (the light variant's dark title).
+            // Windows 7: the title on a soft glow (the light variant's dark title), as egui's
+            // shadow drew it: 1 point wider all round, its corners 8 points round, fading to
+            // nothing across 14 points.
             Some(Shine::Aero) if !c.dark => {
-                let glow = egui::epaint::Shadow {
-                    offset: [0, 0],
-                    blur: 14,
-                    spread: 1,
-                    color: c.gloss.gamma_multiply(0.75),
-                };
-                p.add(glow.as_shape(drawn.expand2(vec2(6.0, 0.0)), 8));
+                let (spread, radius, blur) = (1.0, 8.0, 14.0);
+                let glow = c.gloss.gamma_multiply(0.75);
+                let around = drawn.expand2(vec2(6.0, 0.0)).expand(spread);
+                // Windows 7's bar is always composed.
+                if let Some(cv) = canvas.as_mut() {
+                    cv.glow(around, radius + spread, blur, glow);
+                }
             }
             // Mac OS X: a light line under the title, as if pressed into the bar.
             Some(Shine::Aqua) if !c.dark => {
@@ -9426,7 +9782,7 @@ pub mod caption {
             }
             _ => {}
         }
-        // The flat looks' title too is composed into the bar's canvas, from egui's own font
+        // The flat and round looks' title too is composed into the bar's canvas, from egui's own font
         // atlas and placed as egui places it; then the canvas goes in the bar's place, worked
         // out into pixels only when it differs from this window's bar on the last frame.
         match canvas.as_mut() {
@@ -9646,7 +10002,7 @@ pub mod caption {
         #[test]
         fn presets_keep_every_looks_layout() {
             use crate::palette::CaptionLook::*;
-            // (look, button, close, end, circle, icon, centred, bold, invert, tile, hang, metro)
+            // (look, button, close, end, circle, icon, centred, bold, tile, hang, metro)
             #[allow(clippy::type_complexity)]
             let want: [(
                 _,
@@ -9654,7 +10010,6 @@ pub mod caption {
                 f32,
                 f32,
                 Option<f32>,
-                bool,
                 bool,
                 bool,
                 bool,
@@ -9671,7 +10026,6 @@ pub mod caption {
                     true,
                     false,
                     false,
-                    false,
                     (0.0, 0.0),
                     false,
                     None,
@@ -9684,7 +10038,6 @@ pub mod caption {
                     None,
                     true,
                     true,
-                    false,
                     false,
                     (0.0, 21.0),
                     false,
@@ -9699,7 +10052,6 @@ pub mod caption {
                     false,
                     true,
                     true,
-                    false,
                     (24.0, 24.0),
                     false,
                     None,
@@ -9713,7 +10065,6 @@ pub mod caption {
                     true,
                     true,
                     false,
-                    true,
                     (18.0, 18.0),
                     false,
                     None,
@@ -9727,7 +10078,6 @@ pub mod caption {
                     true,
                     false,
                     true,
-                    false,
                     (21.0, 21.0),
                     false,
                     None,
@@ -9739,7 +10089,6 @@ pub mod caption {
                     6.0,
                     None,
                     true,
-                    false,
                     false,
                     false,
                     (0.0, 20.0),
@@ -9755,14 +10104,12 @@ pub mod caption {
                     false,
                     true,
                     false,
-                    false,
                     (15.0, 15.0),
                     false,
                     None,
                 ),
             ];
-            for (look, bw, cw, end, circle, icon, centred, bold, invert, tile, hang, metro) in want
-            {
+            for (look, bw, cw, end, circle, icon, centred, bold, tile, hang, metro) in want {
                 let st = style_of(look);
                 assert_eq!(
                     (
@@ -9777,11 +10124,7 @@ pub mod caption {
                     (bw, cw, end, circle, icon, centred, bold),
                     "{look:?}"
                 );
-                assert_eq!(
-                    (st.invert, st.hang, st.metro),
-                    (invert, hang, metro),
-                    "{look:?}"
-                );
+                assert_eq!((st.hang, st.metro), (hang, metro), "{look:?}");
                 // Only the era looks read the tile's size.
                 if st.era.is_some() {
                     assert_eq!((st.tile.x, st.tile.y), tile, "{look:?}");
@@ -10548,6 +10891,132 @@ mod tests {
             assert_eq!(drop.events.dropped_before, expected);
             assert!(drop.st.drag_scroll_at.is_none());
         }
+    }
+
+    /// A selection box picks the rows it touches, either way it is dragged; one from below the
+    /// last row up picks from the last row up.
+    #[test]
+    fn a_selection_box_picks_the_rows_it_touches() {
+        assert_eq!(rows_in_box(5.0, 40.0, 10, 17.0), 0..3);
+        assert_eq!(rows_in_box(40.0, 5.0, 10, 17.0), 0..3);
+        assert_eq!(rows_in_box(300.0, 40.0, 5, 17.0), 2..5);
+        assert_eq!(rows_in_box(-20.0, 10.0, 5, 17.0), 0..1);
+        assert!(
+            rows_in_box(100.0, 300.0, 5, 17.0).is_empty(),
+            "below the rows"
+        );
+        assert!(rows_in_box(-30.0, -5.0, 5, 17.0).is_empty(), "above them");
+        assert!(rows_in_box(0.0, 50.0, 0, 17.0).is_empty(), "no rows");
+    }
+
+    /// A list with a box (columns ending at x 150), whose rows are taken by their left part only
+    /// (a file's name, x up to 60), drawn headless: each frame's events and state, after an idle
+    /// first frame.
+    fn box_frames(boxes: bool, frames: Vec<Vec<egui::Event>>) -> Vec<(RowEvents, RowList)> {
+        let ctx = egui::Context::default();
+        let mut st = RowList {
+            reorderable: true,
+            box_select: boxes.then_some(150.0),
+            ..Default::default()
+        };
+        let mut out = Vec::new();
+        for events in std::iter::once(vec![]).chain(frames) {
+            let mut ev = RowEvents::default();
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 300.0))),
+                events,
+                ..Default::default()
+            };
+            let mut drawn = ctx.run_ui(input, |ui| {
+                let rc = Rect::from_min_size(pos2(10.0, 10.0), egui::vec2(200.0, 102.0));
+                ev = row_list(
+                    ui,
+                    "box-rows",
+                    rc,
+                    8,
+                    20.0,
+                    &mut st,
+                    |_, _, _, row, look| {
+                        look.grips
+                            .push(Rect::from_x_y_ranges(row.left()..=60.0, row.y_range()));
+                    },
+                );
+            });
+            drawn.textures_delta.clear();
+            out.push((ev, st));
+        }
+        out.remove(0);
+        out
+    }
+
+    /// A press and a drag to `to` (in two steps), then the release, with `mods` held.
+    fn box_drag(from: Pos2, to: Pos2, mods: egui::Modifiers) -> Vec<Vec<egui::Event>> {
+        let btn = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: mods,
+        };
+        vec![
+            vec![egui::Event::PointerMoved(from), btn(from, true)],
+            vec![egui::Event::PointerMoved(from.lerp(to, 0.5))],
+            vec![egui::Event::PointerMoved(to)],
+            vec![btn(to, false)],
+        ]
+    }
+
+    /// As in Explorer's details view: a drag on a row's grip moves the row; one from the rest of
+    /// a row, or from beside the rows, draws a box that picks the rows it touches (with Ctrl, as
+    /// an addition) and gives the list the keys; a list without boxes moves the row from anywhere.
+    #[test]
+    fn a_box_starts_where_no_row_is_gripped_and_picks_the_rows_it_touches() {
+        let none = egui::Modifiers::NONE;
+        // Rows are 20 high from y 12: row 0 is 12..32, row 2 is 52..72.
+        let on_grip = box_frames(true, box_drag(pos2(40.0, 22.0), pos2(40.0, 62.0), none));
+        assert_eq!(on_grip[1].0.drag_started, Some(0), "the grip moves the row");
+        assert!(on_grip.iter().all(|(e, _)| e.boxed.is_none()));
+
+        let in_row = box_frames(true, box_drag(pos2(100.0, 22.0), pos2(100.0, 62.0), none));
+        assert!(in_row.iter().all(|(e, _)| e.drag_started.is_none()));
+        let (started, st) = &in_row[1];
+        let b = started
+            .boxed
+            .as_ref()
+            .expect("a box from the row's empty part");
+        assert!(b.started && !b.add);
+        assert_eq!(b.rows, 0..2);
+        assert_eq!(st.selected, Some(0));
+        let (moved, _) = &in_row[2];
+        assert_eq!(
+            moved.boxed.as_ref().map(|b| (b.rows.clone(), b.started)),
+            Some((0..3, false))
+        );
+        assert!(moved.focused, "a box gives the list the keys");
+        assert!(in_row[3].1.boxing.is_none() && in_row[3].1.press.is_none());
+
+        // From right of the columns, with Ctrl: it picks rows once it reaches the columns.
+        let ctrl = egui::Modifiers::COMMAND;
+        let beside = box_frames(true, box_drag(pos2(170.0, 62.0), pos2(100.0, 22.0), ctrl));
+        let b = beside[2]
+            .0
+            .boxed
+            .as_ref()
+            .expect("a box from beside the rows");
+        assert!(b.add);
+        assert_eq!(b.rows, 0..3);
+        let right_only = box_frames(true, box_drag(pos2(170.0, 22.0), pos2(180.0, 62.0), none));
+        let b = right_only[2]
+            .0
+            .boxed
+            .as_ref()
+            .expect("a box right of the columns");
+        assert!(b.rows.is_empty());
+        assert_eq!(right_only[2].1.selected, None);
+
+        // Without boxes, the same drag moves the row.
+        let plain = box_frames(false, box_drag(pos2(100.0, 22.0), pos2(100.0, 62.0), none));
+        assert_eq!(plain[1].0.drag_started, Some(0));
+        assert!(plain.iter().all(|(e, _)| e.boxed.is_none()));
     }
 
     fn draw_list(ctx: &egui::Context, n: usize, st: RowList, events: Vec<egui::Event>) -> Drawn {

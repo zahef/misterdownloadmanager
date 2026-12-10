@@ -58,7 +58,7 @@ class GoldenCases(unittest.TestCase):
         d = run("crates/mcp/src/lib.rs")
         self.assertEqual(d.mode, "scoped")
         self.assertEqual(d.cargo_args(), "-p mdm-mcp")
-        self.assertEqual(d.legs(), [{"os": "ubuntu-latest"}])
+        self.assertEqual(d.legs(), [{"os": "ubuntu-24.04"}])
         o = d.outputs()
         self.assertEqual((o["android"], o["fuzz"], o["extension"]), ("false", "false", "false"))
         self.assertEqual(d.codeql_languages(), ["rust"])
@@ -66,7 +66,7 @@ class GoldenCases(unittest.TestCase):
     def test_app_ui_change_runs_app_on_linux_and_windows(self):
         d = run("crates/app/src/dialogs.rs")
         self.assertIn("mdm-app", d.affected)
-        self.assertEqual(sorted(leg["os"] for leg in d.legs()), ["ubuntu-latest", "windows-latest"])
+        self.assertEqual(sorted(leg["os"] for leg in d.legs()), ["ubuntu-24.04", "windows-latest"])
         self.assertNotIn("mdm-engine", d.affected)
         self.assertEqual(d.outputs()["android"], "true")  # the phone app embeds the app
 
@@ -159,12 +159,12 @@ class Systems(unittest.TestCase):
     def test_windows_gated_lines(self):
         diff = {"crates/engine/src/net.rs": [" fn a() {}", "+#[cfg(windows)]", "+fn b() {}"]}
         d = run("crates/engine/src/net.rs", diff=diff)
-        self.assertEqual([leg["os"] for leg in d.legs()], ["windows-latest", "ubuntu-latest"])
+        self.assertEqual([leg["os"] for leg in d.legs()], ["windows-latest", "ubuntu-24.04"])
 
     def test_macos_gated_lines(self):
         diff = {"crates/tools/src/x.rs": ['+#[cfg(target_os = "macos")]', "+fn b() {}"]}
         d = run("crates/tools/src/x.rs", diff=diff)
-        self.assertEqual([leg["os"] for leg in d.legs()], ["ubuntu-latest", "macos-latest"])
+        self.assertEqual([leg["os"] for leg in d.legs()], ["ubuntu-24.04", "macos-latest"])
 
     def test_a_negated_gate_runs_both(self):
         diff = {"crates/tools/src/x.rs": ["+#[cfg(not(target_os = \"linux\"))]"]}
@@ -173,13 +173,13 @@ class Systems(unittest.TestCase):
     def test_desktop_only_code_stays_on_linux(self):
         diff = {"crates/app/src/x.rs": ['+#[cfg(not(target_os = "android"))]']}
         self.assertEqual(run("crates/engine/src/x.rs", diff={"crates/engine/src/x.rs": diff["crates/app/src/x.rs"]})
-                         .legs(), [{"os": "ubuntu-latest"}])
+                         .legs(), [{"os": "ubuntu-24.04"}])
         diff = {"crates/engine/src/x.rs": ['+#[cfg(not(target_os = "linux"))]']}
         self.assertEqual(len(run("crates/engine/src/x.rs", diff=diff).legs()), 3)
 
     def test_portable_lines_stay_on_linux(self):
         diff = {"crates/engine/src/net.rs": ["+fn b() {}", '+#[cfg(test)]']}
-        self.assertEqual(run("crates/engine/src/net.rs", diff=diff).legs(), [{"os": "ubuntu-latest"}])
+        self.assertEqual(run("crates/engine/src/net.rs", diff=diff).legs(), [{"os": "ubuntu-24.04"}])
 
     def test_win32_and_installer_and_nmhost(self):
         self.assertIn("windows", run("crates/nmhost/src/win32.rs").flags)
@@ -292,11 +292,11 @@ class FailsSafe(unittest.TestCase):
             self.assertEqual(json.loads(r.stdout)["cargo_args"], "-p mdm-mcp")
             lines = dict(ln.split("=", 1) for ln in out.read_text(encoding="utf-8").splitlines())
             self.assertEqual(lines["cargo_args"], "-p mdm-mcp")
-            self.assertEqual(json.loads(lines["matrix"]), [{"os": "ubuntu-latest"}])
+            self.assertEqual(json.loads(lines["matrix"]), [{"os": "ubuntu-24.04"}])
             self.assertEqual(lines["rust"], "true")
             text = summ.read_text(encoding="utf-8")
             self.assertIn("mdm-mcp", text)
-            self.assertIn("ubuntu-latest", text)
+            self.assertIn("ubuntu-24.04", text)
 
     def test_outputs_are_single_lines(self):
         d = run("bad\nname=x")

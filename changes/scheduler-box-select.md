@@ -1,3 +1,3 @@
 ### Added
 
-- **Select files in the Scheduler with a box**: in **Files in the queue**, drag from blank space (right of the columns or below the last file) to select every file the box touches, as in the download list; hold **Ctrl** to add them to those already selected. See [The Scheduler window](docs/queues-and-scheduler.md#the-scheduler-window).
+- **Select files in the Scheduler with a box**: in **Files in the queue**, as in File Explorer's details view, a drag from the empty part of the Size, Status or Time left column, from right of the columns or from below the last file draws a box that selects every file it touches (hold **Ctrl** to add them to those already selected); a drag on a file's name still moves it. See [Files in the queue](docs/queues-and-scheduler.md#files-in-the-queue).

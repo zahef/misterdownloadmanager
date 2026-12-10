@@ -164,6 +164,16 @@ pub(crate) fn same_file_link(page: &str, at: &Url, old: &Url) -> Option<Url> {
     samefile::same_file_link(page, at, old)
 }
 
+/// [`same_file_link`] among the links `accept` takes only (`samefile::same_file_link_where`).
+pub(crate) fn same_file_link_where(
+    page: &str,
+    at: &Url,
+    old: &Url,
+    accept: impl Fn(&Url) -> bool,
+) -> Option<Url> {
+    samefile::same_file_link_where(page, at, old, accept)
+}
+
 /// `url` is a site's address for a file that expires (a signed link: Rapidgator's file hosts'):
 /// a dead link's answer from it is the link expired (`Error::LinkExpired`), even when no page is
 /// known to ask for a fresh one.

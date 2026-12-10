@@ -5944,17 +5944,19 @@ pub async fn page_videos(
 
 /// A new address for `old` (a link signed for one load of its page, a video's stream or a
 /// file's) on the web page at `page`, read as [`web_page`] reads it, up to `PAGE_LINKS_MAX`:
-/// `old` under a new key, else a link naming the same file (`sites::same_file_link`). Only a
-/// candidate: whether it is the same video or file is the caller's to check. None when the
-/// answer isn't a web page, or has no such link.
+/// `old` under a new key, else a link naming the same file (`sites::same_file_link_where`), the
+/// first of them `accept` takes (the caller's check that it is the same video or file: a page
+/// may list another one at the same place first). None when the answer isn't a web page, or has
+/// no such link.
 pub async fn fresh_link_on_page(
     page: Url,
     old: &Url,
     headers: HeaderMap,
     opts: &Options,
+    accept: impl Fn(&Url) -> bool,
 ) -> Result<Option<Url>, Error> {
     let (at, text) = web_page(page, headers, opts, PAGE_LINKS_MAX).await?;
-    Ok(text.and_then(|t| crate::sites::same_file_link(&t, &at, old)))
+    Ok(text.and_then(|t| crate::sites::same_file_link_where(&t, &at, old, accept)))
 }
 
 /// Where a page leads on to and after how long, from its `Refresh` value or a meta refresh's
