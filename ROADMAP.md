@@ -602,6 +602,9 @@ Everything below ships together, in version 0.6.0, the next release.
 - ✅ A download list that can't be read no longer costs the saved sign-ins: they stay in the system's
   keychain while a copy of it put aside is there, and no copy that doesn't read is written over
   ([#3036](https://github.com/anefzaoui/misterdownloadmanager/issues/3036))
+- ✅ After an update, only the files that update set aside are removed from the program's folder: a
+  `notes.old` or a `backup.old` folder kept beside MDM stays
+  ([#3037](https://github.com/anefzaoui/misterdownloadmanager/issues/3037))
 - ✅ macOS: **⌘W** closes dialogs, progress windows and the tray panel, and hides the main window to the menu bar (following **Keep running when closing the window** and **Hide the Dock icon when closing the main window**, and returning focus cleanly when no other window is open)
 - ✅ Prepare category folders at the installed desktop app's first start and when a category is
   added, respecting saved destinations and existing files
