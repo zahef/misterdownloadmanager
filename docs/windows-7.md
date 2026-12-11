@@ -97,11 +97,9 @@ they are. **Not now** keeps the Windows 7 copy, and it isn't asked again.
 - **Sites with a bot check:** the browser-like connection, which MDM tries once when a site's bot
   check refused its own, isn't in the Windows 7 build (its encryption library doesn't run on
   Windows 7). Such a download stays with the browser, as when that connection fails.
-- **The browser extension** needs Chrome 116 or Firefox 140 or later, and the last versions for
-  Windows 7 are Chrome 109 and Firefox ESR 115: the extension can't be added there yet, so MDM
-  doesn't offer it there (on Windows 7 and 8.1; a Windows 7 copy on Windows 10 or 11 does). Add
-  downloads with **Add URL**, the clipboard or the drop target
-  ([Adding downloads](adding-downloads.md)).
+- **The browser extension** works in the last browsers for Windows 7, Chrome and Edge 109 and
+  Firefox ESR 115 (and Supermium, r3dfox and Thorium, built on them), and MDM offers it there as
+  elsewhere ([Browser integration](browser-integration.md)).
 - **Crash reports** work as elsewhere ([Crash reports](crash-reports.md)). MDM and its crash
   monitor meet on a connection inside the computer (127.0.0.1) that only MDM can use, as Windows 7
   lacks the kind of local connection they use on Windows 10 and 11.

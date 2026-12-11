@@ -12,8 +12,10 @@
 //! in #2590).
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
+use tokio::sync::Notify;
 
 /// How long a learned cap lasts without being seen again.
 pub const DECAY: Duration = Duration::from_secs(10 * 60);
@@ -102,6 +104,71 @@ impl HostLimits {
         v.sort();
         v
     }
+}
+
+/// MDM's own connections open to each server (host and port) in this process, every download's
+/// together (#2730). A server that allows each visitor only a few connections answers "busy"
+/// (503) to one more; while some of those it is busy with are ours, the refused connection
+/// waits for one of them to end instead of giving up. A connection counts from the server's
+/// answer until its body ends (`download::receive`): a refused request never counts, so a
+/// refusal never wakes another waiting connection.
+static OWN: LazyLock<Mutex<HashMap<String, Arc<Own>>>> = LazyLock::new(Default::default);
+
+#[derive(Debug, Default)]
+struct Own {
+    open: AtomicU32,
+    /// One permit per connection that ends: one slot freed, one waiting connection tries.
+    ended: Notify,
+}
+
+fn own(server: &str) -> Arc<Own> {
+    OWN.lock()
+        .unwrap()
+        .entry(server.to_owned())
+        .or_default()
+        .clone()
+}
+
+/// The server `url` is on, as [`OwnConnection`]s count it: its host and port.
+pub(crate) fn server_of(url: &url::Url) -> String {
+    format!(
+        "{}:{}",
+        url.host_str().unwrap_or(""),
+        url.port_or_known_default().unwrap_or(0)
+    )
+}
+
+/// One of our connections receiving from a server, counted until dropped.
+#[derive(Debug)]
+pub(crate) struct OwnConnection(Arc<Own>);
+
+impl OwnConnection {
+    pub(crate) fn open(server: &str) -> Self {
+        let o = own(server);
+        o.open.fetch_add(1, Ordering::SeqCst);
+        OwnConnection(o)
+    }
+}
+
+impl Drop for OwnConnection {
+    fn drop(&mut self) {
+        self.0.open.fetch_sub(1, Ordering::SeqCst);
+        self.0.ended.notify_one();
+    }
+}
+
+/// How many of our connections are receiving from `server` now.
+pub(crate) fn own_open(server: &str) -> u32 {
+    OWN.lock()
+        .unwrap()
+        .get(server)
+        .map_or(0, |o| o.open.load(Ordering::SeqCst))
+}
+
+/// Waits `most`, or less if one of our connections to `server` ends first (true then).
+pub(crate) async fn own_connection_ends(server: &str, most: Duration) -> bool {
+    let o = own(server);
+    tokio::time::timeout(most, o.ended.notified()).await.is_ok()
 }
 
 #[cfg(test)]

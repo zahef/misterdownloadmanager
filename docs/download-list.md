@@ -39,7 +39,9 @@ branches and the category or queue you were looking at.
 - **Sort:** click a column title. Click again to reverse the order, and a third time to go back to the order of addition. **View → Arrange files** does the same from the menu (**By Save Path** sorts by the **Save To** column's folder).
 - **Move a column:** drag its title sideways.
 - **Resize a column:** drag the line between two titles; double-click it to fit the column to
-  its contents.
+  its contents. Every other list with columns in MDM (the Scheduler's files, Options' lists, the
+  progress window's tables, Link grabber, Add torrent) resizes the same way, and MDM remembers
+  each list's widths for the next start.
 - **Choose columns:** right-click any column title and tick the ones you want. **Reset columns**
   in the same menu puts them back as they first were.
 - **The Columns window:** right-click a column title → **Columns...**, or **View → Customize URL

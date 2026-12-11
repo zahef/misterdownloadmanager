@@ -41,3 +41,9 @@ glyph = "fade(caption.close.text, 0.7)"
 
 [frame]
 clear-system-border = false
+
+# GNOME's windows: every corner rounded.
+[corners]
+top = 8
+bottom = 8
+fallback = "square"

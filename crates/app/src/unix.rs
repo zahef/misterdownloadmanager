@@ -2523,6 +2523,8 @@ pub fn set_main_window(cc: &eframe::CreationContext<'_>) {
         _ => 0,
     };
     MAIN_X11_WINDOW.store(id, std::sync::atomic::Ordering::Relaxed);
+    // What a theme's drawn chrome may do here (theme API step 8), probed before the first frame.
+    csd::start(&cc.egui_ctx);
     // Opened now, before the first frame: from then on the window's thread makes no file call
     // (#1292), and a connection reads its authority file.
     if id != 0 && !on_wayland() {
@@ -2616,6 +2618,1007 @@ pub fn main_window_frame() -> Option<MainFrame> {
         Err(e) => {
             tracing::debug!("the main window's frame couldn't be read: {e}");
             None
+        }
+    }
+}
+
+/// Linux: the session's side of a theme's drawn title bar and frame (client-side decorations,
+/// theme API step 8, docs/themes.md): what the window manager and the compositor let MDM do,
+/// probed from the session's own facts (never the distribution's or the desktop's name), and the
+/// few X11 requests the portable viewport commands don't cover.
+#[cfg(target_os = "linux")]
+pub mod csd {
+    use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+    use std::sync::{Mutex, OnceLock};
+    use x11rb::connection::{Connection, RequestConnection as _};
+    use x11rb::protocol::xproto::{AtomEnum, ConnectionExt};
+
+    /// The X11 window manager, as the main window found it (X11 and XWayland).
+    #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    pub struct WindowManager {
+        /// Its `_NET_WM_NAME`, logged; nothing depends on it.
+        pub name: String,
+        /// `_GTK_SHOW_WINDOW_MENU` is in its `_NET_SUPPORTED`: it opens its own window menu
+        /// where a client-side title bar asks (Mutter, KWin, xfwm4, Muffin, Marco).
+        pub window_menu: bool,
+        /// `_GTK_FRAME_EXTENTS`: it leaves a margin the window paints (a shadow) out of the
+        /// window's edges when it maximizes, tiles and snaps it.
+        pub frame_extents: bool,
+        /// `_NET_MOVERESIZE_WINDOW`: it places and sizes a window where the window asks, its
+        /// own box (static gravity), which keeps the outline in place when the margin changes.
+        pub move_resize: bool,
+    }
+
+    /// The probes' results: set once, with the main window ([`start`]).
+    static WM: OnceLock<Option<WindowManager>> = OnceLock::new();
+    /// The X server's SHAPE extension takes input shapes (1.1): a shadow's margin can be left
+    /// out of the window's input.
+    static INPUT_SHAPE: AtomicBool = AtomicBool::new(false);
+    /// 0: not known yet, 1: no compositor, 2: a compositor owns `_NET_WM_CM_S<screen>`.
+    static COMPOSITED: AtomicU8 = AtomicU8::new(0);
+    /// The connection the window's thread sends its few requests on (the window menu, the
+    /// shadow's input shape): opened with the main window, before its first frame, so the
+    /// window's thread makes no file call (#1292; a connection reads its authority file).
+    static CONN: Mutex<Option<Requests>> = Mutex::new(None);
+
+    struct Requests {
+        conn: x11rb::rust_connection::RustConnection,
+        root: u32,
+        show_menu: u32,
+        frame_extents: u32,
+        move_resize: u32,
+        net_frame_extents: u32,
+        wm_state: u32,
+        max_vert: u32,
+        max_horz: u32,
+    }
+
+    /// The tests and the matrix's runs: `MDM_TEST_NATIVE_FRAME=1` keeps the window manager's
+    /// frame for every look, as a session without a window manager does.
+    fn native_asked() -> bool {
+        std::env::var_os("MDM_TEST_NATIVE_FRAME").is_some_and(|v| v == "1")
+    }
+
+    /// The main window was made transparent ([`transparent_main`]): its corners and a shadow
+    /// can show what is under it.
+    static TRANSPARENT: AtomicBool = AtomicBool::new(false);
+    /// A window manager ran when [`transparent_main`] looked, before the main window existed
+    /// (X11: the same test as [`probe`]'s).
+    static WM_BEFORE: AtomicBool = AtomicBool::new(false);
+
+    /// Whether the main window is made transparent (asked of its builder, before it exists:
+    /// an X11 window's visual can't change later). Where something composes it: always on
+    /// Wayland; on X11 when a compositor runs at the start. One that starts later finds the
+    /// window opaque (the corners' fallback); one that stops leaves it transparent, painted
+    /// opaque all over by then. The same look at the X server says whether a compositor and a
+    /// window manager run, before the window's first frame (the compositor's watch only reads
+    /// it later, on a thread of its own).
+    pub fn transparent_main() -> bool {
+        if native_asked() {
+            return false;
+        }
+        let on = super::on_wayland() || {
+            let looked = || -> Result<(bool, bool), Box<dyn std::error::Error>> {
+                let (conn, screen) = x11rb::rust_connection::RustConnection::connect(None)?;
+                let root = conn.setup().roots.get(screen).ok_or("no such screen")?.root;
+                let atom = |name: &str| -> Result<u32, Box<dyn std::error::Error>> {
+                    Ok(conn.intern_atom(false, name.as_bytes())?.reply()?.atom)
+                };
+                let selection = atom(&format!("_NET_WM_CM_S{screen}"))?;
+                let owned = conn.get_selection_owner(selection)?.reply()?.owner != x11rb::NONE;
+                let check = atom("_NET_SUPPORTING_WM_CHECK")?;
+                let window = |of: u32| -> Option<u32> {
+                    let r = conn
+                        .get_property(false, of, check, AtomEnum::WINDOW, 0, 1)
+                        .ok()?
+                        .reply()
+                        .ok()?;
+                    r.value32()?.next()
+                };
+                let wm = window(root).is_some_and(|w| window(w) == Some(w));
+                Ok((owned, wm))
+            };
+            let (owned, wm) = looked().unwrap_or((false, false));
+            COMPOSITED.store(if owned { 2 } else { 1 }, Ordering::Relaxed);
+            WM_BEFORE.store(wm, Ordering::Relaxed);
+            owned
+        };
+        TRANSPARENT.store(on, Ordering::Relaxed);
+        on
+    }
+
+    /// Whether the main window is built without the window manager's decorations: when the
+    /// look it starts in draws its own title bar (`drawn_look`) and the session lets MDM draw
+    /// it (Wayland; X11 with a window manager, as [`transparent_main`] found). Built with them
+    /// and stripped at the first frame, the window was placed by its decorated frame and kept
+    /// where that frame had put it (xfwm4: moved right by its border at each start). Call
+    /// after [`transparent_main`].
+    pub fn undecorated_main(drawn_look: bool) -> bool {
+        drawn_look && !native_asked() && (super::on_wayland() || WM_BEFORE.load(Ordering::Relaxed))
+    }
+
+    /// Whether the main window has MDM's drawn decorations now (what [`apply`] last gave it).
+    pub fn drawn() -> bool {
+        APPLIED
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some_and(|a| a.drawn)
+    }
+
+    /// The main window is transparent ([`transparent_main`]).
+    pub fn transparent() -> bool {
+        TRANSPARENT.load(Ordering::Relaxed)
+    }
+
+    /// What the window `handle` (an X11 id; 0 on Wayland) can do with a drawn look's frame
+    /// (docs/themes.md, "Capabilities"): MDM's frame always (`draws_frame` false); with a
+    /// compositor and a transparent window (the main one), its corners' outside transparent
+    /// (`Alpha`) and a painted shadow where its margin can take no input; without, the theme's
+    /// corner fallback and no shadow.
+    pub fn capabilities(handle: isize) -> crate::chromeapply::Capabilities {
+        use crate::chromeapply::{Capabilities, Shadow, Shape};
+        if !csd() {
+            return Capabilities::NATIVE;
+        }
+        let main = handle == 0 || handle == super::MAIN_X11_WINDOW.load(Ordering::Relaxed) as isize;
+        let alpha = main && TRANSPARENT.load(Ordering::Relaxed) && composited();
+        Capabilities {
+            csd: true,
+            draws_frame: false,
+            border_over_client: [false; 4],
+            shape: if alpha { Shape::Alpha } else { Shape::None },
+            shadow: if alpha && input_shape() {
+                Shadow::Painted
+            } else {
+                Shadow::None
+            },
+            // MDM's frame asks the window manager to size the window (BeginResize).
+            system_resizes: false,
+            // GNOME's and KDE's own setting for it can't be read on Wayland: maximize, as GTK.
+            double_click: crate::chromeapply::DoubleClick::Maximize,
+        }
+    }
+
+    /// What [`apply`] last gave the main window.
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    struct Applied {
+        /// MDM draws its decorations (the window manager's are off).
+        drawn: bool,
+        /// The shadow's margin on each side, in pixels.
+        margin: u32,
+        /// The band of the margin that takes the pointer, in pixels.
+        grab: u32,
+        /// The window's size, in pixels (its input shape is a rectangle).
+        size: [u32; 2],
+        /// Maximized or full screen: the window manager sizes the window.
+        filled: bool,
+        /// Until when (egui's input time) a change of decorations or margin is left to the
+        /// window manager before [`Applied::kept`] is checked.
+        settle: f64,
+        /// The outline the window showed before that change, to put back once it settled
+        /// ([`keep_outline`]).
+        kept: Option<Kept>,
+    }
+
+    /// The main window before a change of its decorations or margin (pixels on the screen).
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    struct Kept {
+        /// The outline it showed: x, y, width, height.
+        outline: [i32; 4],
+        /// Its own box: x, y, width, height.
+        window: [i32; 4],
+        /// The window manager's frame round it then (left, right, top, bottom; 0 undecorated).
+        frame: [i32; 4],
+        /// Its margin then.
+        margin: u32,
+    }
+
+    /// What the main window is given this frame ([`apply`]).
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    struct Now {
+        drawn: bool,
+        margin: u32,
+        grab: u32,
+        size: [u32; 2],
+        filled: bool,
+        time: f64,
+    }
+
+    /// What [`apply`] sends for `now` after `last` ([`plan`]), in this order.
+    #[derive(Clone, Copy, PartialEq, Debug, Default)]
+    struct Plan {
+        /// Seconds left before the last change settled: nothing else this frame.
+        wait: Option<f64>,
+        /// The outline kept from before the last change is checked (and put back).
+        restore: bool,
+        /// Decorations on or off (`!drawn`).
+        decorations: bool,
+        /// The outline measured before this change, to keep.
+        measure: bool,
+        /// The margin's input shape and `_GTK_FRAME_EXTENTS` (removed at margin 0).
+        margin: bool,
+    }
+
+    /// What [`apply`] sends for `now`, after `last` (None: the first frame). Pure, tested.
+    /// The input shape exists only while the margin isn't 0 ([`input_rect`]), and then follows
+    /// every change of the window's size: a shape left at an old size passes the presses on
+    /// the window's new parts to the window below.
+    fn plan(last: Option<Applied>, now: Now) -> Plan {
+        let Some(a) = last else {
+            return Plan {
+                decorations: true,
+                margin: now.margin > 0,
+                ..Plan::default()
+            };
+        };
+        if now.time < a.settle {
+            return Plan {
+                wait: Some(a.settle - now.time),
+                ..Plan::default()
+            };
+        }
+        let restore = a.kept.is_some();
+        if now.drawn != a.drawn || now.margin != a.margin {
+            return Plan {
+                restore,
+                decorations: now.drawn != a.drawn,
+                measure: !now.filled && !a.filled,
+                margin: true,
+                ..Plan::default()
+            };
+        }
+        Plan {
+            restore,
+            margin: now.margin > 0 && (now.grab, now.size) != (a.grab, a.size),
+            ..Plan::default()
+        }
+    }
+
+    /// How long the window manager is given to settle a change of decorations, in seconds.
+    const SETTLE: f64 = 0.5;
+
+    /// The last frame [`apply`] gave the main window.
+    static APPLIED: Mutex<Option<Applied>> = Mutex::new(None);
+
+    /// Gives the window `f`'s frame: the window manager's decorations off while MDM draws the
+    /// title bar (winit's `set_decorations`, which sets `_MOTIF_WM_HINTS` on X11 and asks
+    /// Wayland's compositor for client-side decorations), and the painted shadow's margin out
+    /// of its input and its edges (X11). Each only when it changed ([`plan`]).
+    ///
+    /// The outline the user sees stays where it was when the look or the compositor changes
+    /// while MDM runs (X11): it is measured before the change ([`outline`]: the window with the
+    /// window manager's frame round it, or less its painted margin), and once the window
+    /// manager settled the change, the window is put back round it ([`keep_outline`]). Window
+    /// managers differ in what they keep when a frame or a margin comes or goes (the window's
+    /// own box, or its outline), and one that kept a different one each way made the window
+    /// smaller at each switch. At the start (the window not shown yet) and while it is
+    /// maximized, tiled or full screen, nothing is measured.
+    pub fn apply(window: crate::chromeapply::Window, f: &crate::chromeapply::FrameApply) {
+        let ctx = window.ctx;
+        let ppp = f.ppp.max(0.1);
+        let (size, filled, time, held) = ctx.input(|i| {
+            let v = i.viewport();
+            (
+                i.viewport_rect().size() * ppp,
+                v.maximized == Some(true) || v.fullscreen == Some(true),
+                i.time,
+                i.pointer.any_down(),
+            )
+        });
+        let size = [
+            size.x.round().max(0.0) as u32,
+            size.y.round().max(0.0) as u32,
+        ];
+        let m = u32::from(f.shadow_margin);
+        // The band of the margin that still takes the pointer: as wide as MDM's resize areas
+        // reach out of the window (dialogs::csd_input: at least 6 pixels).
+        let grab = if f.resizable {
+            f.widths
+                .iter()
+                .copied()
+                .max()
+                .map_or(0, u32::from)
+                .max(6)
+                .min(m)
+        } else {
+            0
+        };
+        let now = Now {
+            drawn: f.drawn,
+            margin: m,
+            grab,
+            size,
+            filled,
+            time,
+        };
+        let mut last = APPLIED.lock().unwrap_or_else(|e| e.into_inner());
+        let p = plan(*last, now);
+        if let Some(wait) = p.wait {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
+            return;
+        }
+        let mut a = last.unwrap_or(Applied {
+            drawn: now.drawn,
+            margin: now.margin,
+            grab,
+            size,
+            filled,
+            settle: 0.0,
+            kept: None,
+        });
+        if p.restore
+            && let Some(kept) = a.kept.take()
+            && !filled
+            && !a.filled
+            && !held
+        {
+            keep_outline(kept, a.drawn, a.margin);
+        }
+        let changed = last.is_some() && (now.drawn != a.drawn || now.margin != a.margin);
+        let kept = if p.measure && !tiled() {
+            measure(!a.drawn).map(|(window, frame)| Kept {
+                outline: outline_of(window, frame, a.drawn, a.margin),
+                window,
+                frame,
+                margin: a.margin,
+            })
+        } else {
+            None
+        };
+        if p.decorations {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(!now.drawn));
+        }
+        if p.margin {
+            set_margin(m, grab, size);
+        }
+        *last = Some(Applied {
+            drawn: now.drawn,
+            margin: m,
+            grab,
+            size,
+            filled,
+            settle: if changed { time + SETTLE } else { a.settle },
+            kept: if changed { kept } else { None },
+        });
+        if changed {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(SETTLE));
+        }
+    }
+
+    /// The main window's box on the screen (x, y, width, height in pixels: its own window,
+    /// whatever the window manager frames it in) and the window manager's frame round it
+    /// (left, right, top, bottom), read from the X server. The frame is read only where the
+    /// window manager draws it (`decorated`): one may leave the frame it had in
+    /// `_NET_FRAME_EXTENTS` once the decorations are off.
+    fn measure(decorated: bool) -> Option<([i32; 4], [i32; 4])> {
+        let window = super::MAIN_X11_WINDOW.load(Ordering::Relaxed);
+        if window == 0 || super::on_wayland() {
+            return None;
+        }
+        let guard = CONN.lock().unwrap_or_else(|e| e.into_inner());
+        let r = guard.as_ref()?;
+        let at = r
+            .conn
+            .translate_coordinates(window, r.root, 0, 0)
+            .ok()?
+            .reply()
+            .ok()?;
+        let g = r.conn.get_geometry(window).ok()?.reply().ok()?;
+        let frame = if decorated {
+            let v: Vec<u32> = r
+                .conn
+                .get_property(false, window, r.net_frame_extents, AtomEnum::CARDINAL, 0, 4)
+                .ok()?
+                .reply()
+                .ok()?
+                .value32()?
+                .collect();
+            <[u32; 4]>::try_from(v).ok()?.map(|v| v as i32)
+        } else {
+            [0; 4]
+        };
+        Some((
+            [
+                i32::from(at.dst_x),
+                i32::from(at.dst_y),
+                i32::from(g.width),
+                i32::from(g.height),
+            ],
+            frame,
+        ))
+    }
+
+    /// The outline a window shows (x, y, width, height): its box `window` with the window
+    /// manager's `frame` round it (`drawn` false), or less its painted `margin`.
+    fn outline_of(window: [i32; 4], frame: [i32; 4], drawn: bool, margin: u32) -> [i32; 4] {
+        let ([x, y, w, h], [l, r, t, b]) = (window, frame);
+        let m = if drawn { margin as i32 } else { 0 };
+        [x - l + m, y - t + m, w + l + r - 2 * m, h + t + b - 2 * m]
+    }
+
+    /// Whether the window's box moved from `before` to `now` by no more than a change of its
+    /// frame (`frames`, before and after: left, right, top, bottom) and its margin (`margins`)
+    /// can explain: else the user moved or sized it meanwhile, and their place stays.
+    fn moved_by_change(
+        before: [i32; 4],
+        now: [i32; 4],
+        frames: [[i32; 4]; 2],
+        margins: [u32; 2],
+    ) -> bool {
+        let margin = 2 * margins.iter().copied().max().unwrap_or(0) as i32;
+        // Across: the frame's left and right; down: its top and bottom; the margin on both
+        // sides; a pixel of rounding.
+        let across = frames
+            .iter()
+            .map(|f| f[0].abs() + f[1].abs())
+            .max()
+            .unwrap_or(0);
+        let down = frames
+            .iter()
+            .map(|f| f[2].abs() + f[3].abs())
+            .max()
+            .unwrap_or(0);
+        let slack = [across, down, across, down].map(|s| s + margin + 1);
+        (0..4).all(|i| (before[i] - now[i]).abs() <= slack[i])
+    }
+
+    /// Puts the main window back round `kept`'s outline (measured before a change of its
+    /// decorations or margin), now that it has `drawn` decorations and `margin`: placed and
+    /// sized through `_NET_MOVERESIZE_WINDOW` (EWMH; its own box, static gravity) where the
+    /// window manager left it elsewhere, nothing where it kept the outline itself, nor where
+    /// the user moved or sized it meanwhile, nor while it is tiled.
+    fn keep_outline(kept: Kept, drawn: bool, margin: u32) {
+        let Some((window, frame)) = measure(!drawn) else {
+            return;
+        };
+        let now = outline_of(window, frame, drawn, margin);
+        if now
+            .iter()
+            .zip(kept.outline)
+            .all(|(a, b)| (a - b).abs() <= 1)
+        {
+            return;
+        }
+        if !moved_by_change(
+            kept.window,
+            window,
+            [kept.frame, frame],
+            [kept.margin, margin],
+        ) {
+            tracing::debug!(
+                "drawn chrome: moved meanwhile ({:?} to {window:?}), left",
+                kept.window
+            );
+            return;
+        }
+        if tiled()
+            || !WM
+                .get()
+                .and_then(Option::as_ref)
+                .is_some_and(|w| w.move_resize)
+        {
+            return;
+        }
+        let id = super::MAIN_X11_WINDOW.load(Ordering::Relaxed);
+        let [l, r, t, b] = frame;
+        let m = if drawn { margin as i32 } else { 0 };
+        let [x, y, w, h] = kept.outline;
+        let target = [
+            x + l - m,
+            y + t - m,
+            (w - l - r + 2 * m).max(1),
+            (h - t - b + 2 * m).max(1),
+        ];
+        tracing::debug!(
+            "drawn chrome: the outline {:?} kept (it was {now:?})",
+            kept.outline
+        );
+        let guard = CONN.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(c) = guard.as_ref() else {
+            return;
+        };
+        let sent = (|| -> Result<(), Box<dyn std::error::Error>> {
+            use x11rb::protocol::xproto::{ClientMessageEvent, EventMask};
+            // Static gravity (10), x, y, width and height given (bits 8 to 11), from an
+            // application (1 in bits 12 to 15).
+            let flags = 10 | (0b1111 << 8) | (1 << 12);
+            let [x, y, w, h] = target.map(|v| v as u32);
+            let ev = ClientMessageEvent::new(32, id, c.move_resize, [flags, x, y, w, h]);
+            c.conn
+                .send_event(
+                    false,
+                    c.root,
+                    EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+                    ev,
+                )?
+                .check()?;
+            Ok(())
+        })();
+        if let Err(e) = sent {
+            tracing::info!("drawn chrome: the window couldn't be put back ({e})");
+        }
+    }
+
+    /// Whether the window manager has the main window maximized one way only (EWMH's
+    /// `_NET_WM_STATE_MAXIMIZED_VERT` or `_HORZ`: tiled to half the screen, as GNOME's and
+    /// KDE's snapping do on X11): it sizes the window, and a look switch leaves it so.
+    fn tiled() -> bool {
+        let window = super::MAIN_X11_WINDOW.load(Ordering::Relaxed);
+        if window == 0 || super::on_wayland() {
+            return false;
+        }
+        let guard = CONN.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(r) = guard.as_ref() else {
+            return false;
+        };
+        let states: Vec<u32> = r
+            .conn
+            .get_property(false, window, r.wm_state, AtomEnum::ATOM, 0, 64)
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .and_then(|p| p.value32().map(|v| v.collect()))
+            .unwrap_or_default();
+        states.contains(&r.max_vert) != states.contains(&r.max_horz)
+    }
+
+    /// The window manager's frame round the main window as last read (`_NET_FRAME_EXTENTS`:
+    /// left, right, top, bottom, pixels), with egui's input time it was read at.
+    static FRAME_READ: Mutex<Option<(f64, Option<[u32; 4]>)>> = Mutex::new(None);
+
+    /// The main window's outline on the screen, in points (X11): the window less its drawn
+    /// frame's shadow where MDM draws the frame, else the window with the window manager's
+    /// frame round it, read from the X server (again each half second: winit's copy of it
+    /// can keep the frame of before a change of decorations). None on Wayland, before the
+    /// window is known, or when the frame can't be read: the caller keeps egui's.
+    pub fn main_outline(ctx: &egui::Context) -> Option<egui::Rect> {
+        let window = super::MAIN_X11_WINDOW.load(Ordering::Relaxed);
+        if window == 0 || super::on_wayland() {
+            return None;
+        }
+        let (inner, ppp, time) =
+            ctx.input(|i| (i.viewport().inner_rect, i.pixels_per_point, i.time));
+        let inner = inner?;
+        let ppp = ppp.max(0.1);
+        let applied = *APPLIED.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(a) = applied
+            && a.drawn
+        {
+            return Some(inner.shrink(a.margin as f32 / ppp));
+        }
+        let mut read = FRAME_READ.lock().unwrap_or_else(|e| e.into_inner());
+        let frame = match *read {
+            Some((at, frame)) if (0.0..0.5).contains(&(time - at)) => frame,
+            _ => {
+                let guard = CONN.lock().unwrap_or_else(|e| e.into_inner());
+                let r = guard.as_ref()?;
+                let frame = r
+                    .conn
+                    .get_property(false, window, r.net_frame_extents, AtomEnum::CARDINAL, 0, 4)
+                    .ok()
+                    .and_then(|c| c.reply().ok())
+                    .and_then(|p| p.value32().map(|v| v.collect::<Vec<u32>>()))
+                    .and_then(|v| <[u32; 4]>::try_from(v).ok());
+                *read = Some((time, frame));
+                frame
+            }
+        };
+        let [l, r, t, b] = frame?.map(|v| v as f32 / ppp);
+        Some(egui::Rect::from_min_max(
+            inner.min - egui::vec2(l, t),
+            inner.max + egui::vec2(r, b),
+        ))
+    }
+
+    /// Probes the X server once, with the main window (X11 and XWayland; nothing on Wayland,
+    /// where the compositor always composites and decorations are the client's to draw), and
+    /// watches its compositor from a thread of its own, `ctx` repainted when it starts or stops.
+    pub(super) fn start(ctx: &egui::Context) {
+        if super::on_wayland() {
+            let _ = WM.set(None);
+            return;
+        }
+        let probed = probe();
+        match &probed {
+            Ok((wm, shape)) => {
+                INPUT_SHAPE.store(*shape, Ordering::Relaxed);
+                tracing::info!(
+                    "drawn chrome: window manager {:?}, input shapes {shape}",
+                    wm.as_ref()
+                        .map(|w| (&w.name, w.window_menu, w.frame_extents))
+                );
+            }
+            Err(e) => tracing::info!("drawn chrome: the X server couldn't be probed ({e})"),
+        }
+        let _ = WM.set(probed.ok().and_then(|(wm, _)| wm));
+        let ctx = ctx.clone();
+        let _ = std::thread::Builder::new()
+            .name("compositor-watch".into())
+            .spawn(move || {
+                if let Err(e) = watch_compositor(&ctx) {
+                    tracing::info!("drawn chrome: the compositor isn't watched ({e})");
+                }
+            });
+    }
+
+    type Probed = (Option<WindowManager>, bool);
+
+    fn probe() -> Result<Probed, Box<dyn std::error::Error>> {
+        let (conn, screen) = x11rb::rust_connection::RustConnection::connect(None)?;
+        let root = conn.setup().roots.get(screen).ok_or("no such screen")?.root;
+        let atom = |name: &str| -> Result<u32, Box<dyn std::error::Error>> {
+            Ok(conn.intern_atom(false, name.as_bytes())?.reply()?.atom)
+        };
+        let (check, supported, name, utf8) = (
+            atom("_NET_SUPPORTING_WM_CHECK")?,
+            atom("_NET_SUPPORTED")?,
+            atom("_NET_WM_NAME")?,
+            atom("UTF8_STRING")?,
+        );
+        let (show_menu, frame_extents) =
+            (atom("_GTK_SHOW_WINDOW_MENU")?, atom("_GTK_FRAME_EXTENTS")?);
+        let (move_resize, net_frame_extents) =
+            (atom("_NET_MOVERESIZE_WINDOW")?, atom("_NET_FRAME_EXTENTS")?);
+        let (wm_state, max_vert, max_horz) = (
+            atom("_NET_WM_STATE")?,
+            atom("_NET_WM_STATE_MAXIMIZED_VERT")?,
+            atom("_NET_WM_STATE_MAXIMIZED_HORZ")?,
+        );
+        let window = |of: u32| -> Option<u32> {
+            let r = conn
+                .get_property(false, of, check, AtomEnum::WINDOW, 0, 1)
+                .ok()?
+                .reply()
+                .ok()?;
+            r.value32()?.next()
+        };
+        // EWMH: a window manager runs when the root's check window names itself too (a
+        // stale one, left by a window manager that ended, doesn't).
+        let wm = window(root).filter(|w| window(*w) == Some(*w)).map(|w| {
+            let name = conn
+                .get_property(false, w, name, utf8, 0, 256)
+                .ok()
+                .and_then(|c| c.reply().ok())
+                .map(|r| String::from_utf8_lossy(&r.value).into_owned())
+                .unwrap_or_default();
+            let list: Vec<u32> = conn
+                .get_property(false, root, supported, AtomEnum::ATOM, 0, 4096)
+                .ok()
+                .and_then(|c| c.reply().ok())
+                .and_then(|r| r.value32().map(|v| v.collect()))
+                .unwrap_or_default();
+            WindowManager {
+                name,
+                window_menu: list.contains(&show_menu),
+                frame_extents: list.contains(&frame_extents),
+                move_resize: list.contains(&move_resize),
+            }
+        });
+        let shape = {
+            use x11rb::protocol::shape::ConnectionExt as _;
+            conn.extension_information(x11rb::protocol::shape::X11_EXTENSION_NAME)?
+                .is_some()
+                && conn
+                    .shape_query_version()?
+                    .reply()
+                    .is_ok_and(|v| (v.major_version, v.minor_version) >= (1, 1))
+        };
+        *CONN.lock().unwrap_or_else(|e| e.into_inner()) = Some(Requests {
+            conn,
+            root,
+            show_menu,
+            frame_extents,
+            move_resize,
+            net_frame_extents,
+            wm_state,
+            max_vert,
+            max_horz,
+        });
+        Ok((wm, shape))
+    }
+
+    /// Follows the owner of `_NET_WM_CM_S<screen>` (EWMH's compositing manager selection): set
+    /// while a compositor runs, which can start and stop while MDM runs (xfwm4's and Marco's
+    /// switch, KWin's Alt+Shift+F12, picom). XFIXES says each change of owner.
+    fn watch_compositor(ctx: &egui::Context) -> Result<(), Box<dyn std::error::Error>> {
+        use x11rb::protocol::Event;
+        use x11rb::protocol::xfixes::{ConnectionExt as _, SelectionEventMask};
+        let (conn, screen) = x11rb::rust_connection::RustConnection::connect(None)?;
+        let root = conn.setup().roots.get(screen).ok_or("no such screen")?.root;
+        let selection = conn
+            .intern_atom(false, format!("_NET_WM_CM_S{screen}").as_bytes())?
+            .reply()?
+            .atom;
+        let owned = |conn: &x11rb::rust_connection::RustConnection| -> Result<bool, Box<dyn std::error::Error>> {
+            Ok(conn.get_selection_owner(selection)?.reply()?.owner != x11rb::NONE)
+        };
+        let watched = conn
+            .extension_information(x11rb::protocol::xfixes::X11_EXTENSION_NAME)?
+            .is_some()
+            && conn.xfixes_query_version(5, 0)?.reply().is_ok()
+            && conn
+                .xfixes_select_selection_input(
+                    root,
+                    selection,
+                    SelectionEventMask::SET_SELECTION_OWNER
+                        | SelectionEventMask::SELECTION_WINDOW_DESTROY
+                        | SelectionEventMask::SELECTION_CLIENT_CLOSE,
+                )?
+                .check()
+                .is_ok();
+        loop {
+            let now = owned(&conn)?;
+            let was = COMPOSITED.swap(if now { 2 } else { 1 }, Ordering::Relaxed);
+            if was != 0 && (was == 2) != now {
+                tracing::info!(
+                    "drawn chrome: compositor {}",
+                    if now { "on" } else { "off" }
+                );
+            }
+            ctx.request_repaint();
+            if !watched {
+                return Err("XFIXES missing: read once".into());
+            }
+            while !matches!(conn.wait_for_event()?, Event::XfixesSelectionNotify(_)) {}
+        }
+    }
+
+    /// Whether a drawn look may replace the window manager's decorations: always on Wayland
+    /// (the client's to draw); on X11 where a window manager runs (one that honours
+    /// `_MOTIF_WM_HINTS`, which winit sets for an undecorated window: every one tested does).
+    /// Without one, or when a test run asks for the native frame, the native decorations stay.
+    pub fn csd() -> bool {
+        if native_asked() {
+            return false;
+        }
+        super::on_wayland() || WM.get().is_some_and(Option::is_some)
+    }
+
+    /// Whether a compositor composes the window (its transparent pixels show what is under it):
+    /// always on Wayland; on X11 while `_NET_WM_CM_S<screen>` has an owner.
+    pub fn composited() -> bool {
+        super::on_wayland() || COMPOSITED.load(Ordering::Relaxed) == 2
+    }
+
+    /// Whether the window's input can leave a painted shadow's margin out (X11: SHAPE 1.1 and a
+    /// window manager that keeps the margin out of the window's edges, `_GTK_FRAME_EXTENTS`).
+    /// Wayland's `wl_surface.set_input_region` and `xdg_surface.set_window_geometry` aren't
+    /// reachable through winit's window, so there it is false (no shadow, never a margin
+    /// that catches clicks).
+    pub fn input_shape() -> bool {
+        !super::on_wayland()
+            && INPUT_SHAPE.load(Ordering::Relaxed)
+            && WM
+                .get()
+                .and_then(Option::as_ref)
+                .is_some_and(|w| w.frame_extents)
+    }
+
+    /// Opens the window manager's own window menu for the main window at the pointer (X11:
+    /// `_GTK_SHOW_WINDOW_MENU`, as GTK's client-side title bars ask for it); false where it has
+    /// none (the caller shows MDM's own).
+    pub fn show_window_menu() -> bool {
+        let window = super::MAIN_X11_WINDOW.load(Ordering::Relaxed);
+        if window == 0
+            || super::on_wayland()
+            || !WM
+                .get()
+                .and_then(Option::as_ref)
+                .is_some_and(|w| w.window_menu)
+        {
+            return false;
+        }
+        let guard = CONN.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(r) = guard.as_ref() else {
+            return false;
+        };
+        let sent = (|| -> Result<(), Box<dyn std::error::Error>> {
+            use x11rb::protocol::xproto::{ClientMessageEvent, EventMask};
+            // Asked on the button's release (dialogs::csd_input): no press holds the pointer.
+            let p = r.conn.query_pointer(r.root)?.reply()?;
+            // data: the pointer device (unused by the window managers), x, y on the root.
+            let ev = ClientMessageEvent::new(
+                32,
+                window,
+                r.show_menu,
+                [2, p.root_x as u32, p.root_y as u32, 0, 0],
+            );
+            r.conn
+                .send_event(
+                    false,
+                    r.root,
+                    EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+                    ev,
+                )?
+                .check()?;
+            Ok(())
+        })();
+        match sent {
+            Ok(()) => true,
+            Err(e) => {
+                tracing::info!("drawn chrome: the window menu wasn't asked for ({e})");
+                false
+            }
+        }
+    }
+
+    /// The main window's input region for a painted margin (a shadow) `margin` pixels on each
+    /// side, of which a band `grab` pixels wide along the window's edges takes the pointer: x,
+    /// y, width, height inside the window of `size` pixels. None at margin 0: no input shape,
+    /// the X server's own (the whole window, whatever size it takes later). Pure, tested.
+    fn input_rect(margin: u32, grab: u32, size: [u32; 2]) -> Option<[u32; 4]> {
+        if margin == 0 {
+            return None;
+        }
+        let inset = margin.saturating_sub(grab);
+        Some([
+            inset,
+            inset,
+            size[0].saturating_sub(2 * inset),
+            size[1].saturating_sub(2 * inset),
+        ])
+    }
+
+    /// The main window's painted margin (a shadow), `margin` physical pixels on each side: left
+    /// out of its edges as the window manager sees them (`_GTK_FRAME_EXTENTS`) and, but for a
+    /// band `grab` pixels wide along the window's edges where a drag resizes it (as GTK's own
+    /// windows keep), out of its input (SHAPE, [`input_rect`]); 0 takes both away, which gives
+    /// the whole window its input back at any size. `size` is the window's in pixels. X11 only
+    /// ([`input_shape`]). Each request is checked: an error is logged, not left queued.
+    pub fn set_margin(margin: u32, grab: u32, size: [u32; 2]) {
+        let window = super::MAIN_X11_WINDOW.load(Ordering::Relaxed);
+        if window == 0 || !input_shape() {
+            return;
+        }
+        let guard = CONN.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(r) = guard.as_ref() else {
+            return;
+        };
+        let done = (|| -> Result<(), Box<dyn std::error::Error>> {
+            use x11rb::protocol::shape::{self, ConnectionExt as _};
+            use x11rb::protocol::xproto::{ClipOrdering, PropMode, Rectangle};
+            use x11rb::wrapper::ConnectionExt as _;
+            match input_rect(margin, grab, size) {
+                Some([x, y, w, h]) => {
+                    let rect = Rectangle {
+                        x: x.min(i16::MAX as u32) as i16,
+                        y: y.min(i16::MAX as u32) as i16,
+                        width: w.min(u16::MAX as u32) as u16,
+                        height: h.min(u16::MAX as u32) as u16,
+                    };
+                    r.conn
+                        .shape_rectangles(
+                            shape::SO::SET,
+                            shape::SK::INPUT,
+                            ClipOrdering::UNSORTED,
+                            window,
+                            0,
+                            0,
+                            &[rect],
+                        )?
+                        .check()?;
+                    r.conn
+                        .change_property32(
+                            PropMode::REPLACE,
+                            window,
+                            r.frame_extents,
+                            AtomEnum::CARDINAL,
+                            &[margin; 4],
+                        )?
+                        .check()?;
+                }
+                None => {
+                    // SHAPE: a mask of None gives the window back its default region.
+                    r.conn
+                        .shape_mask(shape::SO::SET, shape::SK::INPUT, window, 0, 0, x11rb::NONE)?
+                        .check()?;
+                    r.conn.delete_property(window, r.frame_extents)?.check()?;
+                }
+            }
+            Ok(())
+        })();
+        if let Err(e) = done {
+            tracing::info!("drawn chrome: the shadow's margin wasn't set ({e})");
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        fn now(drawn: bool, margin: u32, size: [u32; 2], time: f64) -> Now {
+            Now {
+                drawn,
+                margin,
+                grab: margin.min(6),
+                size,
+                filled: false,
+                time,
+            }
+        }
+
+        fn after(n: Now, settle: f64) -> Applied {
+            Applied {
+                drawn: n.drawn,
+                margin: n.margin,
+                grab: n.grab,
+                size: n.size,
+                filled: n.filled,
+                settle,
+                kept: None,
+            }
+        }
+
+        /// #3017's review: a margin back to 0 must take the input shape away (no rectangle
+        /// frozen at the size of then), and a shape follows every size while there is one.
+        #[test]
+        fn the_input_shape_goes_with_the_margin_and_follows_the_size() {
+            assert_eq!(input_rect(0, 0, [900, 500]), None);
+            assert_eq!(input_rect(12, 6, [900, 500]), Some([6, 6, 888, 488]));
+            assert_eq!(input_rect(4, 6, [900, 500]), Some([0, 0, 900, 500]));
+            // The first frame: decorations, and the margin only when there is one.
+            let first = plan(None, now(true, 12, [900, 500], 0.0));
+            assert!(first.decorations && first.margin && !first.measure);
+            assert!(!plan(None, now(false, 0, [900, 500], 0.0)).margin);
+            // Drawn to the System look: the margin is set (to 0: the shape removed).
+            let drawn = after(now(true, 12, [900, 500], 0.0), 0.0);
+            let back = plan(Some(drawn), now(false, 0, [900, 500], 1.0));
+            assert!(back.decorations && back.margin && back.measure);
+            // Then the window grows: no shape to follow.
+            let system = after(now(false, 0, [900, 500], 1.0), 1.5);
+            assert_eq!(
+                plan(Some(system), now(false, 0, [1150, 700], 2.0)),
+                Plan::default()
+            );
+            // A margin's shape follows each new size, and a same size sends nothing.
+            assert!(plan(Some(drawn), now(true, 12, [1150, 700], 2.0)).margin);
+            assert_eq!(
+                plan(Some(drawn), now(true, 12, [900, 500], 2.0)),
+                Plan::default()
+            );
+            // Before the last change settled: wait, nothing sent.
+            let p = plan(
+                Some(after(now(true, 12, [900, 500], 0.0), 0.5)),
+                now(true, 12, [950, 500], 0.2),
+            );
+            assert_eq!(p.wait.map(|w| (w * 10.0).round()), Some(3.0));
+            assert!(!p.margin);
+            // Maximized: nothing measured.
+            let mut full = now(true, 0, [1280, 800], 3.0);
+            full.filled = true;
+            assert!(!plan(Some(drawn), full).measure);
+        }
+
+        /// #3017's review: the outline is put back only where the change itself moved the
+        /// window, never over a move or a resize of the user's in the half second after it.
+        #[test]
+        fn the_outline_is_kept_only_over_the_changes_own_move() {
+            let frames = [[5, 5, 27, 5], [0; 4]];
+            // xfwm4: the client kept, moved by its border; KWin: smaller by twice the margin.
+            assert!(moved_by_change(
+                [220, 160, 900, 500],
+                [225, 187, 900, 500],
+                frames,
+                [0, 12]
+            ));
+            assert!(moved_by_change(
+                [220, 160, 924, 524],
+                [232, 172, 900, 500],
+                [[0; 4]; 2],
+                [12, 0]
+            ));
+            // The user dragged it 80 px, or made it 120 px wider.
+            assert!(!moved_by_change(
+                [220, 160, 900, 500],
+                [300, 160, 900, 500],
+                frames,
+                [0, 12]
+            ));
+            assert!(!moved_by_change(
+                [220, 160, 900, 500],
+                [220, 160, 1020, 500],
+                frames,
+                [0, 12]
+            ));
         }
     }
 }
@@ -5605,11 +6608,25 @@ pub fn macos_step_back_if_lifted() {
 #[allow(unsafe_code)]
 pub fn macos_window_miniaturized(title: &str) -> Option<bool> {
     use objc2::msg_send;
+    use objc2::runtime::Bool;
+    let win = macos_titled_window(title)?;
+    // SAFETY: on the main thread (`macos_titled_window` gives a window only there); reads the
+    // window's `isMiniaturized`, changing nothing.
+    let mini: Bool = unsafe { msg_send![win, isMiniaturized] };
+    Some(mini.as_bool())
+}
+
+/// macOS: MDM's titled window named `title` (`[NSApp windows]`, its title compared as
+/// [`crate::i18n::os_text`] gives it), or None: no such window, or off the main thread.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+fn macos_titled_window(title: &str) -> Option<*mut objc2::runtime::AnyObject> {
+    use objc2::msg_send;
     use objc2::runtime::{AnyObject, Bool};
     use objc2_foundation::NSString;
     let want = NSString::from_str(&crate::i18n::os_text(title));
-    // SAFETY: on the main thread (`ns_app`); iterates `[NSApp windows]` and reads the matching
-    // titled window's `isMiniaturized`, changing nothing.
+    // SAFETY: on the main thread (`ns_app`); iterates `[NSApp windows]`, reading each one's style
+    // and title, changing nothing.
     unsafe {
         let app = ns_app()?;
         let windows: *mut AnyObject = msg_send![app, windows];
@@ -5623,6 +6640,7 @@ pub fn macos_window_miniaturized(title: &str) -> Option<bool> {
                 continue;
             }
             let style: usize = msg_send![win, styleMask];
+            // NSWindowStyleMaskTitled = 1 << 0 (skips borderless status bar / internal windows).
             if (style & 1) == 0 {
                 continue;
             }
@@ -5632,8 +6650,7 @@ pub fn macos_window_miniaturized(title: &str) -> Option<bool> {
             }
             let same: Bool = msg_send![win_title, isEqualToString: &*want];
             if same.as_bool() {
-                let mini: Bool = msg_send![win, isMiniaturized];
-                return Some(mini.as_bool());
+                return Some(win);
             }
         }
         None
@@ -8295,5 +9312,248 @@ mod processor_tests {
         assert_eq!(proc_stat_times("cpu 1 2 x 4"), None);
         assert_eq!(proc_stat_times("cpu 1 2"), None);
         assert_eq!(proc_stat_times(""), None);
+    }
+}
+
+// ---- The window's frame on Linux (theme API step 8 builds it here) -----------------------------
+
+/// What a Linux window's session can do with a drawn look's frame (`crate::chromeapply`):
+/// client-side decorations, probed from the session ([`csd::capabilities`]).
+#[cfg(target_os = "linux")]
+pub fn frame_capabilities(window: crate::chromeapply::Window) -> crate::chromeapply::Capabilities {
+    csd::capabilities(window.handle)
+}
+
+/// Give a Linux window the frame MDM asks for: the window manager's decorations off or on, the
+/// painted shadow's margin out of its input ([`csd::apply`]).
+#[cfg(target_os = "linux")]
+pub fn frame_apply(window: crate::chromeapply::Window, f: &crate::chromeapply::FrameApply) {
+    csd::apply(window, f);
+}
+
+// ---- The window's frame on macOS (theme API step 9 builds it here) -----------------------------
+
+/// What a macOS window can do with a drawn look's frame (`crate::chromeapply`, theme API step 9,
+/// experimental as the macOS build is): MDM draws the title bar (AppKit's is hidden: no frame of
+/// its own to draw), AppKit keeps the window titled, so it still resizes it from its edges, rounds
+/// and shadows it ([`frame_apply`]); the window isn't opaque, so the painter leaves its corners'
+/// outside transparent, and AppKit's shadow follows the window's alpha. A double-click on the bar
+/// does what the user set for title bars ([`macos_title_double_click`]).
+#[cfg(target_os = "macos")]
+pub fn frame_capabilities(_window: crate::chromeapply::Window) -> crate::chromeapply::Capabilities {
+    use crate::chromeapply::{Capabilities, Shadow, Shape};
+    Capabilities {
+        csd: true,
+        draws_frame: false,
+        border_over_client: [false; 4],
+        shape: Shape::Alpha,
+        shadow: Shadow::System,
+        system_resizes: true,
+        double_click: macos_title_double_click(),
+    }
+}
+
+/// macOS: the main window isn't opaque now (a drawn look's title bar, [`frame_apply`]).
+#[cfg(target_os = "macos")]
+static MAIN_TRANSPARENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// macOS: whether the main window is cleared to nothing before MDM paints it (lib.rs
+/// `clear_color`): while a theme draws its title bar, so the outside of the corners MDM cuts
+/// (`caption::frame_clip`) shows what is under the window.
+#[cfg(target_os = "macos")]
+pub fn macos_main_transparent() -> bool {
+    MAIN_TRANSPARENT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Give a macOS window the frame MDM asks for: a drawn look's chrome on it, or AppKit's own back
+/// ([`macos_drawn_chrome`]), once each time `f.drawn` changes for that window. `window.handle`
+/// is its NSWindow, or 0 for the main window (found by its title: the app hands the main window
+/// over without a handle). Nothing while the window isn't there yet (the first frames): asked
+/// again at the next.
+#[cfg(target_os = "macos")]
+pub fn frame_apply(window: crate::chromeapply::Window, f: &crate::chromeapply::FrameApply) {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    /// What each window was last given (by its NSWindow): drawn or not.
+    static APPLIED: Mutex<Option<HashMap<isize, bool>>> = Mutex::new(None);
+    let main = window.handle == 0;
+    let id = match window.handle {
+        0 => match macos_titled_window(crate::MAIN_TITLE) {
+            Some(w) => w as isize,
+            None => return,
+        },
+        h => h,
+    };
+    let mut applied = APPLIED.lock().unwrap_or_else(|e| e.into_inner());
+    let applied = applied.get_or_insert_with(HashMap::new);
+    if applied.get(&id) == Some(&f.drawn) {
+        return;
+    }
+    if macos_drawn_chrome(id, f.drawn) {
+        applied.insert(id, f.drawn);
+        if main {
+            MAIN_TRANSPARENT.store(f.drawn, std::sync::atomic::Ordering::Relaxed);
+        }
+        // The content view now starts at the window's top (or below AppKit's bar again): a
+        // frame at the new size.
+        window.ctx.request_repaint();
+    }
+}
+
+/// macOS: the NSWindow `id` if it is still one of MDM's windows (a window
+/// closed since is never touched), else None.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+fn macos_window_by_id(id: isize) -> Option<*mut objc2::runtime::AnyObject> {
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+    // SAFETY: on the main thread (`ns_app`); compares `[NSApp windows]`' pointers with `id`,
+    // never using `id` itself unless it is one of them.
+    unsafe {
+        let app = ns_app()?;
+        let windows: *mut AnyObject = msg_send![app, windows];
+        if windows.is_null() {
+            return None;
+        }
+        let count: usize = msg_send![windows, count];
+        (0..count).find_map(|i| {
+            let w: *mut AnyObject = msg_send![windows, objectAtIndex: i];
+            (!w.is_null() && w as isize == id).then_some(w)
+        })
+    }
+}
+
+/// macOS: a drawn look's chrome on MDM's window `id` (its NSWindow), or AppKit's own back
+/// (`drawn` false: the System look). Drawn, the window stays titled, so AppKit still resizes it
+/// from its edges (winit can't start a resize on macOS: its `drag_resize_window` is unsupported
+/// there), zooms it, rounds and shadows it. Its content view takes the whole window (a full-size
+/// content view), the title bar is transparent with its title and its three buttons (close,
+/// minimize, zoom) hidden, so MDM's bar is the only one seen; and the window isn't opaque, so
+/// what MDM leaves unpainted (the outside of rounded corners: shape Alpha) shows what is behind
+/// it. The shadow is AppKit's, made again from the window's alpha. False when there is no such
+/// window (gone, or off the main thread).
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+fn macos_drawn_chrome(id: isize, drawn: bool) -> bool {
+    use objc2::msg_send;
+    use objc2::runtime::{AnyClass, AnyObject, Bool};
+    use objc2_foundation::{NSPoint, NSRect};
+    /// NSWindowStyleMaskFullSizeContentView.
+    const FULL_SIZE_CONTENT_VIEW: usize = 1 << 15;
+    let Some(win) = macos_window_by_id(id) else {
+        return false;
+    };
+    // SAFETY: on the main thread (`macos_window_by_id` gives a window only there), one of NSApp's
+    // windows; NSWindow's documented setters with their own types (the style mask an
+    // NSUInteger, the title's visibility an NSInteger, a standard button's kind an NSUInteger,
+    // BOOLs, the frame an NSRect, its corner an NSPoint, the content view an NSView the window
+    // keeps), and NSColor's class colours.
+    unsafe {
+        let style: usize = msg_send![win, styleMask];
+        let want = if drawn {
+            style | FULL_SIZE_CONTENT_VIEW
+        } else {
+            style & !FULL_SIZE_CONTENT_VIEW
+        };
+        if want != style {
+            // AppKit keeps the content's rect, so the frame's top moves by the title bar's
+            // height: the window's top-left corner is put back where it was. Else a start in a
+            // drawn look (made with AppKit's bar, then switched) saved its place that much lower,
+            // and the window crept down the screen at every start.
+            let before: NSRect = msg_send![win, frame];
+            let _: () = msg_send![win, setStyleMask: want];
+            let top_left = NSPoint::new(before.origin.x, before.origin.y + before.size.height);
+            let _: () = msg_send![win, setFrameTopLeftPoint: top_left];
+            // A new style mask can leave the window without a first responder, and the keys
+            // then go nowhere until a click (winit's own setter does the same, for that reason).
+            // The content view is the one egui draws in and takes the keys.
+            let view: *mut AnyObject = msg_send![win, contentView];
+            if !view.is_null() {
+                let _: Bool = msg_send![win, makeFirstResponder: view];
+            }
+        }
+        let _: () = msg_send![win, setTitlebarAppearsTransparent: Bool::new(drawn)];
+        // NSWindowTitleHidden = 1, NSWindowTitleVisible = 0.
+        let _: () = msg_send![win, setTitleVisibility: isize::from(drawn)];
+        // NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton: the traffic lights.
+        for kind in 0usize..3 {
+            let button: *mut AnyObject = msg_send![win, standardWindowButton: kind];
+            if !button.is_null() {
+                let _: () = msg_send![button, setHidden: Bool::new(drawn)];
+            }
+        }
+        let _: () = msg_send![win, setOpaque: Bool::new(!drawn)];
+        if let Some(cls) = AnyClass::get(c"NSColor") {
+            let colour: *mut AnyObject = if drawn {
+                msg_send![cls, clearColor]
+            } else {
+                msg_send![cls, windowBackgroundColor]
+            };
+            if !colour.is_null() {
+                let _: () = msg_send![win, setBackgroundColor: colour];
+            }
+        }
+        let _: () = msg_send![win, invalidateShadow];
+    }
+    tracing::info!(
+        "macOS: the title bar is {}",
+        if drawn { "MDM's" } else { "AppKit's" }
+    );
+    true
+}
+
+/// What a double-click on a title bar does, as the user set it on macOS (System Settings →
+/// Desktop & Dock → "Double-click a window's title bar to"): the global default
+/// `AppleActionOnDoubleClick`, read each time (it can change while MDM runs; NSUserDefaults
+/// keeps it in memory).
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+fn macos_title_double_click() -> crate::chromeapply::DoubleClick {
+    use objc2::msg_send;
+    use objc2::runtime::{AnyClass, AnyObject};
+    use objc2_foundation::NSString;
+    let key = NSString::from_str("AppleActionOnDoubleClick");
+    // SAFETY: NSUserDefaults' class method and `stringForKey:`, which gives an NSString or nil
+    // (NSUserDefaults is safe to read from any thread).
+    let action = unsafe {
+        AnyClass::get(c"NSUserDefaults").and_then(|cls| {
+            let defaults: *mut AnyObject = msg_send![cls, standardUserDefaults];
+            if defaults.is_null() {
+                return None;
+            }
+            let value: *const NSString = msg_send![defaults, stringForKey: &*key];
+            value.as_ref().map(|s| s.to_string())
+        })
+    };
+    mac_double_click(action.as_deref())
+}
+
+/// `AppleActionOnDoubleClick`'s value read: "Minimize" minimizes, "None" does nothing, and
+/// "Maximize" (shown as Zoom), "Fill" (macOS 15) or no setting zoom (egui's Maximized: AppKit's
+/// zoom).
+#[cfg(any(target_os = "macos", test))]
+fn mac_double_click(value: Option<&str>) -> crate::chromeapply::DoubleClick {
+    use crate::chromeapply::DoubleClick;
+    match value {
+        Some("Minimize") => DoubleClick::Minimize,
+        Some("None") => DoubleClick::Nothing,
+        _ => DoubleClick::Maximize,
+    }
+}
+
+#[cfg(test)]
+mod mac_chrome_tests {
+    use super::*;
+
+    /// macOS's title-bar double-click setting, read as its System Settings choices: Zoom (and
+    /// Fill, and nothing set) maximize, Minimize minimizes, Do Nothing does nothing.
+    #[test]
+    fn a_title_bar_double_click_follows_the_macos_setting() {
+        use crate::chromeapply::DoubleClick;
+        assert_eq!(mac_double_click(Some("Minimize")), DoubleClick::Minimize);
+        assert_eq!(mac_double_click(Some("None")), DoubleClick::Nothing);
+        assert_eq!(mac_double_click(Some("Maximize")), DoubleClick::Maximize);
+        assert_eq!(mac_double_click(Some("Fill")), DoubleClick::Maximize);
+        assert_eq!(mac_double_click(None), DoubleClick::Maximize);
     }
 }

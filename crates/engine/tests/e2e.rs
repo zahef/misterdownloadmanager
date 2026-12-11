@@ -1127,6 +1127,186 @@ async fn respects_server_connection_limit() {
     assert!(log.iter().any(|e| e.outcome == "fault:max_conns"));
 }
 
+/// Start a download of `path` from `s` into `dir`.
+fn start_in(s: &LabServer, path: &str, dir: &std::path::Path, opts: Options) -> Download {
+    let req = Request {
+        url: s.url(path).parse().unwrap(),
+        headers: Default::default(),
+        dest: Destination::Dir(dir.to_owned()),
+    };
+    Download::start(req, opts)
+}
+
+/// Its connections receiving data now.
+fn receiving(dl: &Download) -> usize {
+    dl.snapshot()
+        .connections
+        .iter()
+        .filter(|c| matches!(c.status, mdm_engine::download::ConnStatus::Receiving))
+        .count()
+}
+
+/// Wait (at most 20 s) until `done` holds, polling every 20 ms.
+async fn until(what: &str, mut done: impl FnMut() -> bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !done() {
+        assert!(std::time::Instant::now() < deadline, "{what}");
+        // sleep-ok: the pause between polls of the condition, under a deadline.
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
+/// #2730 (the Android smoke test): four downloads from a server that allows four connections
+/// to each visitor (`max_conns=4`) hold every one of them, and a fifth download's first request
+/// is refused (503) for longer than its retries used to last. The connections the server is
+/// busy with are MDM's own: the fifth waits until one of them ends, then downloads, instead of
+/// failing "server busy" after a few tries (1, 2, 4, 8 s apart).
+#[tokio::test]
+async fn a_server_busy_with_our_own_downloads_is_waited_for() {
+    let s = server("rate=1M&max_conns=4").await;
+    let one = Options {
+        max_connections: 1,
+        ..fast_opts()
+    };
+    let dirs: Vec<_> = (0..5).map(|_| tempfile::tempdir().unwrap()).collect();
+    // About 3 s each at 1 MiB/s: far longer than the fifth's old retries (about 0.75 s here).
+    let holders: Vec<_> = (0..4u64)
+        .map(|i| {
+            let path = format!("/gen/3M/hold{i}.bin?seed={}", 60 + i);
+            start_in(&s, &path, dirs[i as usize].path(), one.clone())
+        })
+        .collect();
+    until("the four downloads hold every slot", || {
+        holders.iter().map(receiving).sum::<usize>() == 4
+    })
+    .await;
+    let fifth = start_in(&s, "/gen/1M/fifth.bin?seed=64", dirs[4].path(), one.clone());
+    let out = match fifth.wait().await {
+        Ok(out) => out,
+        Err(e) => panic!(
+            "the fifth download failed while the server was busy with our own four: {e}; log: {:?}",
+            s.log()
+                .iter()
+                .filter(|e| e.path.contains("fifth"))
+                .map(|e| (e.status, e.t_start_ms, &e.outcome))
+                .collect::<Vec<_>>()
+        ),
+    };
+    assert_eq!(
+        content_len(&out.path, 64),
+        Some(1 << 20),
+        "content mismatch"
+    );
+    for h in holders {
+        h.wait().await.expect("the four holders finish");
+    }
+    assert!(
+        s.log()
+            .iter()
+            .any(|e| e.path.contains("fifth") && e.outcome == "fault:max_conns"),
+        "the fifth was refused while the four held the slots"
+    );
+}
+
+/// #2730: a download's extra connection is refused (503) because another of our downloads holds
+/// the server's other slots. The download goes on with the connection it has, and its extra
+/// part joins once the other download ends, instead of giving up after a few tries. The
+/// refusals don't teach the host a lower connection count for later downloads: the server
+/// allows four, and four of ours were open when it refused.
+#[tokio::test]
+async fn a_refused_extra_part_joins_when_our_other_download_ends() {
+    let s = server("rate=1M&max_conns=4").await;
+    let limits = Arc::new(mdm_engine::hosts::HostLimits::default());
+    let base = Options {
+        host_limits: Some(limits.clone()),
+        ..fast_opts()
+    };
+    let (dir_y, dir_x) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    // Y: three connections of 2 MiB each, about 2 s at 1 MiB/s once all three receive: longer
+    // than the extra connection's old retries (about 0.75 s here).
+    let y = start_in(
+        &s,
+        "/gen/6M/other.bin?seed=70",
+        dir_y.path(),
+        Options {
+            max_connections: 3,
+            ..base.clone()
+        },
+    );
+    until("the other download holds three slots", || {
+        receiving(&y) == 3
+    })
+    .await;
+    // X: 8 MiB, two connections wanted; alone, its one connection takes about 8 s.
+    let x = start_in(
+        &s,
+        "/gen/8M/long.bin?seed=71",
+        dir_x.path(),
+        Options {
+            max_connections: 2,
+            ..base.clone()
+        },
+    );
+    y.wait().await.expect("the other download finishes");
+    let out = x.wait().await.expect("the long download finishes");
+    assert_eq!(
+        content_len(&out.path, 71),
+        Some(8 << 20),
+        "content mismatch"
+    );
+    tokio::time::timeout(SETTLE, s.settled())
+        .await
+        .expect("every request ends");
+    let ours: Vec<LogEntry> = s
+        .log()
+        .into_iter()
+        .filter(|e| e.path.contains("long"))
+        .collect();
+    let refused = ours
+        .iter()
+        .filter(|e| e.outcome == "fault:max_conns")
+        .count();
+    let served: Vec<LogEntry> = ours.iter().filter(|e| e.status != 503).cloned().collect();
+    assert!(
+        refused > 0 && max_concurrent(&served) == 2,
+        "refused {refused} times, then a second connection joined: {:?}",
+        ours.iter()
+            .map(|e| (e.status, e.t_start_ms, e.t_end_ms, &e.outcome))
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        limits.cap("127.0.0.1").is_none_or(|c| c >= 4),
+        "a lower count learned for later downloads: {:?}",
+        limits.learned()
+    );
+}
+
+/// #2730: a busy server's Retry-After is waited out (seconds, or an HTTP date), however short
+/// the download's own retry delay.
+#[tokio::test]
+async fn a_busy_servers_retry_after_is_waited_out() {
+    for (wait, seed) in [("2", 72), ("date:3", 73)] {
+        let s = server(&format!("fail_first=1&retry_after={wait}")).await;
+        let (log, _) = fetch(&s, &format!("/gen/256K?seed={seed}"), seed, fast_opts()).await;
+        let busy = log
+            .iter()
+            .find(|e| e.outcome == "fault:fail_first")
+            .expect("the first answer was busy");
+        let next = log
+            .iter()
+            .filter(|e| e.t_start_ms > busy.t_start_ms)
+            .map(|e| e.t_start_ms)
+            .min()
+            .expect("asked again");
+        // An HTTP date has whole seconds: "3 s ahead" can be 2.0 s after the answer.
+        assert!(
+            next - busy.t_start_ms >= 1900,
+            "Retry-After {wait}: asked again {} ms after the busy answer",
+            next - busy.t_start_ms
+        );
+    }
+}
+
 #[tokio::test]
 async fn no_range_server_uses_one_connection() {
     // Rate-limited: unlimited, the 200 sent to a range attempt can fit whole into the socket

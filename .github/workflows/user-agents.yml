@@ -129,8 +129,17 @@ jobs:
             echo "yt-dlp checksum $got, expected $SUM" >&2
             exit 1
           fi
+          # unzip where the runner has it: it keeps the programs' executable bits and symlinks,
+          # which macOS's yt-dlp_macos.zip needs. The Windows runner's Git Bash stopped shipping
+          # unzip (12-10: "unzip: command not found"); there the job's own Python unpacks it
+          # (Windows needs neither).
           case "$ASSET" in
-            *.zip) unzip -q "$dir/$ASSET" -d "$dir" ;;
+            *.zip)
+              if command -v unzip >/dev/null; then
+                unzip -q "$dir/$ASSET" -d "$dir"
+              else
+                "$PY" -I -m zipfile -e "$dir/$ASSET" "$dir"
+              fi ;;
             *) chmod +x "$dir/$ASSET" ;;
           esac
 

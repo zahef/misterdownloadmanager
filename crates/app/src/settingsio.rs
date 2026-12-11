@@ -1731,7 +1731,7 @@ mod tests {
             drop_target_pos: Some((1, 2)),
             grabber_size: Some([1, 2]),
             scheduler_size: Some([1, 2]),
-            column_widths: [("t".to_owned(), vec![1, 2])].into(),
+            column_widths: vec![("sched-files".into(), vec![300, 60, 80, 70])],
             file_info_width: Some(1),
             torrent_associations: Some(true),
             language: Some("de".into()),

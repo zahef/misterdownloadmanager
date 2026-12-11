@@ -432,6 +432,10 @@ pub struct Settings {
     /// taskbar, and doesn't take the focus. Only when `show_progress` is on; a list from before
     /// has neither it nor the choice: it opens normally.
     pub show_progress_minimized: bool,
+    /// The same dialog's "Stack download windows in a corner of the screen" (#3020): progress
+    /// and Download complete windows open in a stack in the bottom corner of the main window's
+    /// screen. Off, they open over the main window as before. On.
+    pub stack_download_windows: bool,
     /// The progress window's details (connections, segments; a torrent's tabs) as Show / Hide
     /// details last left them (#2759 in #2739): the next window opens so, after a restart too.
     /// Shown.
@@ -706,9 +710,9 @@ pub struct Settings {
     /// The Scheduler's window as the user last sized it: its client, width and height in the
     /// layout's points. None: IDM's.
     pub scheduler_size: Option<[u32; 2]>,
-    /// Each table's column widths as the user last left them (#3000, `crate::table`), by
-    /// table, in the layout's points. A table not here has its own.
-    pub column_widths: std::collections::BTreeMap<String, Vec<u32>>,
+    /// The tables' column widths as the user left them (#3000; columns.rs): each table's name
+    /// and its widths in the layout's points. A table not listed has its defaults.
+    pub column_widths: Vec<(String, Vec<u32>)>,
     /// Download File Info's width as the user last left it (#2488): its client's, in the layout's
     /// points. None: its least (IDM's).
     pub file_info_width: Option<u32>,
@@ -870,6 +874,7 @@ impl Default for Settings {
             show_start_dialog: true,
             show_progress: true,
             show_progress_minimized: false,
+            stack_download_windows: true,
             progress_details: true,
             only_add_to_queue: false,
             start_immediately: true,
@@ -971,7 +976,7 @@ impl Default for Settings {
             grabber_hide_pages: true,
             grabber_size: None,
             scheduler_size: None,
-            column_widths: Default::default(),
+            column_widths: Vec::new(),
             file_info_width: None,
             grabber_depth: 3,
             grabber_types: String::new(),
@@ -2011,6 +2016,23 @@ mod tests {
         };
         let again: Settings = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
         assert!(again.show_progress && again.show_progress_minimized);
+    }
+
+    /// #3020: download windows stack in a corner unless turned off; a settings file from before
+    /// has no word on it (on), and off is saved as off.
+    #[test]
+    fn download_windows_stack_until_turned_off() {
+        use super::Settings;
+        assert!(Settings::default().stack_download_windows);
+        let old: Settings =
+            serde_json::from_value(serde_json::json!({ "show_progress": true })).unwrap();
+        assert!(old.stack_download_windows);
+        let s = Settings {
+            stack_download_windows: false,
+            ..Settings::default()
+        };
+        let again: Settings = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
+        assert!(!again.stack_download_windows);
     }
 
     /// #668: the User-Agent for links added by hand is the default browser's unless one is set.

@@ -2,9 +2,10 @@
 //! with IDM's header behaviour: drag a header to reorder columns, drag a border to resize, click
 //! to sort, right-click to choose columns.
 
-use egui::{Color32, CursorIcon, Pos2, Rect, Sense, Ui, pos2};
+use egui::{Color32, Pos2, Rect, Sense, Ui, pos2};
 
 use crate::chrome::{IconKey, ShellIcons};
+use crate::columns;
 use crate::scrollbar;
 use crate::selection::Pick;
 use crate::theme::themed;
@@ -174,9 +175,7 @@ const DEFAULT_VISIBLE: [bool; COLS] = [
     false,
 ];
 
-const MIN_WIDTH: f32 = 16.0;
-/// How far from a separator a press grabs it for resizing.
-const GRIP: f32 = 4.0;
+use crate::columns::MIN_WIDTH;
 /// Pointer travel before a header press becomes a column drag, and a press on a row a drag of its
 /// files out of the list.
 const DRAG_START: f32 = 5.0;
@@ -222,14 +221,9 @@ pub fn matches(st: &ListState, row: &Row) -> bool {
     })
 }
 
+/// A press on a header, and the move it becomes (a border's drag is [`columns::Resize`]).
 #[derive(Clone, Copy)]
 enum HeaderDrag {
-    /// Resizing column `col` (data slot) from `width` at pointer `x0`.
-    Resize {
-        col: usize,
-        width: f32,
-        x0: f32,
-    },
     /// A press on column `col` at `x0`; becomes a move once it travels.
     Press {
         col: usize,
@@ -253,6 +247,8 @@ pub struct ListState {
     /// Horizontal scroll in px.
     pub hscroll: f32,
     drag: Option<HeaderDrag>,
+    /// A column border being dragged (the shared header borders, columns.rs).
+    resize: Option<columns::Resize>,
     /// The list has the keys: the selection in its colour (grey while it hasn't).
     focused: bool,
     /// Bring this row into view on the next frame (Find).
@@ -289,6 +285,7 @@ impl Default for ListState {
             scroll: 0.0,
             hscroll: 0.0,
             drag: None,
+            resize: None,
             // The list has the keys from the start (as Explorer's does), not after a click.
             focused: true,
             scroll_to: None,
@@ -743,65 +740,50 @@ pub fn show(
     );
     let pointer = ui.ctx().pointer_interact_pos().map(english);
     let cols = spans(st);
-    let near_sep = |x: f32| {
-        cols.iter()
-            .find(|(_, _, x1)| (x - (x1 + 0.5)).abs() <= GRIP)
-            .map(|s| s.0)
-    };
-    if let Some(pp) = hresp.hover_pos().map(english)
-        && near_sep(pp.x).is_some()
-    {
-        ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
+    // Its borders (the shared piece, columns.rs): a drag resizes, a double-click fits the column
+    // to the widest of its title and cells (as in Explorer).
+    let borders = columns::borders(
+        ui,
+        "downloads",
+        &hresp,
+        &cols,
+        &mut st.widths,
+        &mut st.resize,
+        |col| fit_width(&p, &font, col, rows),
+    );
+    if let Some(col) = borders.changed() {
+        st.status_fits &= col != STATUS;
     }
-    // Resize or move is decided where the button went down: a drag is only recognised after the
-    // pointer has travelled a few pixels, by then off a border's grip (user report 2026-10-29:
-    // dragging a border moved the column instead of resizing it).
+    if borders.fitted.is_some() {
+        st.drag = None;
+    }
+    // A press off a border may become a move. Resize or move is decided where the button went
+    // down: a drag is only recognised after the pointer has travelled a few pixels, by then off a
+    // border's grip (user report 2026-10-29: dragging a border moved the column instead of
+    // resizing it).
     if hresp.drag_started()
+        && !borders.started
         && let Some(pp) = ui
             .input(|i| i.pointer.press_origin())
             .map(english)
             .or(pointer)
     {
-        st.drag = match near_sep(pp.x) {
-            Some(col) => Some(HeaderDrag::Resize {
-                col,
-                width: st.widths[col],
+        st.drag = cols
+            .iter()
+            .find(|(_, x0, x1)| pp.x >= *x0 && pp.x <= *x1)
+            .map(|(col, _, _)| HeaderDrag::Press {
+                col: *col,
                 x0: pp.x,
-            }),
-            None => cols
-                .iter()
-                .find(|(_, x0, x1)| pp.x >= *x0 && pp.x <= *x1)
-                .map(|(col, _, _)| HeaderDrag::Press {
-                    col: *col,
-                    x0: pp.x,
-                }),
-        };
+            });
     }
-    if let (Some(drag), Some(pp)) = (st.drag, pointer) {
-        match drag {
-            HeaderDrag::Resize { col, width, x0 } => {
-                ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
-                st.widths[col] = (width + pp.x - x0).round().max(MIN_WIDTH);
-                st.status_fits &= col != STATUS;
-            }
-            HeaderDrag::Press { col, x0 } if (pp.x - x0).abs() >= DRAG_START => {
-                let start = cols.iter().find(|s| s.0 == col).map_or(x0, |s| s.1);
-                st.drag = Some(HeaderDrag::Move {
-                    col,
-                    grab: x0 - start,
-                });
-            }
-            _ => {}
-        }
-    }
-    // A double-click on a border fits the column to the widest of its title and cells (as in
-    // Explorer).
-    if hresp.double_clicked()
-        && let Some(col) = pointer.and_then(|pp| near_sep(pp.x))
+    if let (Some(HeaderDrag::Press { col, x0 }), Some(pp)) = (st.drag, pointer)
+        && (pp.x - x0).abs() >= DRAG_START
     {
-        st.widths[col] = fit_width(&p, &font, col, rows);
-        st.status_fits &= col != STATUS;
-        st.drag = None;
+        let start = cols.iter().find(|s| s.0 == col).map_or(x0, |s| s.1);
+        st.drag = Some(HeaderDrag::Move {
+            col,
+            grab: x0 - start,
+        });
     }
     if hresp.drag_stopped() {
         if let (Some(HeaderDrag::Move { col, .. }), Some(pp)) = (st.drag, pointer) {
@@ -833,7 +815,7 @@ pub fn show(
     if hresp.clicked()
         && funnel_click.is_none()
         && let Some(pp) = pointer
-        && near_sep(pp.x).is_none()
+        && columns::border_at(&cols, pp.x).is_none()
         && let Some((col, ..)) = cols.iter().find(|(_, x0, x1)| pp.x >= *x0 && pp.x <= *x1)
     {
         // Ascending → descending → unsorted (order of addition).
@@ -858,7 +840,7 @@ pub fn show(
         let hovered = hresp
             .hover_pos()
             .map(english)
-            .is_some_and(|h| h.x >= *x0 && h.x <= *x1 && st.drag.is_none());
+            .is_some_and(|h| h.x >= *x0 && h.x <= *x1 && st.drag.is_none() && st.resize.is_none());
         // The column under the pointer, and pressed while the mouse button is held on it (as
         // Windows' headers); the shared tint (winui::subtle_fill).
         let state = match (hovered, hresp.is_pointer_button_down_on()) {
@@ -927,7 +909,7 @@ pub fn show(
         let full = crate::i18n::tc("column", TITLES[*c]);
         let label = winui::ellipsize(&p, &font, full, x1 - x0 - 10.0 - arrow_room);
         // A cut title shows whole under the pointer; the one-letter Q says what it is.
-        if hovered && st.drag.is_none() {
+        if hovered {
             let tip = if TITLES[*c] == "Q" {
                 // i18n: tooltip of the narrow "Q" column's title
                 Some(crate::i18n::tc("column", "Queue"))
@@ -942,7 +924,14 @@ pub fn show(
             *x0..=*x1,
             ct..=ct + header_h(),
         )));
-        text_font(&clip, font.clone(), x0 + 6.0, ct + 15.0, &label, TEXT());
+        text_font(
+            &clip,
+            font.clone(),
+            x0 + 6.0,
+            ct + columns::TITLE_BASELINE,
+            &label,
+            TEXT(),
+        );
     }
 
     // ---- body ------------------------------------------------------------------------------
@@ -1318,7 +1307,7 @@ pub fn show(
             &top,
             font.clone(),
             ghost.left() + 6.0,
-            ct + 15.0,
+            ct + columns::TITLE_BASELINE,
             crate::i18n::tc("column", TITLES[col]),
             TEXT(),
         );

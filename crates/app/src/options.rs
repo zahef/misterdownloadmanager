@@ -81,9 +81,13 @@ enum Sub {
     Panels(bool, PanelSize, u16, String, String),
     /// General → Keys...: (also take the files the browser would open).
     Keys(bool),
-    /// Downloads → Customize "Download progress" dialog → Edit... (#1041, #1966): (show it
-    /// when a download starts, starts it minimized).
-    Progress { show: bool, minimized: bool },
+    /// Downloads → Customize "Download progress" dialog → Edit... (#1041, #1966, #3020): (show
+    /// it when a download starts, starts it minimized, download windows stack in a corner).
+    Progress {
+        show: bool,
+        minimized: bool,
+        stack: bool,
+    },
     /// General → Test browser integration...: the checks, read beside the window (#1218) when it
     /// opened, and again once a Set it up finished.
     Test(crate::extension::Tester),
@@ -574,6 +578,7 @@ impl OptionsDialog {
                 self.sub = Some(Sub::Progress {
                     show: self.s.show_progress,
                     minimized: self.s.show_progress_minimized,
+                    stack: self.s.stack_download_windows,
                 })
             }
             "keys" => self.sub = Some(Sub::Keys(self.s.capture_opened)),
@@ -2380,6 +2385,7 @@ impl OptionsDialog {
             self.sub = Some(Sub::Progress {
                 show: self.s.show_progress,
                 minimized: self.s.show_progress_minimized,
+                stack: self.s.stack_download_windows,
             });
         }
         let s = &mut self.s;
@@ -4435,51 +4441,40 @@ impl OptionsDialog {
         list_frame(&p, list_on_screen);
         let list = winui::rect(list_on_screen);
         let head_y = list.top() + 1.0;
-        // Its header: the shared table's (#3000), resizable, its widths kept.
-        let heads = [
-            // i18n: column title: the event a sound plays for
-            crate::table::Col::new(crate::i18n::t("Event"), o.x + 224.0 - (list.left() + 1.0))
-                .inset(7.0),
-            crate::table::Col::new(
-                crate::i18n::t("Sound file"),
-                list.right() - 1.0 - (o.x + 224.0),
-            )
-            .inset(7.0),
-        ];
-        let fit = |c: usize| {
-            let widest = self
-                .s
-                .sounds
-                .iter()
-                .enumerate()
-                .map(|(i, (_, file))| match c {
-                    0 => winui::text_width(&p, crate::i18n::t(SOUND_EVENTS[i])) + 26.0,
-                    _ => {
-                        let name = std::path::Path::new(file.as_str())
-                            .file_name()
-                            .map(|n| n.to_string_lossy().into_owned())
-                            .unwrap_or_default();
-                        winui::text_width(&p, &name) + 11.0
-                    }
-                })
-                .fold(0.0, f32::max);
-            Some(widest.max(winui::text_width(&p, heads[c].title) + 10.0))
+        let file_name = |file: &str| {
+            std::path::Path::new(file)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
         };
-        let at = crate::table::header(
-            ui,
-            &p,
-            Rect::from_min_max(
-                pos2(list.left() + 1.0, head_y),
-                pos2(list.right() - 1.0, head_y + 23.0),
-            ),
-            head_y + 16.0,
-            "options-sounds",
-            &heads,
-            LIGHT_TEXT(),
-            winui::HEADER_LINE(),
-            fit,
+        // The shared table's header (columns.rs, #3000): Event, then Sound file.
+        let titles = [
+            // The column titles: the event a sound plays for, and its file.
+            crate::i18n::t("Event"),
+            crate::i18n::t("Sound file"),
+        ];
+        let head = Rect::from_min_max(
+            pos2(list.left() + 1.0, head_y),
+            pos2(list.right() - 1.0, head_y + 24.0),
         );
-        let (event_col, file_col) = (at[0], at[1]);
+        let event_w = o.x + 225.0 - head.left();
+        let cols = crate::columns::Table {
+            key: "opt-sounds",
+            head,
+            titles: &titles,
+            defaults: &[event_w, head.right() - head.left() - event_w],
+        }
+        .show(ui, |c| {
+            if c == 0 {
+                let events: Vec<&str> = SOUND_EVENTS.iter().map(|e| crate::i18n::t(e)).collect();
+                // After its box.
+                crate::columns::fit_texts(&p, titles[0], 23.0, events)
+            } else {
+                let names: Vec<String> = self.s.sounds.iter().map(|(_, f)| file_name(f)).collect();
+                crate::columns::fit_texts(&p, titles[1], 7.0, names.iter().map(String::as_str))
+            }
+        });
+        let ((x0, x1), (y0, y1)) = (cols[0], cols[1]);
         // The events: the shared row list under the header (its frame on the list's). Space
         // ticks one, a double-click or Enter chooses its file, Delete clears it.
         let body = Rect::from_min_max(
@@ -4499,47 +4494,37 @@ impl OptionsDialog {
             |ui, clip, i, row, look| {
                 let top = row.top();
                 fill(clip, row.left(), top + 16.0, row.right(), top + 16.0, grid);
-                fill(
-                    clip,
-                    event_col.1 + 1.0,
-                    top,
-                    event_col.1 + 1.0,
-                    top + 16.0,
-                    grid,
-                );
+                fill(clip, x1 + 1.0, top, x1 + 1.0, top + 16.0, grid);
                 let (on, file) = &mut sounds[i];
                 let event = crate::i18n::t(SOUND_EVENTS[i]);
                 look.name = event.to_owned();
-                winui::row_check(
-                    ui,
-                    clip,
-                    pos2(event_col.0 + 5.0, top + 2.0),
-                    on,
-                    event,
-                    ("sound", i),
-                );
+                winui::row_check(ui, clip, pos2(x0 + 5.0, top + 2.0), on, event, ("sound", i));
+                // Each cut to its own column.
+                let cell = |a: f32, b: f32| {
+                    clip.with_clip_rect(
+                        winui::rect(Rect::from_min_max(pos2(a, top), pos2(b, top + 16.0)))
+                            .intersect(clip.clip_rect()),
+                    )
+                };
                 winui::fit(
                     ui,
-                    clip,
-                    event_col.0 + 23.0,
+                    &cell(x0, x1),
+                    x0 + 23.0,
                     top + 12.0,
                     event,
                     look.ink,
-                    event_col.1 - 3.0,
+                    x1 - 3.0,
                     ("sound-event", i),
                 );
-                let name = std::path::Path::new(file.as_str())
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
+                let name = file_name(file);
                 let drawn = winui::fit(
                     ui,
-                    clip,
-                    file_col.0 + 7.0,
+                    &cell(y0, y1),
+                    y0 + 6.0,
                     top + 12.0,
                     &name,
                     look.ink,
-                    (file_col.1 - 4.0).min(row.right() - 4.0),
+                    y1.min(row.right()) - 3.0,
                     ("sound-file", i),
                 );
                 // The whole path on hover (the name alone says little).
@@ -6753,22 +6738,30 @@ impl OptionsDialog {
             Sub::Progress {
                 mut show,
                 mut minimized,
+                mut stack,
             } => {
                 let out = window(
                     ctx,
                     "opt-progress",
                     // i18n: window title: Options → Downloads → Edit... (the progress window's settings)
                     "Download progress dialog",
-                    [400.0, 196.0],
+                    [400.0, 242.0],
                     false,
                     LIGHT_BG(),
-                    |ui, o| progress_dialog(ui, o, &mut show, &mut minimized),
+                    |ui, o| progress_dialog(ui, o, &mut show, &mut minimized, &mut stack),
                 );
                 match out {
-                    Outcome::Open => self.sub = Some(Sub::Progress { show, minimized }),
+                    Outcome::Open => {
+                        self.sub = Some(Sub::Progress {
+                            show,
+                            minimized,
+                            stack,
+                        })
+                    }
                     Outcome::Done(()) => {
                         self.s.show_progress = show;
                         self.s.show_progress_minimized = minimized;
+                        self.s.stack_download_windows = stack;
                     }
                     Outcome::Closed => {}
                 }
@@ -7645,8 +7638,15 @@ fn read_sites_file(path: &std::path::Path) -> std::io::Result<String> {
 
 /// Downloads → Customize "Download progress" dialog → Edit... (#1041): whether a download's
 /// progress window opens when it starts, minimized or not (#1966), and where to find it when it
-/// doesn't.
-fn progress_dialog(ui: &mut Ui, o: Pos2, show: &mut bool, minimized: &mut bool) -> Outcome<()> {
+/// doesn't; and whether download windows (progress, Download complete) open stacked in a corner
+/// of the screen or over the main window (#3020).
+fn progress_dialog(
+    ui: &mut Ui,
+    o: Pos2,
+    show: &mut bool,
+    minimized: &mut bool,
+    stack: &mut bool,
+) -> Outcome<()> {
     let p = ui.painter().clone();
     let mut choice = match (*show, *minimized) {
         (false, _) => 2,
@@ -7712,7 +7712,15 @@ fn progress_dialog(ui: &mut Ui, o: Pos2, show: &mut bool, minimized: &mut bool) 
             14.0,
         );
     }
-    ok_cancel(ui, o, 232.0, 164.0, true)
+    // i18n: Options → Downloads → Edit...: progress and Download complete windows open one beside the other in the bottom corner of the screen, not over the main window
+    winui::checkbox_light(
+        ui,
+        o + vec2(14.0, 178.0),
+        stack,
+        "Stack download windows in a corner of the screen",
+        true,
+    );
+    ok_cancel(ui, o, 232.0, 210.0, true)
 }
 
 pub(crate) fn ok_cancel(ui: &mut Ui, o: Pos2, x: f32, y: f32, valid: bool) -> Outcome<()> {
@@ -8307,17 +8315,20 @@ fn report_body(rc: Rect) -> Rect {
     ))
 }
 
-/// A report list's frame and its header (25 px, `cols` are (title, right edge in client x)):
-/// the list's English left edge, the rect its rows take, for [`winui::row_list`], and each
-/// column's right edge (English) as the user left it. The header is the shared table's (#3000):
-/// a column's line dragged resizes it, double-clicked fits it (`fit(c)`, its widest cell).
+/// A report list's frame and its header (25 px, `cols` are (title, right edge in client x) as
+/// they first are): the shared table's (columns.rs), so its borders resize, a double-click fits
+/// a column to `cells` (row and column: where its text starts in the cell, and the text), and
+/// the widths are kept under `id`. Returns the
+/// list's English left edge, the rect its rows take (for [`winui::row_list`]) and each column's
+/// right edge now (English: its divider's pixel column).
 fn report_head(
     ui: &mut Ui,
     o: Pos2,
     rc: Rect,
     cols: &[(&str, f32)],
     id: &str,
-    fit: impl Fn(usize) -> Option<f32>,
+    cells: &dyn Fn(usize, usize) -> Option<(f32, String)>,
+    rows: usize,
 ) -> (f32, Rect, Vec<f32>) {
     let p = ui.painter().clone();
     list_frame(&p, rc);
@@ -8325,33 +8336,34 @@ fn report_head(
     let rc = winui::rect(rc);
     let left = rc.left();
     let head = rc.top() + 1.0;
-    let mut x0 = left + 1.0;
-    let heads: Vec<crate::table::Col> = cols
+    let titles: Vec<&str> = cols.iter().map(|(t, _)| crate::i18n::t(t)).collect();
+    let mut x = left;
+    let defaults: Vec<f32> = cols
         .iter()
-        .map(|(title, right)| {
-            let right = o.x + right;
-            let col = crate::table::Col::new(crate::i18n::t(title), right - x0).inset(7.0);
-            x0 = right;
-            col
+        .map(|(_, right)| {
+            let w = o.x + right - x;
+            x = o.x + right;
+            w
         })
         .collect();
-    let at = crate::table::header(
-        ui,
-        &p,
-        Rect::from_min_max(pos2(left + 1.0, head), pos2(rc.right() - 2.0, head + 23.0)),
-        head + 16.0,
-        &format!("options-{id}"),
-        &heads,
-        LIGHT_TEXT(),
-        winui::HEADER_LINE(),
-        fit,
-    );
+    let spans = crate::columns::Table {
+        key: id,
+        head: Rect::from_min_max(pos2(left + 1.0, head), pos2(rc.right() - 1.0, head + 24.0)),
+        titles: &titles,
+        defaults: &defaults,
+    }
+    .show(ui, |c| {
+        (0..rows)
+            .filter_map(|k| cells(k, c))
+            .map(|(lead, text)| crate::columns::fit_texts(&p, "", lead, [text.as_str()]))
+            .fold(
+                crate::columns::fit_texts(&p, titles[c], 0.0, std::iter::empty()),
+                f32::max,
+            )
+    });
+    let rights = spans.iter().map(|&(_, x1)| x1).collect();
     // The rows: the shared row list under the header (its frame on the list's).
-    (
-        left,
-        winui::rect(report_body(winui::rect(rc))),
-        at.iter().map(|e| e.1).collect(),
-    )
+    (left, winui::rect(report_body(winui::rect(rc))), rights)
 }
 
 /// A report list (header 25 px, rows 17 px): `cols` are (title, right edge in client x).
@@ -8367,15 +8379,15 @@ fn report(
     grid: bool,
     id: &str,
 ) -> (bool, bool) {
-    let p = ui.painter().clone();
-    // A column's fit: its widest cell, with the cell's room around it.
-    let fit = |c: usize| {
-        rows.iter()
-            .filter_map(|r| r.get(c))
-            .map(|cell| winui::text_width(&p, cell) + 9.0)
-            .reduce(f32::max)
-    };
-    let (left, body, rights) = report_head(ui, o, rc, cols, id, fit);
+    let (left, body, rights) = report_head(
+        ui,
+        o,
+        rc,
+        cols,
+        id,
+        &|k, c| rows[k].get(c).map(|t| (6.0, t.clone())),
+        rows.len(),
+    );
     let gridc = winui::GRID();
     let ev = winui::row_list(
         ui,
@@ -8503,17 +8515,23 @@ fn review_list(
             }
         })
         .collect();
-    let p = ui.painter().clone();
-    // A column's fit: its widest cell, the first one after its arrow and box.
-    let fit = |c: usize| {
-        rows.iter()
-            .map(|(cells, depth, _, _)| {
-                let before = if c == 0 { 39.0 + 16.0 * depth } else { 6.0 };
-                winui::text_width(&p, &cells[c.min(3)]) + before + 3.0
-            })
-            .reduce(f32::max)
+    // A row's first text starts after its indent, its arrow and its box.
+    let lead = |k: usize, c: usize| {
+        if c == 0 {
+            4.0 + 16.0 * rows[k].1 + 16.0 + 13.0 + 6.0
+        } else {
+            6.0
+        }
     };
-    let (left, body, rights) = report_head(ui, o, rc, cols, id, fit);
+    let (left, body, rights) = report_head(
+        ui,
+        o,
+        rc,
+        cols,
+        id,
+        &|k, c| rows[k].0.get(c).map(|t| (lead(k, c), t.clone())),
+        rows.len(),
+    );
     let gridc = winui::GRID();
     let (mut toggle, mut flip) = (None, None);
     let ev = winui::row_list(
@@ -9099,7 +9117,8 @@ mod tests {
             dlg.sub,
             Some(Sub::Progress {
                 show: false,
-                minimized: false
+                minimized: false,
+                stack: true
             })
         ));
     }
@@ -9110,17 +9129,18 @@ mod tests {
         let ctx = context();
         let mut show = true;
         let mut minimized = false;
+        let mut stack = true;
         let mut out = Outcome::Open;
         frame(&ctx, Vec::new(), |ui| {
-            out = progress_dialog(ui, Pos2::ZERO, &mut show, &mut minimized)
+            out = progress_dialog(ui, Pos2::ZERO, &mut show, &mut minimized, &mut stack)
         });
         click(&ctx, pos2(34.0, 94.0), |ui| {
-            out = progress_dialog(ui, Pos2::ZERO, &mut show, &mut minimized);
+            out = progress_dialog(ui, Pos2::ZERO, &mut show, &mut minimized, &mut stack);
         });
         assert!(!show);
         assert!(matches!(out, Outcome::Open));
-        click(&ctx, pos2(268.0, 174.0), |ui| {
-            out = progress_dialog(ui, Pos2::ZERO, &mut show, &mut minimized);
+        click(&ctx, pos2(268.0, 220.0), |ui| {
+            out = progress_dialog(ui, Pos2::ZERO, &mut show, &mut minimized, &mut stack);
         });
         assert!(matches!(out, Outcome::Done(())));
         assert!(!show);
@@ -9132,18 +9152,49 @@ mod tests {
         let ctx = context();
         let mut show = true;
         let mut minimized = false;
+        let mut stack = true;
         let mut out = Outcome::Open;
         frame(&ctx, Vec::new(), |ui| {
-            out = progress_dialog(ui, Pos2::ZERO, &mut show, &mut minimized)
+            out = progress_dialog(ui, Pos2::ZERO, &mut show, &mut minimized, &mut stack)
         });
         click(&ctx, pos2(34.0, 72.0), |ui| {
-            out = progress_dialog(ui, Pos2::ZERO, &mut show, &mut minimized);
+            out = progress_dialog(ui, Pos2::ZERO, &mut show, &mut minimized, &mut stack);
         });
         assert!(show && minimized);
-        click(&ctx, pos2(268.0, 174.0), |ui| {
-            out = progress_dialog(ui, Pos2::ZERO, &mut show, &mut minimized);
+        click(&ctx, pos2(268.0, 220.0), |ui| {
+            out = progress_dialog(ui, Pos2::ZERO, &mut show, &mut minimized, &mut stack);
         });
         assert!(matches!(out, Outcome::Done(())));
         assert!(show && minimized);
+        assert!(stack);
+    }
+
+    /// #3020: "Stack download windows in a corner of the screen" is on until unticked, and OK
+    /// keeps it off; ticked again, on.
+    #[test]
+    fn the_download_progress_dialog_turns_the_stack_off_and_on() {
+        let ctx = context();
+        let mut show = true;
+        let mut minimized = false;
+        let mut stack = Settings::default().stack_download_windows;
+        assert!(stack);
+        let mut out = Outcome::Open;
+        frame(&ctx, Vec::new(), |ui| {
+            out = progress_dialog(ui, Pos2::ZERO, &mut show, &mut minimized, &mut stack)
+        });
+        click(&ctx, pos2(20.0, 184.0), |ui| {
+            out = progress_dialog(ui, Pos2::ZERO, &mut show, &mut minimized, &mut stack);
+        });
+        assert!(!stack);
+        assert!(matches!(out, Outcome::Open));
+        click(&ctx, pos2(268.0, 220.0), |ui| {
+            out = progress_dialog(ui, Pos2::ZERO, &mut show, &mut minimized, &mut stack);
+        });
+        assert!(matches!(out, Outcome::Done(())));
+        assert!(!stack && show && !minimized);
+        click(&ctx, pos2(20.0, 184.0), |ui| {
+            out = progress_dialog(ui, Pos2::ZERO, &mut show, &mut minimized, &mut stack);
+        });
+        assert!(stack);
     }
 }

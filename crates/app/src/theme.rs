@@ -266,6 +266,20 @@ pub fn startup_id(setting: &str) -> String {
         .unwrap_or_else(|| setting.to_owned())
 }
 
+/// Whether the theme `id` ([`startup_id`]) draws its own title bar (a caption look other than
+/// the system's), read before the main window exists (Linux builds it without the window
+/// manager's decorations then, unix::csd). The classic look and Native keep the system's; a
+/// theme that can't be read leaves the classic look ([`select`]).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn draws_caption(id: &str) -> bool {
+    if id.is_empty() || id == CLASSIC.id || id == "native" {
+        return false;
+    }
+    crate::themefile::read(id)
+        .0
+        .is_ok_and(|l| l.theme.controls.caption != crate::palette::CaptionLook::System)
+}
+
 /// What the system said when Native was last made.
 static NATIVE_SEEN: std::sync::Mutex<Option<crate::native::System>> = std::sync::Mutex::new(None);
 

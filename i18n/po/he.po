@@ -3678,6 +3678,11 @@ msgid "Download progress: show details"
 msgstr ""
 
 #. text in settingsnames.rs
+#. Import settings: download windows (progress, Download complete) open stacked in a corner of the screen
+msgid "Download progress: stack in a corner"
+msgstr ""
+
+#. text in settingsnames.rs
 #. Import settings: a download's progress window opens minimized, on the taskbar
 msgid "Download progress: start minimized"
 msgstr "התקדמות ההורדה: התחל ממוזער"
@@ -10404,6 +10409,11 @@ msgstr "פצל לפרקים"
 msgid "Sri Lanka"
 msgstr "סרי לנקה"
 
+#. checkbox in the Options window
+#. Options → Downloads → Edit...: progress and Download complete windows open one beside the other in the bottom corner of the screen, not over the main window
+msgid "Stack download windows in a corner of the screen"
+msgstr ""
+
 #. text in the Link grabber window; text in grabberphone.rs; text in phonesystem.rs; text in remote.rs
 #. Link grabber button: download the ticked links now
 #. the phone's queue card: start the queue now
@@ -14862,6 +14872,12 @@ msgid "All qualities and subtitles..."
 msgstr "כל האיכויות והכתוביות..."
 
 #. text in the browser extension
+#. button after popup_access in the toolbar button's popup: the browser then asks the user to let the extension read every web site (its access to their pages, cookies and downloads)
+msgctxt "extension"
+msgid "Allow on all sites"
+msgstr "לאפשר בכל האתרים"
+
+#. text in the browser extension
 #. choice under Send downloads to: an MDM running on another computer of the network, such as a home server; keep the name Mister Download Manager as it is
 msgctxt "extension"
 msgid "Another Mister Download Manager (a server)"
@@ -15985,6 +16001,12 @@ msgid "These are the downloads of the Mister Download Manager at {server}. Open 
 msgstr "אלה ההורדות של Mister Download Manager ב- {server}. פתח את הקבצים שלהן שם."
 
 #. text in the browser extension
+#. one line at the top of the toolbar button's popup when the extension isn't allowed to read all web sites (older Firefox asks for it after the install; or the user limited the extension's site access); followed by the button popup_access_allow; keep the name Mister Download Manager as it is
+msgctxt "extension"
+msgid "This browser doesn't let Mister Download Manager read web sites yet, so their downloads stay with the browser."
+msgstr "הדפדפן הזה עדיין לא מאפשר ל-Mister Download Manager לקרוא אתרי אינטרנט, ולכן ההורדות שלהם נשארות בדפדפן."
+
+#. text in the browser extension
 #. why a download stayed with the browser: the app's Options don't capture downloads from this browser (its box is unticked in the list of browsers)
 msgctxt "extension"
 msgid "This browser isn't ticked in Options → General."
@@ -16369,6 +16391,13 @@ msgid "&Classic"
 msgstr "&קלאסי"
 
 #. menu command in the main window
+#. the window menu (a right-click on the title bar)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Close"
+msgstr ""
+
+#. menu command in the main window
 #. header menu: opens the dialog that chooses the list's columns
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #. the trailing ... means it opens a window: keep it
@@ -16485,6 +16514,13 @@ msgstr "&דווח על בעיה"
 msgctxt "menu"
 msgid "&Reset columns"
 msgstr "א&פס עמודות"
+
+#. menu command in the main window
+#. the window menu (a right-click on the title bar): the window back to its size before it was maximized
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Restore"
+msgstr ""
 
 #. menu command in the main window
 #. Tasks menu: the RSS feeds window (feeds of torrents, and rules that add them)
@@ -16998,6 +17034,13 @@ msgid "Luna"
 msgstr "Luna"
 
 #. menu command in the main window
+#. the window menu (a right-click on the title bar)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "Ma&ximize"
+msgstr ""
+
+#. menu command in the main window
 #. View → Draw with: a graphics system's name (Apple's), usually kept as is
 msgctxt "menu"
 msgid "Metal"
@@ -17020,6 +17063,13 @@ msgstr "Metal מצייר באמצעות מעבד תוכנה"
 msgctxt "menu"
 msgid "Metro"
 msgstr "Metro"
+
+#. menu command in the main window
+#. the window menu (a right-click on the title bar)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "Mi&nimize"
+msgstr ""
 
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation

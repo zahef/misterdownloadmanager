@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import assert from "node:assert/strict";
 import { WORK_MARKER, prepareWorkDir, validateWorkDir } from "./e2e.mjs";
+import { checkCompat, findUnguarded, MIN as COMPAT_MIN } from "./compat.mjs";
 
 // A file's text with LF line endings: a Windows checkout (core.autocrlf=true) hands us CRLF, and
 // the tests slice and match sources, JSON and locales by "\n".
@@ -4587,6 +4588,10 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
     assert.ok(/const IDLE_MS = 1500;\s*const LEAVE_MS = 400;\s*const FAINT_MS = 3000;/.test(source), "its times");
     const tick = fn("tick");
     assert.ok(tick.includes("const wanted = onButton || menuOpen || Boolean(dragging) || keyboardOn();"), "tick: wanted while on it, its menu, a drag, the keyboard");
+    // #3015: the keyboard's focus on the player keeps it whole only IDLE_MS after the last key, as
+    // the pointer's move does (the e2e's videoFocus runs it); the button's own focus keeps it.
+    assert.ok(/playerFocused\(\) && Date\.now\(\) - lastKey < IDLE_MS\)/.test(source), "keyboardOn: the player's focus only IDLE_MS after a key (#3015)");
+    assert.ok(tick.includes("const sinceMove = now - Math.max(over ? lastMove : 0, keyed ? lastKey : 0);"), "tick: a key on the player counts as the pointer's move (#3015)");
     assert.ok(/if \(!over && !wanted && lookingFor\) \{\s*clearTimeout\(lookTimer\);\s*lookingFor = null;/.test(tick), "tick: off the video, the early look-up waits no more (#1053's pass asks nothing)");
     assert.ok(tick.includes('if (fade === "gone") return hide();') && tick.includes('pill.classList.toggle("faint", fade === "faint");'), "tick: faint, then gone");
     assert.ok(fn("show").includes('pill.classList.remove("faint");'), "show: whole again as the pointer moves over the video");
@@ -7876,6 +7881,184 @@ const until = async (what, ms, check) => {
     fs.rmSync(sandbox, { recursive: true, force: true });
   }
   ok("#2639: e2e refuses unsafe or unmarked E2E_WORK folders and writes its marker when creating work");
+}
+
+// Windows 7's last browsers (Chrome and Edge 109, Firefox ESR 115) and the forks on them: the
+// manifests take them, and nothing in extension/ uses a feature newer than them without its own
+// fallback (tools/extension/compat.mjs lists each one and the fallback it needs).
+{
+  const chromeManifest = JSON.parse(readText("../../extension/manifest.json"));
+  const firefoxManifest = JSON.parse(readText("../../extension/manifest.firefox.json"));
+  assert.equal(chromeManifest.minimum_chrome_version, String(COMPAT_MIN.chrome), "Chrome and Edge 109 (Windows 7's last) take it");
+  const gecko = firefoxManifest.browser_specific_settings.gecko;
+  assert.equal(gecko.strict_min_version, `${COMPAT_MIN.firefox}.0`, "Firefox ESR 115 (Windows 7's last) takes it");
+  // AMO wants the data-collection declaration on every new version; Firefox before 140 ignores
+  // the key (the linter only warns about it with a lower strict_min_version).
+  assert.deepEqual(gecko.data_collection_permissions, { required: ["none"] }, "AMO's data-collection declaration kept");
+  ok("the manifests take Chrome 109 and Firefox 115");
+
+  assert.deepEqual(checkCompat(), [], "every newer feature used falls back");
+  // The checker finds what it should: a use without its fallback, and passes the same with it.
+  const bad = (text, kind) => findUnguarded(text, kind, "x").length;
+  assert.equal(bad("const a = list.toSorted((x, y) => x - y);", "js"), 1, "toSorted (Chrome 110)");
+  assert.equal(bad("// list.toSorted() in a comment\nconst s = 'x';", "js"), 0, "a comment's words aren't code");
+  assert.equal(bad("const groups = Object.groupBy(list, f);", "js"), 1, "Object.groupBy");
+  assert.equal(bad("const { promise } = Promise.withResolvers();", "js"), 1, "Promise.withResolvers");
+  assert.equal(bad("const re = /[\\p{L}--\\p{Ll}]/v;", "js"), 1, "the RegExp v flag");
+  assert.equal(bad("const re = /[\\p{L}]/gu;", "js"), 0, "the u flag is old enough");
+  assert.equal(bad('if (el.matches(":popover-open")) el.hidePopover();', "js"), 2, "popover, no try, no test");
+  assert.equal(bad('function f(el) {\n  if (typeof el.hidePopover !== "function") return;\n  try {\n    if (el.matches(":popover-open")) el.hidePopover();\n  } catch {}\n}', "js"), 0, "popover with its test and try");
+  assert.equal(bad("action.setBadgeTextColor({ color: '#fff' });", "js"), 1, "setBadgeTextColor (Chrome 110)");
+  assert.equal(bad("if (action.setBadgeTextColor) action.setBadgeTextColor({ color: '#fff' });", "js"), 0, "setBadgeTextColor tested first");
+  assert.equal(bad('ext.scripting.executeScript({ target, world: "MAIN", func });', "js"), 1, "world MAIN (Firefox 128) outside try");
+  assert.equal(bad("chrome.sidePanel.open({ windowId });", "js"), 1, "sidePanel without a test");
+  assert.equal(bad(".a { color: color-mix(in srgb, red 50%, blue); }", "css"), 1, "color-mix (Chrome 111)");
+  assert.equal(bad("@supports (color: color-mix(in srgb, red, red)) { .a { color: color-mix(in srgb, red 50%, blue); } }", "css"), 0, "color-mix under @supports");
+  assert.equal(bad(".a:has(b) { outline: 0; }", "css"), 1, ":has() (Firefox 121) without a fallback");
+  assert.equal(bad(".a:has(b) { outline: 0; }\n@supports not selector(:has(a)) { .b { outline: 0; } }", "css"), 0, ":has() with its fallback");
+  assert.equal(bad(".a { color: red; & .b { color: blue; } }", "css"), 1, "nesting (Chrome 112, Firefox 117)");
+  assert.equal(bad(".a { color: light-dark(#000, #fff); }", "css"), 1, "light-dark()");
+  assert.equal(bad(".a { scrollbar-color: red transparent; }", "css"), 1, "scrollbar-color (Chrome 121) without its fallback");
+  assert.equal(bad(".a { text-wrap: balance; }", "css"), 0, "text-wrap is only an enhancement");
+  assert.equal(bad('<div id="menu" popover></div>', "html"), 1, "the popover attribute (Firefox 125)");
+  ok("no feature newer than Chrome 109 and Firefox 115 without its fallback");
+
+  // The popup's worked-out colours (Chrome 109 and 110 have no color-mix()) are still the mixes of
+  // its palette, in both schemes.
+  const css = readText("../../extension/popup.css");
+  const scheme = (block) => Object.fromEntries([...block.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  const light = scheme(css.slice(css.indexOf(":root {"), css.indexOf("}", css.indexOf(":root {"))));
+  const darkAt = css.indexOf(":root {", css.indexOf("prefers-color-scheme: dark"));
+  const dark = { ...light, ...scheme(css.slice(darkAt, css.indexOf("}", darkAt))) };
+  const rgb = (c) => {
+    const hex = /^#([0-9a-f]{6})$/i.exec(c);
+    if (hex) return [0, 2, 4].map((i) => parseInt(hex[1].slice(i, i + 2), 16)).concat(1);
+    const f = /^rgba?\(([^)]+)\)$/.exec(c);
+    const v = f[1].split(",").map(Number);
+    return v.length === 3 ? [...v, 1] : v;
+  };
+  const mix = (a, p, b) => rgb(a).slice(0, 3).map((x, i) => Math.round(x * p + rgb(b)[i] * (1 - p)));
+  const fade = (a, p) => [...rgb(a).slice(0, 3), p];
+  for (const [name, v] of [["light", light], ["dark", dark]]) {
+    const want = {
+      "btn-under": mix(v.control, 0.7, v["control-under"]),
+      "btn-hover": mix(v.surface, 0.92, v.text),
+      "btn-press": mix(v.surface, 0.88, v.text),
+      "bad-hover": mix(v.bad, 0.88, "#000000"),
+      "bad-line": fade(v.bad, 0.3),
+      "thumb-rest": fade(v["text-2"], 0.55),
+      "thumb-hover": fade(v["text-2"], 0.85),
+      "name-line": fade(v.text, 0.4),
+    };
+    for (const [token, color] of Object.entries(want)) {
+      const got = rgb(v[token]);
+      assert.deepEqual(color.length === 3 ? got.slice(0, 3) : got, color, `${name}: --${token} is its mix`);
+    }
+  }
+  // The video button's thumb: its --tx2 at 55 % and 85 %, light and dark.
+  const sheet = readText("../../extension/video.js");
+  for (const [tx2, rest, hover] of [...sheet.matchAll(/--tx2: (#[0-9a-f]{6});[\s\S]*?--thumb-rest: (rgba\([^)]+\)); --thumb-hover: (rgba\([^)]+\));/gi)].map((m) => m.slice(1))) {
+    assert.deepEqual(rgb(rest), fade(tx2, 0.55), `video button: --thumb-rest follows --tx2 ${tx2}`);
+    assert.deepEqual(rgb(hover), fade(tx2, 0.85), `video button: --thumb-hover follows --tx2 ${tx2}`);
+  }
+  assert.equal([...sheet.matchAll(/--thumb-rest:/g)].length, 2, "the video button's thumb, light and dark");
+  ok("the colours worked out for browsers without color-mix()");
+}
+
+// Chrome 109 (Windows 7's last) stops the service worker 30 seconds after it started, whatever it
+// does, unless a native messaging port is open: a download handed over then holds a port to the
+// host (one it never writes to) while the app is asked, from the moment the worker is 15 seconds
+// old, and lets it go 3 seconds after the last job ended. A young worker's quick job, a background
+// page (Firefox) and a browser without the host need none.
+{
+  const realNow = Date.now;
+  let offset = 0;
+  class Clock extends Date {
+    static now() {
+      return realNow() + offset;
+    }
+  }
+  const sw = { version: "0.2.5", background: { service_worker: "background.js" } };
+  // The ports opened, each with what was written to it and whether it was closed.
+  const watch = (api, { fail = false } = {}) => {
+    const ports = [];
+    api.runtime.connectNative = (name) => {
+      const port = { name, posted: 0, closed: false, gone: [], heard: [] };
+      ports.push(port);
+      // `fail`: the first port (the job's, opened as the download comes) goes at once.
+      if (fail && ports.length === 1) setTimeout(() => port.gone.forEach((f) => f()), 1);
+      return {
+        onMessage: { addListener: (f) => port.heard.push(f) },
+        onDisconnect: { addListener: (f) => port.gone.push(f) },
+        // Answered as sendNativeMessage answers (the popup's list, the toolbar button's count).
+        postMessage: (m) => {
+          port.posted++;
+          api.runtime.sendNativeMessage(name, m).then((r) => setTimeout(() => port.heard.forEach((f) => f(JSON.parse(JSON.stringify(r)))), 1));
+        },
+        disconnect: () => (port.closed = true),
+      };
+    };
+    return () => ports.filter((p) => p.posted === 0);
+  };
+  const slow = () => new Promise((r) => setTimeout(() => r({ ok: true }), 150));
+  const hand = (listeners, id) => listeners.determining({ id, url: `https://x/${id}.zip`, filename: `${id}.zip` }, () => {});
+
+  // An old worker: the port at once, kept while the app answers, let go after it.
+  {
+    offset = 0;
+    const { api, calls, listeners } = fakeApi({ firefox: false, manifest: sw, reply: slow });
+    const silent = watch(api);
+    load(api, false, { Date: Clock });
+    offset = 20000;
+    hand(listeners, 801);
+    // Opened as the job starts, before the app (answering in 150 ms) was asked.
+    assert.equal(silent().length, 1, "an old worker holds a port while the app is asked");
+    assert.equal(silent()[0].name, "com.misterdownloadmanager.host", "to the host");
+    assert.equal(natives(calls).length, 0, "before the app answered");
+    await until("the download handed over", 10000, () => natives(calls).length === 1);
+    const answered = Date.now();
+    assert.equal(silent()[0].closed, false, "open while the job ran");
+    // Let go AWAKE_GRACE (3 s) after the last job, not before (the popup's list asks every second).
+    await until("the port let go", 15000, () => silent()[0].closed);
+    assert.ok(Date.now() - answered >= 2500, `kept a moment after the job (${Date.now() - answered} ms)`);
+    assert.equal(silent().length, 1, "one port for the job");
+  }
+  // A young worker's quick job: no port.
+  {
+    offset = 0;
+    const { api, calls, listeners } = fakeApi({ firefox: false, manifest: sw });
+    const silent = watch(api);
+    load(api, false, { Date: Clock });
+    hand(listeners, 802);
+    await until("handed over", 10000, () => natives(calls).length === 1);
+    await settle();
+    assert.equal(silent().length, 0, "a young worker's quick job needs no port");
+  }
+  // Firefox's background page (no service worker): never stopped like that, no port.
+  {
+    offset = 0;
+    const { api, calls, listeners } = fakeApi({ firefox: true, reply: slow });
+    const silent = watch(api);
+    load(api, true, { Date: Clock });
+    offset = 60000;
+    listeners.created({ id: 803, url: "https://x/803.zip", filename: "C:\\dl\\803.zip", mime: "application/zip", fileSize: 1000, totalBytes: 1000, state: "in_progress" });
+    await until("handed over", 10000, () => natives(calls).length === 1);
+    assert.equal(silent().length, 0, "a background page holds no port");
+  }
+  // No host to hold (the port goes at once): the job goes on as before, nothing said of it.
+  {
+    offset = 0;
+    const { api, calls, listeners } = fakeApi({ firefox: false, manifest: sw, reply: slow });
+    const silent = watch(api, { fail: true });
+    load(api, false, { Date: Clock });
+    offset = 20000;
+    hand(listeners, 804);
+    await until("handed over without the port", 10000, () => natives(calls).length === 1);
+    assert.ok(silent().length >= 1 && silent()[0].gone.length > 0, "tried");
+    assert.ok(!calls.some((c) => c[0] === "badge" && c[1] === "!"), "no problem said for it");
+  }
+  offset = 0;
+  ok("Chrome 109: a native port keeps the worker up while a download is handed over, and only then");
 }
 assert.deepEqual(complaints, [], "nothing written to the console as an error or warning");
 

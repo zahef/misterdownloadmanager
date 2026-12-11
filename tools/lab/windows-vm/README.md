@@ -61,3 +61,53 @@ Set the variable in the same PowerShell call that uses the helper, and remove it
 - Exit codes, as VirtualBox 7.2 reports them: the program's own from 0 to 93; 94 means 94 or
   more (VBoxManage caps it). `ExitCode` is empty when the program didn't end by itself.
 - Test servers in a guest listen on 127.0.0.1 only.
+
+## When a machine's sessions fail or hang
+
+A machine is ready when it boots headless unaided, `Invoke-WinGuest` runs `cmd /c ver` five times
+in a row in a few seconds each, a file copies in and out, and `Stop-WinGuest` (or the ACPI button)
+shuts it down on its own. Read the error first; it says which of these it is.
+
+| What you see | What it means | What to do |
+|---|---|---|
+| `The guest execution service is not ready (yet)` for minutes, even with a desktop on the screen | Guest Additions are not running in the guest. Check VirtualBox's `GuestAdditionsRunLevel` for the machine (`VBoxManage showvminfo <vm> --machinereadable`): 0 means none, 3 is complete. | Wait for a slow first boot (a 1 vCPU Windows 7 needs about two minutes). If it stays 0 or 1, the Guest Additions are missing or half installed: see below. |
+| `Guest Additions are not installed or not ready (yet)` | The same, before the guest reported anything. | The same. |
+| The call answers in 0.1 s with an error | The service is not ready; nothing is hanging. Poll `Start-WinGuest`, don't retry in a tight loop. | The same. |
+| The ACPI power button is ignored | The guest's power button action is not "Shut down". | In the guest run `powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS PBUTTONACTION 3`, the same with `/setdcvalueindex`, then `powercfg /setactive SCHEME_CURRENT`. `Stop-WinGuest` shuts down from inside first and needs no ACPI. |
+| Window contents garbled or stale after a window is resized, on `mdm-win7` | The machine's 3D acceleration (`accelerate3d`) is on and the Guest Additions' Windows 7 3D display driver is loaded. Apps that render through DirectX (a WPF test window) get stale or black areas, in the guest's own screenshot too. | Keep `accelerate3d` off for these machines: `VBoxManage modifyvm <vm> --accelerate3d off` while it is powered off. The Windows 7 guest then renders in software and resizes cleanly. |
+
+### Installing or repairing the Guest Additions (Windows 7)
+
+A Windows 7 machine whose `GuestAdditionsRunLevel` stays 0 or 1, or whose `sc query VBoxService`
+says the service does not exist, has no working Guest Additions. Install them from VirtualBox's own
+ISO, inside the guest, with the host untouched:
+
+1. Power the machine off and restore its last good snapshot if a half installation is on it
+   (`VBoxManage snapshot <vm> restore <name>`). Start it headless and set the CPU cap.
+2. Attach VirtualBox's ISO (`VBoxGuestAdditions.iso` in its program folder) to the machine's
+   optical drive: `VBoxManage storageattach <vm> --storagectl SATA --port 1 --device 0
+   --type dvddrive --medium <path to the ISO>`. Without Guest Additions there is no guest control,
+   so drive the guest through VirtualBox's keyboard injection
+   (`VBoxManage controlvm <vm> keyboardputstring ...`, `keyboardputscancode`) and read the screen
+   with `VBoxManage controlvm <vm> screenshotpng`. Windows' AutoPlay may open a consent window
+   for the ISO; decline it.
+3. Open an elevated command prompt in the guest (Windows key + R, then
+   `powershell -c Start-Process cmd -Verb RunAs`, and confirm the consent window with Alt+O, or its
+   key in the guest's language).
+4. Trust the vendor's certificates first, or the installer's driver prompt stays up and takes no
+   keys: `D:\cert\VBoxCertUtil.exe add-trusted-publisher D:\cert\vbox-sha256.cer --root
+   D:\cert\vbox-sha256-root.cer`, and the same for `vbox-sha1.cer` and `vbox-sha1-root.cer`.
+5. Run `D:\VBoxWindowsAdditions-x86.exe /S` (`-amd64` on 64-bit). It returns at once and keeps
+   working for several minutes; `GuestAdditionsRunLevel` moves to 1 and stays there until the guest
+   restarts. Then `shutdown /r /t 0`.
+6. After the restart the five-run check above passes. Detach the ISO
+   (`--medium emptydrive`) and shut down through the ACPI button before taking the snapshot.
+
+Windows 10 and Windows Server 2022 have worked with the Guest Additions that came with them; if one
+fails the check, look at the run level first, and at the screen (`Get-WinGuestShot`) second.
+
+### Snapshots
+
+Snapshots are taken only while the machine is powered off, after the readiness check, and named
+after what was fixed or checked (for example `ga-installed-1211`). The disks live on the large
+drive with the other machines'; never put one on the system drive.

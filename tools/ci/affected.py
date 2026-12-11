@@ -150,7 +150,9 @@ RULES = [
     # The browser extension and its tools.
     Rule("extension/**", flags=("extension",), why="the browser extension"),
     Rule("extension/manifest.json", crates=("mdm-app",),
-         why="include_str! in extension.rs' tests (the Windows 7 offer follows its minimum)"),
+         why="include_str! in extension.rs' tests (the Windows 7 offer needs its minimum)"),
+    Rule("extension/manifest.firefox.json", crates=("mdm-app",),
+         why="include_str! in extension.rs' tests (the Windows 7 offer needs its minimum)"),
     Rule("tools/extension/**", flags=("extension",), why="the extension's tools"),
     Rule("crates/ipc/src/extension.rs", flags=("extension",), why="tools/extension/check-pack.mjs reads it"),
     # CodeQL's own configuration: every language.
@@ -229,6 +231,9 @@ INERT = [
     # The crash relay (a Cloudflare Worker): tested by its own workflow, crash-relay.yml, on every
     # pull request that touches it; read by no crate.
     "services/crash-relay/**",
+    # The comment guard (hides "paste this" lures in issues and discussions): tested by its own
+    # workflow, comment-guard.yml, on every pull request that touches it; read by no crate.
+    "tools/comment-guard/**",
     "tools/demo-cli.ps1",
     "tools/ui-click.ps1",
 ]

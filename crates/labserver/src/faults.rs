@@ -44,6 +44,9 @@ pub struct Faults {
     pub fail_every: Option<u64>,
     /// The first N requests fail with 503 (a server busy when the download starts).
     pub fail_first: Option<u64>,
+    /// The 503s of `max_conns`, `fail_every` and `fail_first` say when to ask again (#2730):
+    /// `Retry-After` with this many seconds, or with `date:N`, an HTTP date N seconds ahead.
+    pub retry_after: Option<String>,
     /// Ignore `Range` and always send the whole file with 200.
     #[serde(deserialize_with = "flag_opt")]
     pub no_range: Option<bool>,
@@ -202,6 +205,7 @@ impl Faults {
             end_after: over.end_after.or(self.end_after),
             fail_every: over.fail_every.or(self.fail_every),
             fail_first: over.fail_first.or(self.fail_first),
+            retry_after: over.retry_after.clone().or(self.retry_after.clone()),
             no_range: over.no_range.or(self.no_range),
             no_range_every: over.no_range_every.or(self.no_range_every),
             html: over.html.or(self.html),
@@ -363,6 +367,10 @@ mod tests {
             Some("nhB9nTcrtoJr2B01QqQZ1g==")
         );
         // #2222: an answer without its length, and one that ends early without an error.
+        let busy = Faults::parse("max_conns=1&retry_after=date:30").unwrap();
+        assert_eq!(busy.retry_after.as_deref(), Some("date:30"));
+        let f = Faults::parse("retry_after=7").unwrap().overridden_by(&busy);
+        assert_eq!(f.retry_after.as_deref(), Some("date:30"));
         let short = Faults::parse("no_length=close&end_after=1M").unwrap();
         assert_eq!(short.no_length.as_deref(), Some("close"));
         assert_eq!(short.end_after, Some(1 << 20));

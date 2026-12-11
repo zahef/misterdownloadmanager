@@ -1,0 +1,3 @@
+### Added
+
+- **macOS (experimental): the style themes draw their own title bar there too** (part of [#45](https://github.com/anefzaoui/misterdownloadmanager/issues/45)): in Metro, Luna, Aero, Aqua, Adwaita, Breeze or Emerald, the main window on a Mac now has the theme's title bar and buttons, as on Windows, in place of macOS's own bar and its three coloured buttons. The window still moves by its bar, resizes from its edges, keeps macOS's rounded corners and shadow, and a double-click on the bar does what System Settings says (zoom, minimize or nothing). Classic, Native and High contrast keep macOS's own title bar.

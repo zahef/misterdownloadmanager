@@ -2,14 +2,7 @@
 # tools/i18n/po.py. Translate it on https://hosted.weblate.org/projects/mister-download-manager/,
 # or edit i18n/sv.tsv (see CONTRIBUTING.md).
 msgid ""
-msgstr ""
-"Project-Id-Version: Mister Download Manager\n"
-"Report-Msgid-Bugs-To: https://github.com/anefzaoui/misterdownloadmanager/issues\n"
-"Language: sv\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=2; plural=(((((n == 1)) && ((0 == 0)))) ? 0 : 1);\n"
+msgstr "Project-Id-Version: Mister Download Manager\nReport-Msgid-Bugs-To: https://github.com/anefzaoui/misterdownloadmanager/issues\nLanguage: sv\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=n != 1;\nPO-Revision-Date: 2026-12-10 09:33+0000\nLast-Translator: bittin1ddc447d824349b2 <bittin1ddc447d824349b2@users.noreply.hosted.weblate.org>\nLanguage-Team: Swedish <https://hosted.weblate.org/projects/mister-download-manager/interface/sv/>\nX-Generator: Weblate 2026.12.2.dev0\n"
 
 #. this language's own name, as its speakers write it (the language menu shows it)
 msgctxt "@id"
@@ -2482,7 +2475,7 @@ msgstr "Söker efter uppdateringar..."
 #. Download video: MDM is still looking for its helper programs (yt-dlp, ffmpeg) on this computer; shown for a moment where a missing helper would be offered
 #. the trailing ... means it is still going on: keep it
 msgid "Checking helpers..."
-msgstr ""
+msgstr "Kontrollerar hjälpare..."
 
 #. text in gallerydlg.rs; text in galleryphone.rs
 #. in Download a gallery, while gallery-dl checks the address (offline)
@@ -3604,6 +3597,11 @@ msgstr "Dialogrutan för hämtningsförlopp"
 #. text in settingsnames.rs
 #. Import settings: a download's progress window opens with its details (connections, segments) shown, as Show details / Hide details last left it
 msgid "Download progress: show details"
+msgstr ""
+
+#. text in settingsnames.rs
+#. Import settings: download windows (progress, Download complete) open stacked in a corner of the screen
+msgid "Download progress: stack in a corner"
 msgstr ""
 
 #. text in settingsnames.rs
@@ -6324,7 +6322,7 @@ msgstr "MDM kunde inte göra det."
 #. text in videolookup.rs
 #. the browser's video menu, when MDM had just started and couldn't find out in time whether yt-dlp is installed
 msgid "MDM couldn't check its helpers in time. Try again in a moment."
-msgstr ""
+msgstr "MDM kunde inte kontrollera dess hjälpare i tid. Försök igen om en stund."
 
 #. text in torrent downloads
 #. question before starting/resuming a torrent that would modify files MDM did not create; Yes authorizes writes, No leaves files unchanged
@@ -10332,6 +10330,11 @@ msgstr "Dela upp i kapitel"
 #. a country's name (where a download's server is)
 msgid "Sri Lanka"
 msgstr "Sri Lanka"
+
+#. checkbox in the Options window
+#. Options → Downloads → Edit...: progress and Download complete windows open one beside the other in the bottom corner of the screen, not over the main window
+msgid "Stack download windows in a corner of the screen"
+msgstr ""
 
 #. text in the Link grabber window; text in grabberphone.rs; text in phonesystem.rs; text in remote.rs
 #. Link grabber button: download the ticked links now
@@ -14658,7 +14661,7 @@ msgstr "Tillagd"
 #. column title: the download's average speed over the time it was active (what came in, divided by its Download duration)
 msgctxt "column"
 msgid "Average speed"
-msgstr ""
+msgstr "Genomsnittshastighet"
 
 #. column title in the download list in the download list
 #. noun: the download's description
@@ -14789,6 +14792,12 @@ msgstr "Alla"
 msgctxt "extension"
 msgid "All qualities and subtitles..."
 msgstr "Alla kvaliteter och undertexter..."
+
+#. text in the browser extension
+#. button after popup_access in the toolbar button's popup: the browser then asks the user to let the extension read every web site (its access to their pages, cookies and downloads)
+msgctxt "extension"
+msgid "Allow on all sites"
+msgstr "Tillåt på alla webbplatser"
 
 #. text in the browser extension
 #. choice under Send downloads to: an MDM running on another computer of the network, such as a home server; keep the name Mister Download Manager as it is
@@ -15914,6 +15923,12 @@ msgid "These are the downloads of the Mister Download Manager at {server}. Open 
 msgstr "Det här är hämtningarna från Mister Download Manager på {server}. Öppna filerna där."
 
 #. text in the browser extension
+#. one line at the top of the toolbar button's popup when the extension isn't allowed to read all web sites (older Firefox asks for it after the install; or the user limited the extension's site access); followed by the button popup_access_allow; keep the name Mister Download Manager as it is
+msgctxt "extension"
+msgid "This browser doesn't let Mister Download Manager read web sites yet, so their downloads stay with the browser."
+msgstr "Den här webbläsaren låter ännu inte Mister Download Manager läsa webbplatser, så deras nedladdningar stannar i webbläsaren."
+
+#. text in the browser extension
 #. why a download stayed with the browser: the app's Options don't capture downloads from this browser (its box is unticked in the list of browsers)
 msgctxt "extension"
 msgid "This browser isn't ticked in Options → General."
@@ -16298,6 +16313,13 @@ msgid "&Classic"
 msgstr "&Klassisk"
 
 #. menu command in the main window
+#. the window menu (a right-click on the title bar)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Close"
+msgstr ""
+
+#. menu command in the main window
 #. header menu: opens the dialog that chooses the list's columns
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #. the trailing ... means it opens a window: keep it
@@ -16414,6 +16436,13 @@ msgstr "&Rapportera ett problem"
 msgctxt "menu"
 msgid "&Reset columns"
 msgstr "&Återställ kolumner"
+
+#. menu command in the main window
+#. the window menu (a right-click on the title bar): the window back to its size before it was maximized
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "&Restore"
+msgstr ""
 
 #. menu command in the main window
 #. Tasks menu: the RSS feeds window (feeds of torrents, and rules that add them)
@@ -16927,6 +16956,13 @@ msgid "Luna"
 msgstr "Luna"
 
 #. menu command in the main window
+#. the window menu (a right-click on the title bar)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "Ma&ximize"
+msgstr ""
+
+#. menu command in the main window
 #. View → Draw with: a graphics system's name (Apple's), usually kept as is
 msgctxt "menu"
 msgid "Metal"
@@ -16949,6 +16985,13 @@ msgstr "Metal ritar med en programvarurenderare"
 msgctxt "menu"
 msgid "Metro"
 msgstr "Metro"
+
+#. menu command in the main window
+#. the window menu (a right-click on the title bar)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgctxt "menu"
+msgid "Mi&nimize"
+msgstr ""
 
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation

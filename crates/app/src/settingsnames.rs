@@ -578,6 +578,12 @@ pub const NAMES: &[(&str, &str, How)] = &[
         How::Plain,
     ),
     (
+        "stack_download_windows",
+        // i18n: Import settings: download windows (progress, Download complete) open stacked in a corner of the screen
+        crate::i18n::mark("Download progress: stack in a corner"),
+        How::Plain,
+    ),
+    (
         "progress_details",
         // i18n: Import settings: a download's progress window opens with its details (connections, segments) shown, as Show details / Hide details last left it
         crate::i18n::mark("Download progress: show details"),

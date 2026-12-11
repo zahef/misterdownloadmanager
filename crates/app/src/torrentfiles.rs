@@ -210,8 +210,14 @@ impl TorrentFiles {
                     cell: &cell,
                 };
                 let list = r(o, 18.0, 67.0, 510.0, 293.0);
-                let body = crate::filetreeview::FileTreeView::frame(ui, list, Some(&done), true);
-                let opened = view.list(ui, body, Some(&done));
+                let (body, cols) = crate::filetreeview::FileTreeView::frame(
+                    ui,
+                    list,
+                    Some(&done),
+                    true,
+                    Some(&view.tree),
+                );
+                let opened = view.list(ui, body, Some(&done), &cols);
                 let end = view.buttons(ui, o, 18.0, 368.0, true);
                 // What an action had to keep (one file stays chosen).
                 if let Some(note) = view.tree.note() {

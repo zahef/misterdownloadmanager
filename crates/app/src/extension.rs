@@ -40,27 +40,6 @@ pub fn worth_asking(settings: &crate::settings::Settings) -> bool {
         && settings.advanced_integration
         && mdm_ipc::portable_dir().is_none()
         && !mdm_ipc::extension::seen()
-        && browsers_take_it()
-}
-
-/// The add-on's minimum Chrome (extension/manifest.json's `minimum_chrome_version`; its test
-/// keeps them equal) and the last Chrome for Windows 7 and 8.1. Firefox's are 140 and ESR 115.
-#[cfg_attr(not(any(target_vendor = "win7", test)), allow(dead_code))]
-const ADDON_MIN_CHROME: u32 = 116;
-#[cfg_attr(not(any(target_vendor = "win7", test)), allow(dead_code))]
-const WINDOWS_7_LAST_CHROME: u32 = 109;
-
-/// Whether this system's browsers can add the add-on. The Windows 7 build on Windows 7 or 8.1:
-/// not while the add-on needs a newer Chrome than 109 (and Firefox than ESR 115), the last ones
-/// there, so the first start doesn't offer what leads nowhere (#2733). Once the add-on comes down
-/// to those browsers (its manifest's minimum, and with it [`ADDON_MIN_CHROME`]), it is offered
-/// there again by itself. A Windows 7 copy on Windows 10 or later, and every other build: yes.
-fn browsers_take_it() -> bool {
-    #[cfg(target_vendor = "win7")]
-    if ADDON_MIN_CHROME > WINDOWS_7_LAST_CHROME && !crate::win32::windows_10_or_later() {
-        return false;
-    }
-    true
 }
 
 pub struct Extension {
@@ -1327,28 +1306,30 @@ fn refused_check(refused: &Refused) -> Check {
 mod tests {
     use super::*;
 
-    /// The Windows 7 build's gate ([`browsers_take_it`]) reads the add-on's real minimum: when
-    /// the manifest's changes (the add-on for Windows 7's browsers), [`ADDON_MIN_CHROME`] must
-    /// follow, and the offer comes back on Windows 7 by itself (#2733).
+    /// [`worth_asking`] offers the add-on on Windows 7 and 8.1 too, so the add-on must take their
+    /// last browsers, Chrome 109 and Firefox ESR 115 (#2733). Raising either minimum needs the
+    /// Windows 7 build's gate back (#2792), or that first start offers what leads nowhere.
     #[test]
-    fn the_windows_7_gate_follows_the_addons_minimum() {
-        let manifest: serde_json::Value =
-            serde_json::from_str(include_str!("../../../extension/manifest.json")).unwrap();
-        let min: u32 = manifest["minimum_chrome_version"]
-            .as_str()
-            .and_then(|v| v.parse().ok())
-            .unwrap();
-        assert_eq!(
-            min, ADDON_MIN_CHROME,
-            "ADDON_MIN_CHROME = the manifest's minimum"
+    fn the_add_on_takes_windows_7s_last_browsers() {
+        let read_min = |manifest: &str, at: &[&str]| -> u32 {
+            let manifest: serde_json::Value = serde_json::from_str(manifest).unwrap();
+            let value = at.iter().fold(&manifest, |v, key| &v[*key]);
+            let text = value.as_str().unwrap();
+            text.split('.').next().unwrap().parse().unwrap()
+        };
+        let chrome = read_min(
+            include_str!("../../../extension/manifest.json"),
+            &["minimum_chrome_version"],
         );
+        let firefox = read_min(
+            include_str!("../../../extension/manifest.firefox.json"),
+            &["browser_specific_settings", "gecko", "strict_min_version"],
+        );
+        assert!(chrome <= 109, "Chrome {chrome}: Windows 7's last is 109");
         assert!(
-            min > WINDOWS_7_LAST_CHROME,
-            "the add-on takes Chrome 109: drop the gate"
+            firefox <= 115,
+            "Firefox {firefox}: Windows 7's last is ESR 115"
         );
-        if cfg!(not(target_vendor = "win7")) {
-            assert!(browsers_take_it());
-        }
     }
 
     /// #41: Helium says it is Chrome; Zen gives its own name; each row reads its own status.

@@ -57,8 +57,7 @@
 #. count in a dialog box
 #. confirmation dialog for Delete Missing; {n} = number of missing completed list entries
 #. {n} = a number (keep the braces as they are)
-#, machine
-@plural	Remove {n} missing download from the list? Only the list entry will be removed; no files on disk will be deleted.|Remove {n} missing downloads from the list? Only the list entries will be removed; no files on disk will be deleted.	Удалить {n} отсутствующую загрузку из списка? Будет удалена только запись из списка, файлы на диске затронуты не будут.|Удалить {n} отсутствующие загрузки из списка? Будут удалены только записи из списка, файлы на диске затронуты не будут.|Удалить {n} отсутствующих загрузок из списка? Будут удалены только записи из списка, файлы на диске затронуты не будут.
+@plural	Remove {n} missing download from the list? Only the list entry will be removed; no files on disk will be deleted.|Remove {n} missing downloads from the list? Only the list entries will be removed; no files on disk will be deleted.	Удалить {n} загрузку без файла на диске? Из списка пропадет только запись — файл не удалится.|Удалить {n} загрузки без файлов на диске? Из списка пропадут только записи — файлы не удалятся.|Удалить {n} загрузок без файлов на диске? Из списка пропадут только записи — файлы не удалятся.
 #. count in archtest.rs
 #. in a download's log: the archive test found files in it that don't read back whole; {n} how many, {files} their names
 #. {n} = a number (keep the braces as they are)
@@ -74,13 +73,11 @@
 #. count in the Options window; count in phonesettings.rs
 #. Import settings: above the list of changes; {n} is how many settings Apply changes
 #. {n} = a number (keep the braces as they are)
-#, machine
-@plural	This import changes {n} setting. Check it, then choose Apply.|This import changes {n} settings. Check them, then choose Apply.	Этот импорт изменит {n} параметр. Проверьте его, затем нажмите «Применить».|Этот импорт изменит {n} параметра. Проверьте их, затем нажмите «Применить».|Этот импорт изменит {n} параметров. Проверьте их, затем нажмите «Применить».
+@plural	This import changes {n} setting. Check it, then choose Apply.|This import changes {n} settings. Check them, then choose Apply.	При импорте будет изменён {n} параметр. Проверьте список ниже и нажмите «Применить».|При импорте будут изменены {n} параметра. Проверьте список ниже и нажмите «Применить».|При импорте будет изменено {n} параметров. Проверьте список ниже и нажмите «Применить».
 #. count in a dialog box
 #. the Turn off computer / Exit when done window: it waits until no download is still running or finishing (writing its file, being extracted…); {n} = how many are left
 #. {n} = a number (keep the braces as they are)
-#, machine
-@plural	Waiting for {n} download to finish.|Waiting for {n} downloads to finish.	Ожидание завершения {n} загрузки.|Ожидание завершения {n} загрузок.|Ожидание завершения {n} загрузок.
+@plural	Waiting for {n} download to finish.|Waiting for {n} downloads to finish.	Ожидаю завершения {n} загрузки.|Ожидаю завершения {n} загрузок.|Ожидаю завершения {n} загрузок.
 #. count in a dialog box
 #. under the first failed downloads in the summary of a group of downloads: {n} more failed (Show in list shows them all)
 #. {n} = a number (keep the braces as they are)
@@ -92,8 +89,7 @@
 #. count in phonefiletree.rs
 #. the phone's torrent files: under a folder's name; {chosen} of its {n} files are chosen and {size} is the folder's size (as in: 312 of 2000 files · 4.1 GB)
 #. {n} = a number; {size} = a file size such as "4.2 MB" (keep the braces as they are)
-#, machine
-@plural	{chosen} of {n} file · {size}|{chosen} of {n} files · {size}	{chosen} из {n} файла · {size}|{chosen} из {n} файла · {size}|{chosen} из {n} файлов · {size}
+@plural	{chosen} of {n} file · {size}|{chosen} of {n} files · {size}	{chosen} из {n} файла · {size}|{chosen} из {n} файлов · {size}|{chosen} из {n} файлов · {size}
 #. count in a download's progress window
 #. a connection closed because the server allows only that many
 #. {host} = a server name such as "example.com"; {n} = a number (keep the braces as they are)
@@ -122,8 +118,7 @@
 #. count in phoneoptions.rs
 #. the phone's Site rules: the number of connections a rule allows
 #. {n} = a number (keep the braces as they are)
-#, machine
-@plural	{n} connection|{n} connections	{n} подключение|{n} подключения|{n} подключений
+@plural	{n} connection|{n} connections	{n} соединение|{n} соединения|{n} соединений
 #. count in the main window; count in phone.rs; count in phonesystem.rs
 #. the phone's queue card: how many downloads the queue holds
 #. {n} = a number (keep the braces as they are)
@@ -492,8 +487,7 @@
 	A rule adds the new articles whose titles it matches, as they come.	Правило добавляет новые статьи по мере поступления, если их заголовки соответствуют условию.
 #. text in the Options window
 #. Site rules window: in the empty list of rules, under its title
-#, machine
-	A rule sets the connections, User-Agent, headers or proxy for one site.	Правило задает подключения, User-Agent, заголовки или прокси для одного сайта.
+	A rule sets the connections, User-Agent, headers or proxy for one site.	Правило задаёт число соединений, User-Agent, заголовки или прокси для одного сайта.
 #. text in the Options window
 #. Options → Remote → aria2 RPC: the secret typed is too short or has spaces; {n} = the least number of characters
 #. {n} = a number (keep the braces as they are)
@@ -1524,6 +1518,10 @@
 #. Helpers: MDM is asking whether a newer version of a helper exists
 #. the trailing ... means it is still going on: keep it
 	Checking for updates...	Проверка обновлений...
+#. text in gallerydlg.rs; text in galleryphone.rs; text in the Download video window
+#. Download video: MDM is still looking for its helper programs (yt-dlp, ffmpeg) on this computer; shown for a moment where a missing helper would be offered
+#. the trailing ... means it is still going on: keep it
+	Checking helpers...	Проверка вспомогательных программ...
 #. text in gallerydlg.rs; text in galleryphone.rs
 #. in Download a gallery, while gallery-dl checks the address (offline)
 #. the trailing ... means it is still going on: keep it
@@ -4028,6 +4026,9 @@
 #. text in remote.rs
 #. remote control page (on a phone): an action failed
 	MDM could not do it.	MDM не удалось это сделать.
+#. text in videolookup.rs
+#. the browser's video menu, when MDM had just started and couldn't find out in time whether yt-dlp is installed
+	MDM couldn't check its helpers in time. Try again in a moment.	MDM не успел проверить вспомогательные программы. Повторите попытку позже.
 #. text in torrent downloads
 #. question before starting/resuming a torrent that would modify files MDM did not create; Yes authorizes writes, No leaves files unchanged
 	MDM didn't create these files. Starting the torrent can resize them and replace their contents, including unticked files that share pieces. Use them for this torrent?	MDM не создавал эти файлы. Запуск торрента может изменить их размер и перезаписать содержимое, включая неотмеченные файлы, имеющие общие фрагменты. Использовать эти файлы для данного торрента?
@@ -10511,6 +10512,9 @@
 #. past participle: when the download was added
 column	Added	Дата добавления
 #. column title in the download list in the download list
+#. column title: the download's average speed over the time it was active (what came in, divided by its Download duration)
+column	Average speed	Средняя скорость
+#. column title in the download list in the download list
 #. noun: the download's description
 #, machine
 column	Description	Описание
@@ -10592,6 +10596,8 @@ extension	All	Все
 #. the trailing ... means it is still going on: keep it
 #, machine
 extension	All qualities and subtitles...	Все качества и субтитры...
+#, machine
+extension	Allow on all sites	Разрешить на всех сайтах
 #. text in the browser extension
 #. choice under Send downloads to: an MDM running on another computer of the network, such as a home server; keep the name Mister Download Manager as it is
 #, machine
@@ -11349,6 +11355,8 @@ extension	The {count} finished downloads go off the list. Their files stay where
 #. note at the top of the list in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads) when downloads go to another Mister Download Manager (a server): the buttons that need the file on this computer are not offered; keep the name Mister Download Manager as it is
 #, machine
 extension	These are the downloads of the Mister Download Manager at {server}. Open their files there.	Это загрузки Mister Download Manager на {server}. Откройте их файлы там.
+#, machine
+extension	This browser doesn't let Mister Download Manager read web sites yet, so their downloads stay with the browser.	Этот браузер пока не разрешает Mister Download Manager читать веб-сайты, поэтому их загрузки остаются в браузере.
 #. text in the browser extension
 #. why a download stayed with the browser: the app's Options don't capture downloads from this browser (its box is unticked in the list of browsers)
 #, machine

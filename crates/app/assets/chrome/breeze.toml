@@ -39,3 +39,9 @@ face = "fade(caption.close, 0.9)"
 
 [frame]
 clear-system-border = false
+
+# KDE's Breeze: small rounded top corners, square bottom ones.
+[corners]
+top = 3
+bottom = 0
+fallback = "square"

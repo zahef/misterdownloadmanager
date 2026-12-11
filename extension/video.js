@@ -1296,6 +1296,9 @@
   let lastRect = null; // the video's rectangle when the button was last placed over it
   let entered = null; // what download would send, taken as the pointer reached the button: { v, d, t }
   let lastMove = 0;
+  // When a key was last pressed (a key on the video's player counts as the pointer moving over
+  // it, #3015).
+  let lastKey = 0;
   let pointer = { x: -1, y: -1 };
   let menuOpen = false;
   let dragging = null;
@@ -1303,9 +1306,12 @@
   let raf = 0;
   let scan = 0;
   // Kept on screen while the keyboard is on it (not after a mouse click: that leaves focus too),
-  // or on the video's player (its own controls).
+  // or for IDLE_MS after a key on the video's player (its own controls), as after the pointer's
+  // move: a player keeping the keyboard's focus kept it for good (#3015: YouTube's player, given
+  // that focus as F is pressed, its controls faded in full screen and the button stayed whole).
   const keyboardOn = () =>
-    Boolean(shadow.activeElement && shadow.activeElement.matches(":focus-visible")) || playerFocused();
+    Boolean(shadow.activeElement && shadow.activeElement.matches(":focus-visible")) ||
+    (playerFocused() && Date.now() - lastKey < IDLE_MS);
   let focusedPlayer = null;
   const playerFocused = () =>
     Boolean(video && focusedPlayer && document.activeElement === focusedPlayer &&
@@ -1333,6 +1339,9 @@
   /* The outer edge: 3:1 or more against the light page it sits on (white 3.9, #e8e8e8 3.2). */
   --edge: #78818f;
   --sh: 0 1px 2px rgba(17, 19, 24, .18), 0 6px 14px rgba(17, 19, 24, .18);
+  /* The scrollbar's thumb: --tx2 at 55 % and 85 %, worked out (Chrome 109 and 110 have no
+     color-mix(); tools/extension/test.mjs checks they follow --tx2). */
+  --thumb-rest: rgba(95, 102, 118, .55); --thumb-hover: rgba(95, 102, 118, .85);
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", sans-serif;
 }
 /* A dark page (or a dark system, when the page doesn't say: wearScheme): MDM's navy board; the
@@ -1342,6 +1351,7 @@
   --bg: #0c1a33; --bg2: #081226; --bd: #2a3d63; --tx: #f2f5fb; --tx2: #b7c3da; --hov: rgba(87, 204, 90, .18);
   --edge: #6b7fa8;
   --sh: 0 2px 4px rgba(0, 0, 0, .45), 0 8px 16px rgba(0, 0, 0, .45);
+  --thumb-rest: rgba(183, 195, 218, .55); --thumb-hover: rgba(183, 195, 218, .85);
 }
 [dir="rtl"] { --font: "Segoe UI", "Segoe UI Variable Text", system-ui, -apple-system, Roboto, "Noto Sans Arabic", "Noto Sans", sans-serif; }
 /* The tab: a light raised frame at the video's edge; the Download part in green, the arrow and
@@ -1379,6 +1389,10 @@ button {
 /* The keyboard's ring: a dark one, outside the frame. */
 .pill:has(button:focus-visible) { outline: 2px solid var(--tx); outline-offset: 2px; }
 button:focus-visible { outline: none; }
+/* Without :has() (Firefox before 121): the ring on the Download part itself. */
+@supports not selector(:has(a)) {
+  .go:focus-visible { outline: 2px solid var(--tx); outline-offset: 2px; }
+}
 .more:focus-visible, .x:focus-visible, .act:focus-visible { box-shadow: 0 0 0 1px var(--tx) inset; }
 /* Its grip (#2635): six dots at its start, on the frame, always there, and the one part that
    moves it; the logo and the words only download. */
@@ -1468,11 +1482,11 @@ button:focus-visible { outline: none; }
 .note.warn { color: var(--warn); }
 .note a { display: inline-block; margin-top: 3px; color: var(--accent); text-decoration: underline; }
 /* Its scrollbar in the menu's own ink (the browser's grey one read as a foreign part on the navy
-   board): thin, no track, a muted thumb that firms up while the pointer is on the list. Chrome 116
+   board): thin, no track, a muted thumb that firms up while the pointer is on the list. Chrome 109
    to 120 (the oldest this add-on takes) have no scrollbar-color: the same from its own parts. */
 .rows { max-height: min(300px, 45vh); overflow: auto; overscroll-behavior: contain;
-  --thumb: color-mix(in srgb, var(--tx2) 55%, transparent); scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
-.rows:hover { --thumb: color-mix(in srgb, var(--tx2) 85%, transparent); }
+  --thumb: var(--thumb-rest); scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
+.rows:hover { --thumb: var(--thumb-hover); }
 @supports not (scrollbar-color: auto) {
   .rows::-webkit-scrollbar { width: 8px; background: transparent; }
   .rows::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 4px; background: var(--thumb) padding-box; }
@@ -2885,7 +2899,11 @@ button:focus-visible { outline: none; }
       lookingFor = null;
       render();
     }
-    const fade = fadeState(wanted, over, now - lastMove, now - lastOver, IDLE_MS, LEAVE_MS, FAINT_MS);
+    // A key on the player with the keyboard's focus counts as the pointer moving over the video
+    // (#3015): faint IDLE_MS after the last one, then gone, the pointer resting or away.
+    const keyed = playerFocused();
+    const sinceMove = now - Math.max(over ? lastMove : 0, keyed ? lastKey : 0);
+    const fade = fadeState(wanted, over || keyed, sinceMove, now - lastOver, IDLE_MS, LEAVE_MS, FAINT_MS);
     if (fade === "gone") return hide();
     pill.classList.toggle("faint", fade === "faint");
     position();
@@ -3725,7 +3743,7 @@ button:focus-visible { outline: none; }
     for (const ev of FULLSCREEN_EVENTS) document.removeEventListener(ev, onFullscreenChange);
     removeEventListener("pointerdown", onPointerDown, true);
     removeEventListener("focusin", onFocusIn, true);
-    removeEventListener("keydown", onTab, true);
+    removeEventListener("keydown", onKey, true);
     removeEventListener("loadstart", onLoadStart, true);
     removeEventListener("blur", onBlur);
     root.remove();
@@ -3744,8 +3762,9 @@ button:focus-visible { outline: none; }
     if (menuOpen && !e.composedPath().includes(root)) closeMenu();
   }
   // A video with the keyboard's focus, or a player around one (its controls), gets the button
-  // too, kept while the focus stays there; Tab goes from there to the button. Not the focus a
-  // click gives (#741): a click that plays or pauses the video shows nothing.
+  // too, as the pointer's move over it does (each key there brings it back, #3015); Tab goes from
+  // there to the button. Not the focus a click gives (#741): a click that plays or pauses the
+  // video shows nothing.
   function onFocusIn(e) {
     if (!(e.target instanceof Element) || e.composedPath().includes(root)) return;
     const t = e.target;
@@ -3758,21 +3777,26 @@ button:focus-visible { outline: none; }
     focusedPlayer = t;
     ask().then(() => {
       if (!allowed) return;
-      lastMove = Date.now();
+      lastMove = lastKey = Date.now();
       show(v);
     });
   }
-  // Tab on the focused player moves into the button first; Tab from the button goes back to
-  // the player and on from there (its own controls next), as if the button sat at its start.
+  // A key on the focused player brings the button back once it faded or went (#3015), as the
+  // pointer's move does. Tab there moves into the button first (shown again if it went); Tab
+  // from the button goes back to the player and on from there (its own controls next), as if the
+  // button sat at its start.
   let tabOn = 0;
-  function onTab(e) {
-    if (e.key !== "Tab" || e.shiftKey) return;
+  function onKey(e) {
+    lastKey = Date.now();
+    const tab = e.key === "Tab" && !e.shiftKey;
     // The Tab that just left the button: on from the player, as the browser goes.
-    if (Date.now() - tabOn < 100) {
+    if (tab && Date.now() - tabOn < 100) {
       tabOn = 0;
       return;
     }
-    if (video && playerFocused() && root.style.getPropertyValue("display") === "block") {
+    if (!video || !playerFocused()) return;
+    if (allowed && !pill.classList.contains("shown")) show(video);
+    if (tab && root.style.getPropertyValue("display") === "block") {
       go.focus();
       e.preventDefault();
     }
@@ -3796,7 +3820,7 @@ button:focus-visible { outline: none; }
     if (isDriveFrame) addEventListener("pointermove", onFrameMove, { capture: true, passive: true });
     addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
     addEventListener("focusin", onFocusIn, true);
-    addEventListener("keydown", onTab, true);
+    addEventListener("keydown", onKey, true);
     addEventListener("loadstart", onLoadStart, true);
     addEventListener("blur", onBlur);
     for (const ev of FULLSCREEN_EVENTS) document.addEventListener(ev, onFullscreenChange);

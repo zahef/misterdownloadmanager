@@ -1125,9 +1125,14 @@ impl TorrentDialog {
     fn file_list(&mut self, ui: &mut Ui, list: Rect) {
         let p = ui.painter().clone();
         // Laid out in English (`list` comes on screen).
-        let body = winui::rect(crate::filetreeview::FileTreeView::frame(
-            ui, list, None, true,
-        ));
+        let (body, cols) = crate::filetreeview::FileTreeView::frame(
+            ui,
+            list,
+            None,
+            true,
+            self.files.as_ref().map(|v| &v.tree),
+        );
+        let body = winui::rect(body);
 
         if self.lookup.is_some() {
             let c = body.center();
@@ -1199,7 +1204,7 @@ impl TorrentDialog {
             return;
         }
         if let Some(view) = &mut self.files {
-            view.list(ui, winui::rect(body), None);
+            view.list(ui, winui::rect(body), None, &cols);
         }
     }
 

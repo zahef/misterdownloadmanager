@@ -10,7 +10,13 @@
 //   node tools/extension/e2e.mjs [chrome] [brave] [edge] [helium] [firefox] [waterfox] [--only=case,case]
 //
 // Waterfox runs with Firefox's driver (E2E_WATERFOX: its program, when not installed in the usual
-// place). E2E_FIREFOX_ASK=1: Firefox's family asks what to do with each new type in every case
+// place).
+//
+// Windows 7's last browsers: Chromium 109 (an official snapshot, as helium: E2E_HELIUM=<its
+// chrome.exe>, Chromium's registry key) with E2E_CHROMIUM_LOAD=flag (the extension loaded from
+// the command line, the new headless mode: 109 has no Extensions.loadUnpacked), and Firefox ESR
+// 115 (E2E_WATERFOX=<its firefox.exe>) with E2E_FIREFOX_LOAD=profile (the add-on in the profile:
+// 115 has no webExtension.install). The cases that load a second extension are skipped there. E2E_FIREFOX_ASK=1: Firefox's family asks what to do with each new type in every case
 // (Waterfox's default), not only in the ask case.
 //
 // The cases (per browser): folders (another extension's download in a folder of its own keeps
@@ -87,6 +93,7 @@
 // remotelinks (Download all links and Download selected links to that other MDM: the types MDM
 // takes, 100 at most, the toolbar button's tip, a server stopped ending the batch, #1596),
 // byhand (the copy loaded here by hand says so in its popup, with its browser's store, #1613),
+// access (no access to web sites yet, Firefox before 127: the popup says so and its button asks),
 // version (the popup says the app's version as people read it, 0.6.0-pre.1 between releases, from
 // either manifest; the app of that version isn't called older, #2471),
 // part (the button's menu's "Download a part from here...": the Download video window, its part
@@ -617,10 +624,15 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
       ...(process.env.E2E_LANG ? { intl: { accept_languages: process.env.E2E_LANG } } : {}),
     }),
   );
+  // E2E_CHROMIUM_LOAD=flag: a Chromium older than DevTools' Extensions.loadUnpacked (before 126:
+  // Chrome 109, Windows 7's last, and its forks) loads the extension from the command line, and
+  // runs the new headless mode (109's plain --headless is the old one, without extensions).
+  const byFlag = process.env.E2E_CHROMIUM_LOAD === "flag";
   const proc = spawn(
     bin,
     [
-      "--headless",
+      byFlag ? "--headless=new" : "--headless",
+      ...(byFlag ? [`--load-extension=${chromiumExtension}`, `--disable-extensions-except=${chromiumExtension}`] : []),
       "--remote-debugging-pipe",
       "--enable-unsafe-extension-debugging",
       `--user-data-dir=${profile}`,
@@ -649,7 +661,13 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
   try {
     const { product } = await cdp.send("Browser.getVersion");
     const major = Number((/\/(\d+)\./.exec(product) || [])[1]) || 0;
-    const { id } = await cdp.send("Extensions.loadUnpacked", { path: chromiumExtension });
+    // Loaded from the command line (E2E_CHROMIUM_LOAD=flag): its ID is its worker's.
+    const id = byFlag
+      ? await until("the extension loaded from the command line", 15000, async () => {
+          const w = (await cdp.send("Target.getTargets")).targetInfos.find((t) => t.type === "service_worker" && /^chrome-extension:\/\/[a-p]{32}\/background\.js$/.test(t.url));
+          return w && new URL(w.url).host;
+        })
+      : (await cdp.send("Extensions.loadUnpacked", { path: chromiumExtension })).id;
     // Its service worker runs, and has asked the host for the rules.
     const sw = await until("the extension's service worker", 15000, async () =>
       (await cdp.send("Target.getTargets")).targetInfos.find((t) => t.type === "service_worker" && t.url.includes(id)),
@@ -732,7 +750,7 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, Buffer.from(data, "base64"));
     };
-    const KEYS = { ArrowDown: 40, ArrowUp: 38, Enter: 13, Tab: 9, End: 35, Home: 36 };
+    const KEYS = { ArrowDown: 40, ArrowUp: 38, Enter: 13, Tab: 9, End: 35, Home: 36, f: 70 };
     const key = async (k) => {
       for (const type of ["keyDown", "keyUp"]) {
         // Enter carries its text, as a real key press does.
@@ -770,6 +788,18 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
     };
     const pill = (fn = PILL_STYLE) => inShadowOnce(fn);
     const picks = (reveal) => inShadowOnce(PICKS(reveal));
+    // The extension's service worker now, started again by its popup's page when it was stopped.
+    const findWorker = async () => (await cdp.send("Target.getTargets")).targetInfos.find((t) => t.type === "service_worker" && t.url.includes(id));
+    const currentWorker = async () => {
+      const running = await findWorker();
+      if (running) return running;
+      const page = await tab(`chrome-extension://${id}/popup.html`);
+      try {
+        return await until("the extension's service worker, started again", 15000, findWorker);
+      } finally {
+        await page.close();
+      }
+    };
     // Another tab at `url` (the extension's own pages too): its `evaluate` and `close`.
     const tab = async (url) => {
       const { targetId: tid } = await cdp.send("Target.createTarget", { url });
@@ -842,7 +872,7 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
       // The errors in the extension's service worker's console so far (#42: none), Runtime.enable
       // replaying those logged before it.
       workerErrors: async () => {
-        const s = (await cdp.send("Target.attachToTarget", { targetId: sw.targetId, flatten: true })).sessionId;
+        const s = (await cdp.send("Target.attachToTarget", { targetId: (await currentWorker()).targetId, flatten: true })).sessionId;
         const seen = [];
         cdp.on((m) => {
           if (m.sessionId !== s) return;
@@ -858,17 +888,26 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
         return seen;
       },
       // Run `expression` in the extension's service worker.
+      // In the extension's service worker as it runs now: Chrome 109 stops it 30 s after it
+      // started and starts another (a new target), which the popup's page wakes. Detached after,
+      // so DevTools doesn't keep the worker up for the cases after.
       inExtension: async (expression) => {
-        const s = (await cdp.send("Target.attachToTarget", { targetId: sw.targetId, flatten: true })).sessionId;
-        const r = await cdp.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, s);
-        if (r.exceptionDetails) throw new Error(`in the extension: ${r.exceptionDetails.text} ${expression}`);
-        return r.result.value;
+        const worker = await currentWorker();
+        const s = (await cdp.send("Target.attachToTarget", { targetId: worker.targetId, flatten: true })).sessionId;
+        try {
+          const r = await cdp.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, s);
+          if (r.exceptionDetails) throw new Error(`in the extension: ${r.exceptionDetails.text} ${expression}`);
+          return r.result.value;
+        } finally {
+          await cdp.send("Target.detachFromTarget", { sessionId: s }).catch(() => {});
+        }
       },
       // Another extension (the folder `dir`), loaded beside ours, and its page `page` open in a tab:
       // that tab's `evaluate` and `close` (the proxy case's stand-in VPN extension sets the
       // browser's proxy there, as one does). A page, not its service worker: the browser may
       // stop an idle worker, a page keeps its extension API while open.
       loadExtension: async (dir, page, api = "proxy") => {
+        if (byFlag) throw new Skip("a second extension needs Extensions.loadUnpacked (E2E_CHROMIUM_LOAD=flag)");
         const { id: other } = await cdp.send("Extensions.loadUnpacked", { path: dir });
         const t = await tab(`chrome-extension://${other}/${page}`);
         await until("the other extension's page", 10000, () => t.evaluate(`document.readyState === 'complete' && typeof chrome === 'object' && Boolean(chrome.${api})`).catch(() => false));
@@ -887,6 +926,7 @@ async function chromium(bin, profile, dl, page, ready, name = "Chromium") {
 }
 
 async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
+  const byProfile = process.env.E2E_FIREFOX_LOAD === "profile";
   // Its remote protocol's port: E2E_PORT's +3, else 0, a free one it picks and says
   // ("WebDriver BiDi listening on ws://127.0.0.1:<port>", on its error output).
   const askedPort = BASE_PORT && BASE_PORT + 3;
@@ -913,8 +953,29 @@ async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
       // E2E_COLOR_SCHEME (light or dark): the pages, the extension's popup with them, in those
       // colours (0 dark, 1 light).
       ...(process.env.E2E_COLOR_SCHEME ? [pref("layout.css.prefers-color-scheme.content-override", process.env.E2E_COLOR_SCHEME === "dark" ? 0 : 1)] : []),
+      // E2E_FIREFOX_LOAD=profile: a Firefox older than BiDi's webExtension.install (ESR 115,
+      // Windows 7's last) finds the add-on in the profile as it starts, unsigned (ESR and
+      // Developer Edition take that pref), enabled without asking. It then grants an optional
+      // permission's request without its prompt (the access case's "Allow on all sites": Firefox
+      // before 127 grants a Manifest V3 add-on's host permissions only when asked).
+      ...(byProfile
+        ? [
+            pref("xpinstall.signatures.required", false),
+            pref("extensions.autoDisableScopes", 0),
+            pref("extensions.enabledScopes", 15),
+            pref("extensions.webextOptionalPermissionPrompts", false),
+            pref("app.update.disabledForTesting", true),
+          ]
+        : []),
     ].join("\n"),
   );
+  if (byProfile) {
+    // A proxy file for a folder (E2E_HOST_NAME's copy), else the packed .xpi, named by the ID.
+    const addons = path.join(profile, "extensions");
+    fs.mkdirSync(addons, { recursive: true });
+    if (firefoxExtension.type === "path") fs.writeFileSync(path.join(addons, FIREFOX_ID), firefoxExtension.path);
+    else fs.copyFileSync(firefoxExtension.path, path.join(addons, `${FIREFOX_ID}.xpi`));
+  }
   const proc = spawn(bin, ["-headless", "-no-remote", "-profile", profile, "--remote-debugging-port", String(askedPort), "--width=1280", "--height=900"], {
     // Headless even where its launcher restarts it without the flag. System access (this test
     // profile only, its protocol on 127.0.0.1): to open the extension's own pages in a tab.
@@ -959,7 +1020,7 @@ async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
     const { capabilities } = await bidi.send("session.new", { capabilities: { alwaysMatch: { acceptInsecureCerts: true } } });
     const major = Number(String(capabilities.browserVersion || "").split(".")[0]) || 0;
     // A temporary add-on (unsigned is fine), gone with the profile.
-    const { extension } = await bidi.send("webExtension.install", { extensionData: firefoxExtension });
+    const extension = byProfile ? FIREFOX_ID : (await bidi.send("webExtension.install", { extensionData: firefoxExtension })).extension;
     await ready();
     const { contexts } = await bidi.send("browsingContext.getTree", {});
     const context = contexts[0].context;
@@ -996,7 +1057,7 @@ async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
       await bidi.send("input.performActions", { context, actions: sources });
     };
     // WebDriver key codes.
-    const KEYS = { ArrowDown: "\uE015", ArrowUp: "\uE013", Enter: "\uE007", Tab: "\uE004", End: "\uE010", Home: "\uE011" };
+    const KEYS = { ArrowDown: "\uE015", ArrowUp: "\uE013", Enter: "\uE007", Tab: "\uE004", End: "\uE010", Home: "\uE011", f: "f" };
     const key = (k) =>
       bidi.send("input.performActions", {
         context,
@@ -1029,7 +1090,12 @@ async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
     // scope, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS) opens that tab instead.
     const tab = async (url) => {
       let c;
-      if (url.startsWith("moz-extension:")) {
+      if (url.startsWith("moz-extension:") && byProfile) {
+        // Firefox 115's BiDi has no "moz:scope" (the browser's own window): a tab of its own, in
+        // front, sent to the extension's page.
+        c = (await bidi.send("browsingContext.create", { type: "tab" })).context;
+        await bidi.send("browsingContext.navigate", { context: c, url, wait: "complete" });
+      } else if (url.startsWith("moz-extension:")) {
         const { contexts: windows } = await bidi.send("browsingContext.getTree", { "moz:scope": "chrome" });
         const open = `gBrowser.addTab(${JSON.stringify(url)}, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() }) && "opened"`;
         await bidi.send("script.evaluate", { expression: open, target: { context: windows[0].context }, awaitPromise: false, "moz:scope": "chrome" });
@@ -1054,8 +1120,8 @@ async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
       // what a browser lets an extension's page ask a permission from.
       const click = async (selector) => {
         // An extension's page is privileged: BiDi won't bring it to the front, the browser's
-        // window does.
-        await inBrowser(`(() => { const t = [...gBrowser.tabs].find((x) => x.linkedBrowser.currentURI.spec === ${JSON.stringify(url)}); if (t) gBrowser.selectedTab = t; return Boolean(t); })()`);
+        // window does (Firefox 115's tab was made in front).
+        if (!byProfile) await inBrowser(`(() => { const t = [...gBrowser.tabs].find((x) => x.linkedBrowser.currentURI.spec === ${JSON.stringify(url)}); if (t) gBrowser.selectedTab = t; return Boolean(t); })()`);
         const r = await ev(`(() => { const b = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
         await bidi.send("input.performActions", {
           context: c,
@@ -1139,6 +1205,7 @@ async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
       // Another add-on (the folder `dir`), temporary beside ours: its ID; and removed again.
       // `dir` a folder, or an extensionData (ours again, as an update brings it: firefoxExtension).
       install: async (dir) => {
+        if (byProfile) throw new Skip("another add-on needs webExtension.install (E2E_FIREFOX_LOAD=profile)");
         const id = (await bidi.send("webExtension.install", { extensionData: typeof dir === "string" ? { type: "path", path: dir } : dir })).extension;
         if (id === FIREFOX_ID) {
           const base = await inBrowser(`(() => {
@@ -1153,7 +1220,8 @@ async function firefox(bin, profile, dl, page, ready, name = "Firefox") {
         return id;
       },
       uninstall: (id) => bidi.send("webExtension.uninstall", { extension: id }),
-      inBrowser,
+      // The browser's own window (BiDi's "moz:scope": "chrome"), which Firefox 115 lacks.
+      inBrowser: byProfile ? undefined : inBrowser,
       base: `moz-extension://${FIREFOX_UUID}/`,
       major,
       evaluate,
@@ -1675,8 +1743,11 @@ const whole = async (session) => {
   return p && p.faint ? null : b;
 };
 
-// #480: a mouse-focused player must still fade, including after entering fullscreen. Run
-// against a local player so YouTube's network, sign-in and changing layout aren't involved.
+// #480: a mouse-focused player must still fade, including after entering fullscreen. #3015: so
+// must a player with the keyboard's focus, once the last key is a moment old (a page that focuses
+// its player as a key is pressed, as YouTube's F does); the next key brings it back, and the
+// button itself, reached with Tab, stays whole. Run against a local player so YouTube's network,
+// sign-in and changing layout aren't involved.
 export async function videoFocus(session) {
   await session.navigate(`${LAB}/page?video=${encodeURIComponent("/gen/1M/clip.mp4")}`);
   await session.evaluate(`(() => {
@@ -1715,6 +1786,28 @@ export async function videoFocus(session) {
   if (!(await session.evaluate('document.querySelector("mdm-video-button").parentNode === document.fullscreenElement'))) throw new Error("button is outside fullscreen player");
   await idle();
   if (await shown()) throw new Error("#480: mouse focus keeps the fullscreen video button visible after idle");
+
+  // #3015: in full screen, the page focuses its player as F is pressed (focus elsewhere first),
+  // which gives the player the keyboard's focus; the pointer rests over the video.
+  await session.evaluate(`(() => {
+    const player = document.querySelector("#focus-player");
+    globalThis.focusOnF = (e) => { if (e.key === "f") player.focus(); };
+    addEventListener("keydown", globalThis.focusOnF);
+    player.blur();
+  })()`);
+  await session.key("f");
+  if (!(await focused("focus-player")) || !(await keyboard())) throw new Error(`F did not give the player keyboard focus: ${await session.evaluate('document.activeElement?.id || document.activeElement?.localName')}`);
+  await until("the video button after F", 5000, shown);
+  await idle();
+  if (await shown()) throw new Error("#3015: a player focused by F keeps the fullscreen video button whole after idle");
+  await until("the video button gone after F", 5000, async () => !(await rect(session, "mdm-video-button")));
+  await session.key("f");
+  await until("the video button back on the next key", 5000, shown);
+  await session.key("Tab");
+  if (!(await session.evaluate('document.activeElement?.localName === "mdm-video-button"'))) throw new Error("Tab from the player focused by F skipped the video button");
+  await idle();
+  if (!(await shown())) throw new Error("keyboard-focused video button faded in full screen");
+  await session.evaluate('removeEventListener("keydown", globalThis.focusOnF)');
   await session.evaluate("document.exitFullscreen()");
 
   // Tab into the player from a preceding control, without a pointer over the video.
@@ -1728,8 +1821,10 @@ export async function videoFocus(session) {
   await session.key("Tab");
   if (!(await focused("focus-player")) || !(await keyboard())) throw new Error("Tab did not give the player keyboard focus");
   await until("the keyboard video button", 5000, shown);
+  // Faint as the last key gets old (#3015), and gone: Tab still reaches it, shown again.
   await idle();
-  if (!(await shown())) throw new Error("keyboard-focused player lost its video button");
+  if (await shown()) throw new Error("#3015: keyboard focus on the player keeps the video button whole after idle");
+  await until("the video button gone after Tab", 5000, async () => !(await rect(session, "mdm-video-button")));
   await session.key("Tab");
   if (!(await session.evaluate('document.activeElement?.localName === "mdm-video-button"'))) throw new Error("Tab skipped the video button");
   await idle();
@@ -1749,7 +1844,7 @@ export async function videoFocus(session) {
   await until("the hovered video button", 5000, shown);
   await session.key("Tab");
   if (!(await session.evaluate('document.activeElement?.localName === "mdm-video-button"'))) throw new Error("Tab from a mouse-focused player skipped the video button");
-  return "mouse focus fades in normal view and fullscreen; keyboard focus stays, Tab enters and leaves, switching to the mouse fades again";
+  return "mouse focus fades in normal view and fullscreen; so does the player's keyboard focus once the last key is old (F in fullscreen, Tab), the next key brings it back, Tab reaches it even gone and it stays while focused, switching to the mouse fades again";
 }
 
 // Point at the video (rectangle `v`) until the button shows; its rectangle, or null.
@@ -3505,6 +3600,39 @@ async function surveySite(t, site, shots, index) {
 }
 
 const CASES = {
+  // Access to web sites: Firefox before 127 (ESR 115, Windows 7's last; E2E_FIREFOX_LOAD=profile)
+  // grants a Manifest V3 add-on's host permissions only when the user allows them after the
+  // install: the popup says so, its "Allow on all sites" asks, and the line goes once allowed.
+  // A browser that granted them at the install (Chromium, Firefox 127 and later) shows no line.
+  // First of the cases: the others need that access.
+  async access(t) {
+    if (!t.session.tab || !t.session.base) throw new Skip("the popup in a tab of its own");
+    const p = await t.session.tab(`${t.session.base}popup.html`);
+    try {
+      const read = `(async () => {
+        const has = await (globalThis.browser ?? chrome).permissions.contains({ origins: ["<all_urls>"] });
+        const bar = document.getElementById("access");
+        return JSON.stringify({ has, shown: Boolean(bar && !bar.hidden && bar.offsetHeight > 0) });
+      })()`;
+      const state = async () => JSON.parse(await p.evaluate(read));
+      // The line follows the permission once the popup has asked for it.
+      const first = await until("the popup's line on site access", 10000, async () => {
+        const v = await state().catch(() => null);
+        return v && v.shown === !v.has ? v : null;
+      });
+      if (first.has) return "all sites allowed at the install: no line";
+      if (p.click) await p.click("#access-allow");
+      else await p.evaluate(`document.getElementById("access-allow").click()`);
+      await until("all sites allowed from the popup's line", 15000, async () => {
+        const v = await state().catch(() => null);
+        return v && v.has && !v.shown;
+      });
+      return "not allowed at the install: the popup said so, its button asked, all sites allowed, the line gone";
+    } finally {
+      await p.close();
+    }
+  },
+
   // #578: a download another extension starts in a folder of its own, of a type MDM doesn't
   // take, lands in that folder. Chromium only (Firefox has no onDeterminingFilename): MDM's
   // listener answers for every download, and an answer that names nothing must not empty the
@@ -5364,6 +5492,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
   // only that picture (an older popup in the packed extension), for the "before" pictures.
   async byhand(t) {
     if (!t.session.tab || !t.session.base) throw new Skip("the popup in a tab of its own");
+    if (t.kind === "firefox" && process.env.E2E_FIREFOX_LOAD === "profile") throw new Skip("installed from the profile, not loaded by hand");
     const shots = process.env.E2E_SHOTS ? path.resolve(process.env.E2E_SHOTS) : "";
     const lang = process.env.E2E_LANG || "en";
     const tag = `${t.name}-${lang}-${process.env.E2E_COLOR_SCHEME || "system"}`;

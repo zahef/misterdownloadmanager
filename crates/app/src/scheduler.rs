@@ -6,6 +6,7 @@ use chrono::{Datelike, Duration as Days, NaiveDate};
 use egui::{Color32, Pos2, Rect, Sense, Ui, pos2, vec2};
 
 use crate::chrome::{IconKey, ShellIcons};
+use crate::columns;
 use crate::dialogs::{Outcome, question, sizable_window};
 use crate::icons::Icon;
 use crate::model::{self, Item};
@@ -184,6 +185,9 @@ pub struct Scheduler {
     /// take it; the window's buttons keep to its bottom and right edges.
     grow: egui::Vec2,
 }
+
+/// The files list's columns as they first are: File Name, Size, Status, Time left.
+const FILE_WIDTHS: [f32; 4] = [191.0, 67.0, 52.0, 67.0];
 
 /// Where a drag takes a file in the Files list (English, in its `row`), as in Explorer's
 /// details view: its name's whole cell (column 0), another column's text (`text`, clipped to
@@ -1122,68 +1126,52 @@ impl Scheduler {
         // The queue's files: File Name, Size, Status, Time left.
         let list = r(o, 229.0, 82.0, 396.0 + g.x, 294.0 + DY + g.y);
         crate::options::list_frame(&p, list);
-        // The rows: the shared row list under the header (its frame on the list's).
-        let body = Rect::from_min_max(
-            o + vec2(230.0, 108.0),
-            o + vec2(624.0 + g.x, 375.0 + DY + g.y),
-        );
+        let titles = [
+            crate::i18n::t("File Name"),
+            // i18n: column title: the file's size
+            crate::i18n::t("Size"),
+            // i18n: column title: the download's state
+            crate::i18n::t("Status"),
+            crate::i18n::t("Time left"),
+        ];
         let ids = self.queues[self.selected].items.clone();
         // Looked up once a frame (a long queue in a long list was slow to draw).
         let by_id: std::collections::HashMap<u64, &Item> =
             items.iter().map(|i| (i.id, i)).collect();
         let rows: Vec<&Item> = ids.iter().filter_map(|id| by_id.get(id).copied()).collect();
-        // Its header: the shared table's (#3000), each column's line dragged to resize it or
-        // double-clicked to fit it, the widths kept after a restart.
-        let titles = [
-            crate::i18n::mark("File Name"),
-            // i18n: column title: the file's size
-            crate::i18n::mark("Size"),
-            // i18n: column title: the download's state
-            crate::i18n::mark("Status"),
-            crate::i18n::mark("Time left"),
-        ];
-        let heads: Vec<crate::table::Col> = titles
-            .iter()
-            .zip([191.0, 67.0, 52.0, 67.0])
-            .map(|(t, w)| crate::table::Col::new(crate::i18n::t(t), w))
-            .collect();
-        // A column's fit: its title and every file's cell whole, with the cells' padding (the
-        // name's after its icon).
-        let fit = |c: usize| {
-            let cell = |item: &Item| match c {
-                0 => item.file_name.clone(),
-                1 => item.size.map(model::size_list).unwrap_or_default(),
-                2 => item.status_text(),
-                _ => item.time_left(),
-            };
-            let pad = if c == 0 {
-                7.0 + crate::fileicons::INDENT
-            } else {
-                9.0
-            };
-            let cells = rows
-                .iter()
-                .map(|i| winui::text_width(&p, &cell(i)) + pad)
-                .fold(0.0, f32::max);
-            Some(cells.max(winui::text_width(&p, heads[c].title) + 9.0))
+        let cells_of = |item: &Item| {
+            [
+                // Its own direction (an Arabic name right to left in any window).
+                crate::i18n::isolate(&item.file_name),
+                item.size.map(model::size_list).unwrap_or_default(),
+                item.status_text(),
+                item.time_left(),
+            ]
         };
-        let at = crate::table::header(
-            ui,
-            &p,
-            Rect::from_min_max(o + vec2(230.0, 83.0), o + vec2(624.0 + g.x, 106.0)),
-            o.y + 99.0,
-            "scheduler-files",
-            &heads,
-            LIGHT_TEXT(),
-            winui::HEADER_LINE(),
-            fit,
-        );
-        let cols: Vec<(&str, f32, f32)> = titles
-            .iter()
-            .zip(&at)
-            .map(|(t, &(x0, x1))| (*t, x0 - o.x, x1 - o.x))
-            .collect();
+        // The shared table's header (columns.rs, #3000): its borders resize, a double-click fits
+        // a column to its title and cells, and the widths are kept for the next start.
+        let cols = columns::Table {
+            key: "sched-files",
+            head: Rect::from_min_max(o + vec2(230.0, 83.0), o + vec2(625.0 + g.x, 107.0)),
+            titles: &titles,
+            defaults: &FILE_WIDTHS,
+        }
+        .show(ui, |c| {
+            // The name after its icon.
+            let lead = if c == 0 {
+                4.0 + crate::fileicons::INDENT
+            } else {
+                6.0
+            };
+            let cells: Vec<String> = rows.iter().map(|i| cells_of(i)[c].clone()).collect();
+            columns::fit_texts(&p, titles[c], lead, cells.iter().map(String::as_str))
+        });
         let grid = winui::GRID();
+        // The rows: the shared row list under the header (its frame on the list's).
+        let body = Rect::from_min_max(
+            o + vec2(230.0, 108.0),
+            o + vec2(624.0 + g.x, 375.0 + DY + g.y),
+        );
         // A list picked elsewhere (another queue, none) starts with nothing marked.
         if self.files_rows.selected.is_none() {
             self.files_marked.clear();
@@ -1204,7 +1192,7 @@ impl Scheduler {
         // As in Explorer's details view: a drag on a file's name moves it; one from the empty
         // part of another column's cell, or from blank space, draws a selection box.
         self.files_rows.reorderable = true;
-        self.files_rows.box_select = Some(o.x + cols.last().map_or(230.0, |c| c.2));
+        self.files_rows.box_select = Some(cols.last().map_or(o.x + 230.0, |c| c.1 + 1.0));
         let ev = winui::row_list(
             ui,
             "sched-files",
@@ -1234,33 +1222,24 @@ impl Scheduler {
                 .filter(|t| !t.is_empty())
                 .collect::<Vec<_>>()
                 .join(", ");
-                let cells = [
-                    // Its own direction (an Arabic name right to left in any window).
-                    crate::i18n::isolate(&item.file_name),
-                    item.size.map(model::size_list).unwrap_or_default(),
-                    item.status_text(),
-                    item.time_left(),
-                ];
-                for (c, (&(_, x0, x1), cell)) in cols.iter().zip(&cells).enumerate() {
-                    fill(clip, o.x + x1, top, o.x + x1, top + 16.0, grid);
+                let cells = cells_of(item);
+                for (c, (&(x0, x1), cell)) in cols.iter().zip(&cells).enumerate() {
+                    fill(clip, x1, top, x1, top + 16.0, grid);
                     let cell_clip = clip.with_clip_rect(
-                        winui::rect(Rect::from_min_max(
-                            pos2(o.x + x0, top),
-                            pos2(o.x + x1 - 1.0, top + 16.0),
-                        ))
-                        .intersect(clip.clip_rect()),
+                        winui::rect(Rect::from_min_max(pos2(x0, top), pos2(x1, top + 16.0)))
+                            .intersect(clip.clip_rect()),
                     );
                     // The name column: the file's type icon, then its name.
-                    let mut tx = o.x + x0 + 6.0;
+                    let mut tx = x0 + 6.0;
                     if c == 0 {
                         crate::fileicons::paint_at(
                             ui,
                             &cell_clip,
                             crate::fileicons::Kind::File(&item.file_name),
-                            pos2(o.x + x0 + 4.0, top),
+                            pos2(x0 + 4.0, top),
                             16.0,
                         );
-                        tx = o.x + x0 + 4.0 + crate::fileicons::INDENT;
+                        tx = x0 + 4.0 + crate::fileicons::INDENT;
                     }
                     let drawn = winui::fit(
                         ui,
@@ -1269,15 +1248,11 @@ impl Scheduler {
                         top + 12.0,
                         cell,
                         look.ink,
-                        o.x + x1 - 3.0,
+                        x1 - 3.0,
                         ("sched-cell", k, c as i32),
                     );
-                    look.grips.extend(file_grip(
-                        c,
-                        o.x + x0..=o.x + x1,
-                        winui::rect(drawn).x_range(),
-                        row,
-                    ));
+                    look.grips
+                        .extend(file_grip(c, x0..=x1, winui::rect(drawn).x_range(), row));
                 }
             },
         );

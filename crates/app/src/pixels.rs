@@ -27,8 +27,8 @@
 //! and only when something differs from the last frame's canvas of the same window
 //! ([`Canvas::shape`]): an unchanged title bar costs a comparison of a few notes per frame.
 //!
-//! The flat looks' and Windows 7's title bars are painted with it (winui::caption); the others'
-//! painters move to it one by one (docs/themes.md).
+//! The flat looks', Windows 7's, Windows XP's and Mac OS X's title bars are painted with it
+//! (winui::caption); the others' painters move to it one by one (docs/themes.md).
 
 use std::sync::Arc;
 
@@ -73,6 +73,8 @@ enum Op {
     Glow([f32; 4], f32, f32, Color32),
     /// A disc filling the box ([`Canvas::disc`]).
     Disc(Px, Color32),
+    /// The whole paint kept inside a box with rounded corners ([`Canvas::clip`]).
+    Clip(Px, [f32; 4]),
 }
 
 impl PartialEq for Op {
@@ -90,6 +92,7 @@ impl PartialEq for Op {
             (Op::Ring(a, r, w, c), Op::Ring(b, s, v, d)) => a == b && r == s && w == v && c == d,
             (Op::Glow(a, r, f, c), Op::Glow(b, s, g, d)) => a == b && r == s && f == g && c == d,
             (Op::Disc(a, c), Op::Disc(b, d)) => a == b && c == d,
+            (Op::Clip(a, r), Op::Clip(b, s)) => a == b && r == s,
             _ => false,
         }
     }
@@ -228,6 +231,14 @@ impl Canvas {
         if width > 0 {
             self.ops.push(Op::Ring(b, radii, width, c));
         }
+    }
+
+    /// The canvas's whole paint (whenever this is called) kept inside the box `b` with its
+    /// corners rounded by `radii` pixels (nw, ne, sw, se): each pixel keeps its share of the box
+    /// ([`coverage`]), the rest becomes transparent. A transparent window's rounded corners (a Linux compositor's, theme API step
+    /// 8): the outline a window region cuts on Windows 7, with its curve's pixels shared.
+    pub fn clip(&mut self, b: Px, radii: [f32; 4]) {
+        self.ops.push(Op::Clip(b, radii));
     }
 
     /// A soft glow as egui draws a shadow's rounded box (`epaint::Shadow`): `rc` (points) with
@@ -436,6 +447,8 @@ impl Canvas {
                         }
                     }
                 }
+                // After all the paint (below).
+                Op::Clip(..) => {}
                 Op::Disc(b, c) => {
                     let (bw, bh) = (b.width(), b.height());
                     for y in 0..bh {
@@ -449,8 +462,44 @@ impl Canvas {
                 }
             }
         }
+        for op in &self.ops {
+            if let Op::Clip(b, radii) = op {
+                for y in 0..h {
+                    for x in 0..w {
+                        let i = (y * w + x) as usize;
+                        let k = coverage(*b, *radii, x, y);
+                        if k < 1.0 && px[i] != Color32::TRANSPARENT {
+                            px[i] = px[i].gamma_multiply(k);
+                        }
+                    }
+                }
+            }
+        }
         px
     }
+}
+
+/// How many pixels of each row a corner rounded by `radius` pixels cuts from the window's edge,
+/// the row on the window's edge first: those less than half covered by the curve ([`coverage`],
+/// the curve the bar's corners are painted with). A window region keeps a pixel or not (Windows 7
+/// without composition: `crate::chromeapply::Shape::Region`).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn corner_cuts(radius: u16) -> Vec<i32> {
+    let r = i32::from(radius);
+    let b = Px {
+        x0: 0,
+        y0: 0,
+        x1: 2 * r,
+        y1: 2 * r,
+    };
+    let rf = r as f32;
+    (0..r)
+        .map(|y| {
+            (0..r)
+                .take_while(|&x| coverage(b, [rf; 4], x, y) < 0.5)
+                .count() as i32
+        })
+        .collect()
 }
 
 /// How much of the pixel `x`, `y` the box `b` with its corners rounded by `radii` pixels (nw,
@@ -810,6 +859,31 @@ mod tests {
         }
     }
 
+    /// A corner's cut rows: the most on the window's edge, fewer row by row, none by the curve's
+    /// end; each cut pixel less than half covered by the painted curve, each kept one at least
+    /// half.
+    #[test]
+    fn corner_cuts_follow_the_painted_curve() {
+        assert!(corner_cuts(0).is_empty());
+        for r in [3u16, 6, 8, 10] {
+            let cuts = corner_cuts(r);
+            assert_eq!(cuts.len(), usize::from(r));
+            assert!(cuts.windows(2).all(|w| w[0] >= w[1]), "{r}: {cuts:?}");
+            assert!(cuts[0] > 0 && cuts[0] < i32::from(r), "{r}: {cuts:?}");
+            let rf = f32::from(r);
+            let b = whole(2 * i32::from(r), 2 * i32::from(r));
+            for (y, &n) in cuts.iter().enumerate() {
+                let y = y as i32;
+                if n > 0 {
+                    assert!(coverage(b, [rf; 4], n - 1, y) < 0.5, "{r}");
+                }
+                assert!(coverage(b, [rf; 4], n, y) >= 0.5, "{r}");
+            }
+        }
+        // Windows XP's 8 px corner.
+        assert_eq!(corner_cuts(8), [5, 3, 2, 1, 1, 0, 0, 0]);
+    }
+
     /// A translucent colour over an opaque one is opaque, and the sum a renderer's blending
     /// makes; an opaque one replaces what is under it.
     #[test]
@@ -822,6 +896,38 @@ mod tests {
         assert_eq!([c.r(), c.g(), c.b()], [51, 122, 237]);
         assert_eq!(over(bar, rgb(1, 2, 3)), rgb(1, 2, 3));
         assert_eq!(over(bar, Color32::TRANSPARENT), bar);
+    }
+
+    /// A transparent window's corners (theme API step 8): the clip keeps the paint inside the
+    /// rounded box, the curve's pixels by the same share a rounded fill gives them, nothing
+    /// outside, the square corners and the inside untouched, whatever was painted after it.
+    #[test]
+    fn a_clip_keeps_the_paint_inside_the_rounded_box() {
+        let bar = rgb(10, 20, 30);
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(20.0, 12.0));
+        let mut cv = Canvas::new(rect, 1.0);
+        cv.clip(whole(20, 12), [6.0, 6.0, 0.0, 0.0]);
+        cv.fill_px(whole(20, 12), bar);
+        let mut rounded = Canvas::new(rect, 1.0);
+        rounded.rounded_rows(whole(20, 12), [6.0, 6.0, 0.0, 0.0], |_| bar);
+        for y in 0..12 {
+            for x in 0..20 {
+                assert_eq!(cv.get(x, y), rounded.get(x, y), "{x} {y}");
+            }
+        }
+        assert_eq!(cv.get(0, 0), Color32::TRANSPARENT);
+        assert_eq!(cv.get(19, 0), Color32::TRANSPARENT);
+        let partly = cv.get(1, 1);
+        assert!(partly.a() > 0 && partly.a() < 255, "{partly:?}");
+        assert_eq!(cv.get(10, 6), bar);
+        assert_eq!(cv.get(0, 11), bar);
+        assert_eq!(cv.get(19, 11), bar);
+        // Outside the box: nothing.
+        let mut cut = Canvas::new(rect, 1.0);
+        cut.fill_px(whole(20, 12), bar);
+        cut.clip(whole(10, 12), [0.0; 4]);
+        assert_eq!(cut.get(9, 3), bar);
+        assert_eq!(cut.get(10, 3), Color32::TRANSPARENT);
     }
 
     /// Edges on whole pixels at 125 %: two boxes that share an edge in points share it in

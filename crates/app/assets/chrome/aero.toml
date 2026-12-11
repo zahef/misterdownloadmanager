@@ -59,3 +59,15 @@ face = "mix(shade(caption.close, -0.1), caption.inactive, 0.55)"
 # Outlined, hung buttons: under Windows 11's border their top edge showed as a second line, so
 # they keep the bar's top edge.
 clear-system-border = false
+# Windows 7 Basic's frame where MDM draws it (no composition): a pale band between dark lines.
+# With composition the system's glass frame is kept.
+width = 4
+[frame.rings]
+active = ["shade(caption, -0.45)", "mix(caption, #ffffff, 0.6)", "mix(caption, #ffffff, 0.6)", "shade(caption, -0.3)"]
+inactive = ["shade(caption.inactive, -0.35)", "mix(caption.inactive, #ffffff, 0.65)", "mix(caption.inactive, #ffffff, 0.65)", "shade(caption.inactive, -0.2)"]
+
+# Windows 7's small rounded top corners, its bottom ones square.
+[corners]
+top = 6
+bottom = 0
+fallback = "square"

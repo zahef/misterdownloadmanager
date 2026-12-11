@@ -60,3 +60,14 @@ glyph = "fade(caption.close.text, 0.7)"
 # The tiles show at rest: inside Windows 11's one-pixel border, as Windows' own caption buttons
 # (under it, Close lost its top row and looked a pixel higher than Minimize and Maximize).
 clear-system-border = true
+# Windows 8's frame: one ring in the bar's colour, where MDM draws the frame.
+width = 1
+[frame.rings]
+active = ["caption"]
+inactive = ["caption.inactive"]
+
+# Windows 8 never rounded a window: square everywhere, Windows 11 included.
+[corners]
+top = 0
+bottom = 0
+fallback = "square"

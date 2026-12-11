@@ -46,3 +46,10 @@ glyph = "fade(caption.close.text, 0.7)"
 # Flat buttons that show nothing at rest: their hover tint reaches the window's edge, as Windows
 # 11's own.
 clear-system-border = false
+
+# Windows 11 rounds its windows by 8 points: asked for by its corner preference there, cut by a
+# window region where MDM draws the frame (Windows 7 without composition); square elsewhere.
+[corners]
+top = 8
+bottom = 8
+fallback = "square"
