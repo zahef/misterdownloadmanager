@@ -111,6 +111,9 @@ fn duplicate_step(action: u8, found: Option<(u64, bool)>) -> DupStep {
     }
 }
 
+/// Where a web page Add URL gave comes back read: its links (none when it isn't one).
+type PageFilesSlot = std::sync::Arc<std::sync::Mutex<Option<Vec<url::Url>>>>;
+
 /// How a listed video is the one a choice would download ([`same_video`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SameVideo {
@@ -1873,6 +1876,9 @@ pub struct App {
     /// Link grabber (#37): links from the browser, Tasks → Import, drops and pastes, in
     /// packages to tick before adding.
     grabber: Option<crate::grabber::Grabber>,
+    /// Add URL's web pages being read for their files (`crate::pagefiles`), each with what
+    /// Add URL gave.
+    page_files: Vec<(dialogs::NewUrl, PageFilesSlot)>,
     /// A page's links from the browser that came in parts, until the last one is in.
     link_parts: crate::linkparts::LinkParts,
     /// When `follow_assistive_technology` last asked (#131).
@@ -3015,6 +3021,7 @@ impl App {
             category_dlg: None,
             category_for_file_info: None,
             grabber: None,
+            page_files: Vec::new(),
             link_parts: Default::default(),
             assistive_checked: None,
             extracts,
@@ -17370,6 +17377,114 @@ impl App {
         dialogs::raise(ctx, dialogs::dialog_viewport("grabber"));
     }
 
+    /// An address Add URL gave, as any download: the duplicate check, then Download File Info.
+    fn open_added_url(&mut self, new: dialogs::NewUrl, ctx: &egui::Context) {
+        let url = new.url.clone();
+        if self.duplicate_gate(&url, None, || {
+            Pending::Url(dialogs::NewUrl {
+                url: new.url.clone(),
+                login: new.login.clone(),
+            })
+        }) {
+            self.open_file_info(new, Default::default(), ctx);
+        }
+    }
+
+    /// Add URL's address read as a web page for its files (Options → Link grabber → Web page
+    /// addresses...), beside the window; [`Self::poll_page_files`] takes the answer.
+    fn read_page_files(&mut self, new: dialogs::NewUrl, ctx: &egui::Context) {
+        let RequestParts { headers, opts } =
+            self.request_parts(&new.url, new.login.as_ref(), &Default::default(), false);
+        let slot: PageFilesSlot = Default::default();
+        let (out, wake, url) = (slot.clone(), ctx.clone(), new.url.clone());
+        self.rt.spawn(async move {
+            // Not a page, or one that can't be read: no links, and the address opens as any.
+            let links = mdm_engine::page_links(url, headers, &opts)
+                .await
+                .map(|(_, links)| links)
+                .unwrap_or_default();
+            *out.lock().unwrap() = Some(links);
+            wake.request_repaint();
+        });
+        self.page_files.push((new, slot));
+    }
+
+    /// The web pages Add URL gave that were read: their files of the kinds ticked added, started,
+    /// stopped or queued as Options says; a page without such files (or an address that isn't
+    /// a page) opens as any address does.
+    fn poll_page_files(&mut self, ctx: &egui::Context) {
+        for (new, slot) in std::mem::take(&mut self.page_files) {
+            let read = slot.lock().unwrap().take();
+            let Some(links) = read else {
+                self.page_files.push((new, slot));
+                continue;
+            };
+            let files = crate::pagefiles::chosen(&links, &new.url, self.settings.page_files_kinds);
+            tracing::info!(
+                "add url: a web page's {} links, {} files of the kinds ticked",
+                links.len(),
+                files.len()
+            );
+            if files.is_empty() {
+                self.open_added_url(new, ctx);
+                continue;
+            }
+            self.add_page_files(&new.url, files);
+        }
+    }
+
+    /// A web page's `files` (named) as downloads, each in its category's folder with the page
+    /// as its referrer: started, stopped or in the Main download queue (`page_files_then`).
+    /// All of them are one group: one summary when the last is done.
+    fn add_page_files(&mut self, page: &url::Url, files: Vec<(url::Url, String)>) {
+        let mut added = Vec::new();
+        for (url, name) in files {
+            let name = mdm_engine::naming::sanitize(&name);
+            let host = crate::model::site_host(None, Some(page.as_str()), url.as_str());
+            let category = Category::of_site(&name, host.as_deref());
+            let dir = self.settings.save_dir(category, &self.downloads);
+            let dest = mdm_engine::naming::guess(&dir, &name);
+            let context = ipc::Command {
+                referer: Some(page.to_string()),
+                page_url: Some(page.to_string()),
+                ..Default::default()
+            };
+            let id = self.push_item(
+                url,
+                dest,
+                category,
+                String::new(),
+                None,
+                None,
+                context,
+                // i18n: event log: how a download was added: Add URL was given a web page's address, and this file was on it
+                crate::i18n::mark("from a web page's files"),
+            );
+            if let Some(i) = self.items.last_mut().filter(|i| i.id == id) {
+                i.number_at_start = true;
+                i.name_from_url = true;
+            }
+            added.push(id);
+        }
+        if added.len() > 1 {
+            let g = added[0];
+            let set: std::collections::HashSet<u64> = added.iter().copied().collect();
+            for i in self.items.iter_mut().filter(|i| set.contains(&i.id)) {
+                i.group = Some(g);
+            }
+        }
+        match self.settings.page_files_then {
+            0 => {
+                for id in &added {
+                    self.start(*id, false);
+                }
+            }
+            2 => self.queues[0].items.extend(added.iter().copied()),
+            _ => {}
+        }
+        self.dirty = true;
+    }
+
     /// Link grabber's ticked links: each package's to its folder, tagged with the package (its
     /// archives are extracted when all are in), into the main queue; started too on Start (else
     /// only queued, as IDM's import). A magnet link's torrent is added once its files are known
@@ -18508,17 +18623,15 @@ impl App {
                     self.gallery_dlg =
                         Some(crate::gallerydlg::GalleryDialog::new(dir, new.url.as_str()));
                 }
+                // A web page's files by themselves, when Options says so (`crate::pagefiles`):
+                // the page is read first.
+                Outcome::Done(new) if self.settings.page_files_on => {
+                    self.add_url = None;
+                    self.read_page_files(new, ctx);
+                }
                 Outcome::Done(new) => {
                     self.add_url = None;
-                    let url = new.url.clone();
-                    if self.duplicate_gate(&url, None, || {
-                        Pending::Url(dialogs::NewUrl {
-                            url: new.url.clone(),
-                            login: new.login.clone(),
-                        })
-                    }) {
-                        self.open_file_info(new, Default::default(), ctx);
-                    }
+                    self.open_added_url(new, ctx);
                 }
             }
         }
@@ -19640,6 +19753,8 @@ impl eframe::App for App {
             self.settings.column_widths = widths;
             self.dirty = true;
         }
+        // Add URL's web pages read for their files (`crate::pagefiles`).
+        self.poll_page_files(ctx);
         // The windows asked to the front that show now (dialogs::focus).
         #[cfg(windows)]
         crate::dialogs::focus_pending(ctx);

@@ -1044,6 +1044,19 @@ pub const NAMES: &[(&str, &str, How)] = &[
         crate::i18n::mark("Accept Click'n'Load from web pages (port 9666)"),
         How::Plain,
     ),
+    ("page_files_on", crate::pagefiles::ON_LABEL, How::Plain),
+    (
+        "page_files_then",
+        // i18n: Import settings: Link grabber: what is done with a web page's files Add URL added by themselves
+        crate::i18n::mark("A web page's files, then"),
+        How::Words(crate::pagefiles::THEN_WORDS, false),
+    ),
+    (
+        "page_files_kinds",
+        // i18n: Import settings: Link grabber: which kinds of a web page's files Add URL adds by themselves (a number standing for the ticked kinds)
+        crate::i18n::mark("A web page's kinds of files"),
+        How::With(crate::pagefiles::kinds_named),
+    ),
     (
         "cnl_sites",
         // i18n: Import settings: the sites allowed or blocked from sending links by Click'n'Load

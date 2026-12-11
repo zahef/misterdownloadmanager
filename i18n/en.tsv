@@ -503,6 +503,12 @@
 #. text in archtest.rs
 #. why a split archive (in several files, its volumes) isn't tested yet, in "{name} isn't complete ({why})": one of its files isn't downloaded yet
 	a volume of it isn't there yet	a volume of it isn't there yet
+#. text in settingsnames.rs
+#. Import settings: Link grabber: what is done with a web page's files Add URL added by themselves
+	A web page's files, then	A web page's files, then
+#. text in settingsnames.rs
+#. Import settings: Link grabber: which kinds of a web page's files Add URL adds by themselves (a number standing for the ticked kinds)
+	A web page's kinds of files	A web page's kinds of files
 #. text in the Download video window; text in videophone.rs
 #. why the thumbnail-as-cover checkbox is greyed in Download video: the choice is the site's sound in a WebM file, which can't hold a picture
 	A WebM file can't hold a cover: choose M4A, MP3, Opus or FLAC	A WebM file can't hold a cover: choose M4A, MP3, Opus or FLAC
@@ -652,6 +658,12 @@
 #. text in videophone.rs
 #. button of the question before a playlist adds many downloads: add them
 	Add them	Add them
+#. text in pagefiles.rs
+#. Options → Link grabber → Web page addresses: a web page's files are added without starting
+	Add them stopped	Add them stopped
+#. text in pagefiles.rs
+#. Options → Link grabber → Web page addresses: a web page's files join the Main download queue
+	Add them to the Main download queue	Add them to the Main download queue
 #. text in rssdlg.rs
 #. RSS feeds window, Download rules: add the torrents to the list without starting them
 	Add them without starting them	Add them without starting them
@@ -676,6 +688,9 @@
 #. text in the Add torrent window
 #. the trailing ... means it is still going on: keep it
 	Add trackers...	Add trackers...
+#. text in pagefiles.rs
+#. Options → Link grabber → Web page addresses: the check box that turns the feature on
+	Add URL: add a web page's files instead of the page	Add URL: add a web page's files instead of the page
 #. text in playlistdlg.rs; text in playlistphone.rs
 #. asked before a playlist adds many downloads at once; {n} is how many
 #. {n} = a number (keep the braces as they are)
@@ -963,9 +978,10 @@
 #. Options → Archives: button: edit the list of passwords tried on encrypted archives
 #. the trailing ... means it opens a window: keep it
 	Archive passwords...	Archive passwords...
-#. group box title in the Options window; text in the Options window; text in phonefiletree.rs; text in phonesettings.rs
+#. group box title in the Options window; text in the Options window; text in pagefiles.rs; text in phonefiletree.rs; text in phonesettings.rs
 #. Options → Archives: group box title
 #. tab title: extracting downloaded archives, and Link grabber
+#. Options → Link grabber → Web page addresses: a kind of file to add (zip, rar, 7z…)
 #. the phone's torrent files: a filter chip that shows only archives (zip, rar, disc images)
 	Archives	Archives
 #. text in the Options window
@@ -1924,8 +1940,9 @@
 	Do not start downloading, only add files to the queue	Do not start downloading, only add files to the queue
 #. text in a dialog box
 	Do you want to create it?	Do you want to create it?
-#. text in the download list (sizes, speeds, status)
+#. text in the download list (sizes, speeds, status); text in pagefiles.rs
 #. category name: documents (pdf, doc…)
+#. Options → Link grabber → Web page addresses: a kind of file to add (pdf, doc…)
 	Documents	Documents
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -2510,6 +2527,9 @@
 #. text in the download list (sizes, speeds, status)
 #. why files being taken out of a ZIP on its server (#1775) can't be moved or renamed yet: those already out are in its folder, the others still to come there
 	Files taken out of a ZIP can be moved once they're all out	Files taken out of a ZIP can be moved once they're all out
+#. text in the Options window
+#. Options → Link grabber → Web page addresses: the caption above the kinds of files to add
+	Files to add:	Files to add:
 #. button in a download's Properties window
 #. File Properties button that opens the selected torrent's file list
 #. the trailing ... means it opens a window: keep it
@@ -2699,6 +2719,9 @@
 	From a private window: kept in the list	From a private window: kept in the list
 #. message or event log entry in the main window
 	from a torrent file	from a torrent file
+#. message or event log entry in the main window
+#. event log: how a download was added: Add URL was given a web page's address, and this file was on it
+	from a web page's files	from a web page's files
 #. text in aria2.rs
 #. where a download came from (its Properties): a program that speaks aria2's RPC (AriaNg, a browser add-on, a script)
 	from an aria2 program	from an aria2 program
@@ -4003,8 +4026,9 @@
 	MP3, Opus and FLAC files are saved without chapters	MP3, Opus and FLAC files are saved without chapters
 #. text in errors.rs
 	much slower than the other connections; reconnecting	much slower than the other connections; reconnecting
-#. text in the download list (sizes, speeds, status)
+#. text in the download list (sizes, speeds, status); text in pagefiles.rs
 #. category name: audio files
+#. Options → Link grabber → Web page addresses: a kind of file to add (mp3, flac…)
 	Music	Music
 #. text in videophone.rs
 #. the phone's Download video page, Save to: the Music category's folder; {folder} where it is
@@ -4357,6 +4381,9 @@
 #. Torrent settings on a phone: no block list's address given
 #. in the Subtitles list of Download video: download no subtitles
 	None	None
+#. text in pagefiles.rs
+#. Import settings: no kind of a web page's files is ticked
+	None of them	None of them
 #. text in the Download video window
 #. in the Subtitles list of Download video: the video has no subtitles
 	None on this page	None on this page
@@ -4795,6 +4822,9 @@
 #. text in a download's Properties window
 #. a download's Connection settings on a phone: the label of the box of its mirrors, other addresses of the same file
 	Other addresses of the same file, separated by spaces	Other addresses of the same file, separated by spaces
+#. text in pagefiles.rs
+#. Options → Link grabber → Web page addresses: a kind of file to add: every other file, pictures among them
+	Other files (pictures and more)	Other files (pictures and more)
 #. text in settingsio.rs
 #. Import settings: heading over the rest of the changes
 	Other settings	Other settings
@@ -5042,8 +5072,9 @@
 #. text in the Options window
 #. Options → Sites Logins → Cookies for video sites: label before the browser profile's name or folder (may stay empty)
 	Profile (optional):	Profile (optional):
-#. text in the download list (sizes, speeds, status)
+#. text in the download list (sizes, speeds, status); text in pagefiles.rs
 #. category name: programs and installers (exe, msi)
+#. Options → Link grabber → Web page addresses: a kind of file to add (exe, msi…)
 	Programs	Programs
 #. text in the Options window
 #. Options → Remote → aria2 RPC: what it does; AriaNg and aria2 are programs' names
@@ -6124,6 +6155,9 @@
 #. text in phonesystem.rs
 #. the phone's dialog after a queue's start time is set: title
 	Start the queue on time?	Start the queue on time?
+#. text in pagefiles.rs
+#. Options → Link grabber → Web page addresses: a web page's files start at once
+	Start them at once	Start them at once
 #. text in phonesettings.rs
 #. the phone's Settings → General: what "Add new downloads without starting them" does
 	Start them from the list when you want	Start them from the list when you want
@@ -6989,6 +7023,9 @@
 #. text in netcheck.rs
 #. the network notice's last line (#2545): the downloads that failed can be resumed once the cause is fixed
 	Then resume the downloads that failed.	Then resume the downloads that failed.
+#. text in the Options window
+#. Options → Link grabber → Web page addresses: the caption above what is done with the files
+	Then:	Then:
 #. text in categories.rs
 	There is already a category with this name	There is already a category with this name
 #. text in the Scheduler window
@@ -7809,7 +7846,8 @@
 #. text in videophone.rs
 #. the phone's Download video page, Save to: the Video category's folder; {folder} where it is
 	Video: {folder}	Video: {folder}
-#. text in phonesettings.rs; text in playlistdlg.rs
+#. text in pagefiles.rs; text in phonesettings.rs; text in playlistdlg.rs
+#. Options → Link grabber → Web page addresses: a kind of file to add (mp4, mkv…)
 #. what a screen reader calls the list of a playlist's videos
 	Videos	Videos
 #. group box title in the Options window; text in settingsnames.rs
@@ -7899,6 +7937,13 @@
 #. value in a column's filter list in the download list
 #. where a download comes from: Web (web or FTP server) or Torrent (BitTorrent)
 	Web	Web
+#. window title in the Options window
+#. window title: Options → Link grabber: what Add URL does with a web page's address
+	Web page addresses	Web page addresses
+#. text in the Options window
+#. Options → Archives → Link grabber: button: what Add URL does with a web page's address (add its files by themselves)
+#. the trailing ... means it is still going on: keep it
+	Web page addresses...	Web page addresses...
 #. text in preview.rs
 #. label in the preview pane: the web page the download was found on
 	Web page:	Web page:

@@ -103,6 +103,8 @@ enum Sub {
     Aria2,
     /// Archives → Archive passwords...: one password per line (#37).
     Passwords(String),
+    /// Link grabber → Web page addresses...: Add URL's web page files (on, then, kinds).
+    PageFiles(bool, u8, u8),
     /// Connection → Site rules... (#1778): the rules, and the one being edited.
     Rules(Box<RulesEdit>),
     /// Sites Logins → Certificates... (#1964): the allowed HTTPS site certificates.
@@ -4066,6 +4068,25 @@ impl OptionsDialog {
             "Hide web pages",
             true,
         );
+        // Add URL given a web page's address: its files by themselves (`crate::pagefiles`).
+        // i18n: Options → Archives → Link grabber: button: what Add URL does with a web page's address (add its files by themselves)
+        let pages_label = crate::i18n::mark("Web page addresses...");
+        let pages_w = winui::button_fit_width(&p, crate::i18n::t(pages_label), 140.0, 190.0);
+        if winui::button_light(
+            ui,
+            r(o, 394.0 - pages_w, 386.0, pages_w, 21.0),
+            pages_label,
+            ButtonKind::Normal,
+            false,
+        )
+        .clicked()
+        {
+            self.sub = Some(Sub::PageFiles(
+                s.page_files_on,
+                s.page_files_then,
+                s.page_files_kinds,
+            ));
+        }
         winui::checkbox_light(
             ui,
             o + vec2(30.0, 411.0),
@@ -6508,6 +6529,92 @@ impl OptionsDialog {
                 );
                 if matches!(out, Outcome::Open) {
                     self.sub = Some(Sub::Certs(list));
+                }
+            }
+            Sub::PageFiles(mut on, mut then, mut kinds) => {
+                let out = window(
+                    ctx,
+                    "opt-page-files",
+                    // i18n: window title: Options → Link grabber: what Add URL does with a web page's address
+                    "Web page addresses",
+                    [
+                        440.0,
+                        300.0 + crate::app::phone::phone_buttons_extra(ctx, 1),
+                    ],
+                    false,
+                    LIGHT_BG(),
+                    |ui, o| {
+                        let p = ui.painter().clone();
+                        winui::checkbox_light(
+                            ui,
+                            o + vec2(14.0, 16.0),
+                            &mut on,
+                            crate::pagefiles::ON_LABEL,
+                            true,
+                        );
+                        text(
+                            &p,
+                            o.x + 14.0,
+                            o.y + 58.0,
+                            // i18n: Options → Link grabber → Web page addresses: the caption above what is done with the files
+                            crate::i18n::t("Then:"),
+                            if on { LIGHT_TEXT() } else { LIGHT_DISABLED() },
+                        );
+                        let group: Vec<egui::Response> = crate::pagefiles::THEN
+                            .iter()
+                            .enumerate()
+                            .map(|(i, caption)| {
+                                let resp = winui::radio_light(
+                                    ui,
+                                    o + vec2(30.0, 66.0 + 22.0 * i as f32),
+                                    usize::from(then) == i,
+                                    caption,
+                                    on,
+                                );
+                                if resp.clicked() {
+                                    then = i as u8;
+                                }
+                                resp
+                            })
+                            .collect();
+                        if let Some(i) = winui::radio_keys(ui, &group) {
+                            then = i as u8;
+                        }
+                        text(
+                            &p,
+                            o.x + 14.0,
+                            o.y + 150.0,
+                            // i18n: Options → Link grabber → Web page addresses: the caption above the kinds of files to add
+                            crate::i18n::t("Files to add:"),
+                            if on { LIGHT_TEXT() } else { LIGHT_DISABLED() },
+                        );
+                        for (k, caption) in crate::pagefiles::KINDS.iter().enumerate() {
+                            let (col, row) = (k % 2, k / 2);
+                            let mut ticked = (kinds & (1 << k)) != 0;
+                            winui::checkbox_light(
+                                ui,
+                                o + vec2(30.0 + 200.0 * col as f32, 158.0 + 22.0 * row as f32),
+                                &mut ticked,
+                                caption,
+                                on,
+                            );
+                            kinds = if ticked {
+                                kinds | (1 << k)
+                            } else {
+                                kinds & !(1 << k)
+                            };
+                        }
+                        ok_cancel(ui, o, 272.0, 262.0, true)
+                    },
+                );
+                match out {
+                    Outcome::Open => self.sub = Some(Sub::PageFiles(on, then, kinds)),
+                    Outcome::Done(()) => {
+                        self.s.page_files_on = on;
+                        self.s.page_files_then = then.min(2);
+                        self.s.page_files_kinds = kinds;
+                    }
+                    Outcome::Closed => {}
                 }
             }
             Sub::Passwords(mut list) => {

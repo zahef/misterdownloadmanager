@@ -722,6 +722,14 @@ pub struct Settings {
     /// Click'n'Load (#37): a page's button posts its links to 127.0.0.1:9666, shown in Link
     /// grabber. Off by default: any page may post there.
     pub cnl_on: bool,
+    /// Add URL given a web page's address: its files added by themselves, the page not
+    /// downloaded (Options → Link grabber → Web page addresses...). Off: as before.
+    pub page_files_on: bool,
+    /// Then: 0 started at once, 1 added stopped, 2 in the Main download queue.
+    pub page_files_then: u8,
+    /// The kinds of files added (`crate::pagefiles::KINDS`' bits): archives, documents,
+    /// music, programs and videos by default, not the other files (pictures and the rest).
+    pub page_files_kinds: u8,
     /// Click'n'Load: the sites asked about, each allowed (true) or blocked, by host.
     pub cnl_sites: Vec<(String, bool)>,
     /// Settings this version doesn't know, as they were read (#1891): a newer MDM's, from its
@@ -968,6 +976,9 @@ impl Default for Settings {
             grabber_depth: 3,
             grabber_types: String::new(),
             cnl_on: false,
+            page_files_on: false,
+            page_files_then: 0,
+            page_files_kinds: 0b01_1111,
             cnl_sites: Vec::new(),
             extra: serde_json::Map::new(),
         }
