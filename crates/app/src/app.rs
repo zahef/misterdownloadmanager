@@ -6393,6 +6393,17 @@ impl App {
         self.stopped_by_hand.remove(&id);
         // Queues never start one whose saving failed (`member_of`): this is the user's start.
         self.saved_by_hand.remove(&id);
+        // Every download is in a queue: one started outside them joins the main queue.
+        if !self.queues.iter().any(|q| q.items.contains(&id))
+            && self
+                .items
+                .iter()
+                .any(|i| i.id == id && i.status != Status::Complete)
+            && let Some(main) = self.queues.first_mut()
+        {
+            main.items.push(id);
+            self.dirty = true;
+        }
         let rt = self.rt.clone();
         let moving = self.mover.is_moving(id);
         let Some(item) = self.item(id) else { return };
