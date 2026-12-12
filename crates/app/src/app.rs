@@ -1966,6 +1966,10 @@ pub struct App {
     /// Add URL's web pages being read for their files (`crate::pagefiles`), each with what
     /// Add URL gave.
     page_files: Vec<(dialogs::NewUrl, PageFilesSlot)>,
+    /// The sign-in typed in Add URL for a web page whose files went to Link grabber
+    /// (`crate::pagefiles`), by each file's address: their look-ups and downloads go with it.
+    /// Only while MDM runs, never written to the disk.
+    grab_logins: std::collections::HashMap<String, (String, String)>,
     /// A page's links from the browser that came in parts, until the last one is in.
     link_parts: crate::linkparts::LinkParts,
     /// When `follow_assistive_technology` last asked (#131).
@@ -3108,6 +3112,7 @@ impl App {
             category_for_file_info: None,
             grabber: None,
             page_files: Vec::new(),
+            grab_logins: Default::default(),
             link_parts: Default::default(),
             assistive_checked: None,
             extracts,
@@ -18050,11 +18055,16 @@ impl App {
         self.page_files.push((new, slot));
     }
 
-    /// The web pages Add URL gave that were read: their files in Link grabber's list, ticked,
-    /// to pick from before any becomes a download. A page without files, or an address that
-    /// isn't a page, says so and is added as any address is.
+    /// The web page Add URL gave, once read: its files in Link grabber's list, ticked, to pick
+    /// from before any becomes a download, and Add URL closed. A page without files, or an
+    /// address that isn't a page, says so in Add URL, which stays open: nothing is added. Add
+    /// URL closed meanwhile (Cancel): the answer is dropped.
     fn poll_page_files(&mut self, ctx: &egui::Context) {
         if self.page_files.is_empty() {
+            return;
+        }
+        if !self.add_url.as_ref().is_some_and(|d| d.reading) {
+            self.page_files.clear();
             return;
         }
         for (new, slot) in std::mem::take(&mut self.page_files) {
@@ -18071,16 +18081,17 @@ impl App {
                 files.len()
             );
             if files.is_empty() {
-                self.notice = Some((
-                    crate::pagefiles::TICK_LABEL,
-                    // i18n: message after Add URL was given a web page's address with "Add the page's files instead of the page" ticked, when no file was found (or the address wasn't a web page): the address is then added as a download as usual
-                    crate::i18n::t(
-                        "No files were found on this page, or the address isn't a web page. The address itself is added instead.",
-                    )
-                    .to_owned(),
-                ));
-                self.open_added_url(new, ctx);
+                if let Some(d) = &mut self.add_url {
+                    // i18n: Add URL window, in red: "Add the page's files instead of the page" was ticked and the address had no files to list (or wasn't a web page); untick the box to download the address itself
+                    d.not_read(crate::i18n::t("No files found at this address").to_owned());
+                }
                 continue;
+            }
+            self.add_url = None;
+            if let Some(login) = &new.login {
+                for f in &files {
+                    self.grab_logins.insert(f.url.clone(), login.clone());
+                }
             }
             self.grab_typed(files, ctx);
         }
@@ -18142,13 +18153,15 @@ impl App {
                     private: d.private,
                     ..Default::default()
                 };
+                // A web page's file from Add URL keeps the sign-in typed there (pagefiles.rs).
+                let login = self.grab_logins.remove(url.as_str());
                 let id = self.push_item(
                     url,
                     dest,
                     category,
                     String::new(),
                     size,
-                    None,
+                    login,
                     context,
                     crate::i18n::mark("by Link grabber"),
                 );
@@ -18228,7 +18241,8 @@ impl App {
                 user_agent: d.user_agent.clone(),
                 ..Default::default()
             };
-            let parts = self.request_parts(&url, None, &context, false);
+            let login = self.grab_logins.get(url.as_str());
+            let parts = self.request_parts(&url, login, &context, false);
             let slot: std::sync::Arc<std::sync::Mutex<Option<_>>> = Default::default();
             let (out, ctx) = (slot.clone(), ctx.clone());
             self.rt.spawn(async move {
@@ -19235,7 +19249,9 @@ impl App {
                 // A web page's files to pick from, instead of the page (`crate::pagefiles`):
                 // the page is read first, beside the window.
                 Outcome::Done(new) if page_files && crate::pagefiles::worth_reading(&new.url) => {
-                    self.add_url = None;
+                    if let Some(d) = &mut self.add_url {
+                        d.reading = true;
+                    }
                     self.read_page_files(new, ctx);
                 }
                 Outcome::Done(new) => {

@@ -2,8 +2,9 @@
 //! box ticked is read for its links as Link grabber reads a page given on its own
 //! (`mdm_engine::page_links`), and the files among them (not the page itself, not other pages,
 //! not other schemes) go to Link grabber's list, ticked, in a package named after the page, to
-//! be picked there before any becomes a download. An address that isn't a page, or a page
-//! without such files, is added as any address is. The link filter is zahef's (#3044).
+//! be picked there before any becomes a download. Add URL stays open while the page is read;
+//! an address that isn't a page, or a page without such files, is said so there and not added.
+//! The link filter is zahef's (#3044).
 
 use url::Url;
 
@@ -73,7 +74,10 @@ pub fn files(links: &[Url], page: &Url, asked: &Url) -> Vec<Imported> {
         .filter(|u| !same_place(u, page) && !same_place(u, asked))
         .filter_map(|u| {
             let name = file_name(u)?;
-            seen.insert(u.as_str().to_owned()).then(|| Imported {
+            // Once each, whatever `#fragment` a link has (`manual.pdf#page=2`).
+            let mut once = u.clone();
+            once.set_fragment(None);
+            seen.insert(once.to_string()).then(|| Imported {
                 url: u.to_string(),
                 name: Some(name),
                 referer: Some(page.to_string()),
@@ -107,6 +111,7 @@ mod tests {
             at("https://cdn.site.test/files/Big%20Pack.zip?token=1"),
             at("https://cdn.site.test/files/Big%20Pack.zip?token=1"),
             at("https://cdn.site.test/files/manual.pdf"),
+            at("https://cdn.site.test/files/manual.pdf#page=2"),
             at("https://cdn.site.test/files/photo.jpg"),
             at("ftp://ftp.site.test/pub/setup.exe"),
             at("mailto:me@site.test"),
