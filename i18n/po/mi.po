@@ -7518,6 +7518,11 @@ msgstr "Kāore he whāngai i kōwhiria"
 msgid "No feeds yet"
 msgstr "Kāore anō he whāngai"
 
+#. message or event log entry in the main window
+#. Add URL window, in red: "Add the page's files instead of the page" was ticked and the address had no files to list (or wasn't a web page); untick the box to download the address itself
+msgid "No files found at this address"
+msgstr ""
+
 #. text in the Scheduler window
 #. Scheduler → Files in the queue: the title in the empty list
 msgid "No files in this queue"
@@ -7527,11 +7532,6 @@ msgstr "Kāore he kōnae i roto i tēnei rārangi tatari"
 #. the phone's torrent files: the search and the kind filter show no file
 msgid "No files match"
 msgstr "Kāore he kōnae e taurite ana"
-
-#. message or event log entry in the main window
-#. message after Add URL was given a web page's address with "Add the page's files instead of the page" ticked, when no file was found (or the address wasn't a web page): the address is then added as a download as usual
-msgid "No files were found on this page, or the address isn't a web page. The address itself is added instead."
-msgstr ""
 
 #. text in a dialog box
 msgid "No folders yet"
@@ -9100,6 +9100,12 @@ msgstr "E pānui ana i ngā raraunga tukinga…"
 #. the trailing ... means it is still going on: keep it
 msgid "Reading the file list..."
 msgstr "E pānui ana i te rārangi kōnae..."
+
+#. text in a dialog box
+#. Add URL window: shown while the web page at the address is read for its files ("Add the page's files instead of the page" ticked)
+#. the trailing ... means it is still going on: keep it
+msgid "Reading the page..."
+msgstr ""
 
 #. text in statswin.rs
 #. Statistics window: while the record is being read
