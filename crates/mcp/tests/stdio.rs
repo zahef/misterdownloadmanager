@@ -147,6 +147,7 @@ fn an_assistant_lists_adds_and_acts_through_the_app() {
         names,
         [
             "add_download",
+            "download_video",
             "list_downloads",
             "pause_downloads",
             "remove_downloads",
@@ -189,6 +190,13 @@ fn an_assistant_lists_adds_and_acts_through_the_app() {
     assert!(!err && text.contains("main queue"), "{text}");
     let (text, err) = mcp.call("add_download", json!({ "url": "file:///etc/passwd" }));
     assert!(err && text.contains("isn't an address"), "{text}");
+    let (text, err) = mcp.call(
+        "download_video",
+        json!({ "url": "https://www.youtube.com/watch?v=abc" }),
+    );
+    assert!(!err && text.contains("Download video window"), "{text}");
+    let (text, err) = mcp.call("download_video", json!({ "url": "ftp://example.com/v" }));
+    assert!(err && text.contains("isn't a web page"), "{text}");
 
     let (text, err) = mcp.call(
         "remove_downloads",
@@ -255,6 +263,10 @@ fn an_assistant_lists_adds_and_acts_through_the_app() {
     assert!(
         seen.iter()
             .any(|r| r["action"] == "stop_queue" && r["queue"] == "Night")
+    );
+    assert!(
+        seen.iter()
+            .any(|r| r["video_page"] == "https://www.youtube.com/watch?v=abc" && r["url"].is_null())
     );
     assert!(seen.iter().all(|r| r["token"] == "secret"));
 }

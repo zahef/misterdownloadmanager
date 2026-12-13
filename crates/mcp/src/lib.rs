@@ -28,7 +28,9 @@ const INSTRUCTIONS: &str = "Controls Mister Download Manager, the download manag
     this computer. list_downloads shows its downloads with their ids (and optional id, status, \
     category, queue, or search filtering); pause_downloads, resume_downloads and \
     remove_downloads act on those ids; add_download adds an address (http, https, ftp, ftps \
-    or a magnet link); start_queue starts a download queue (the main queue by default, or \
+    or a magnet link) and saves what it answers as it is, so a video's web page saves the page, \
+    not its video; download_video opens the app's Download video window for a page's video, \
+    where the user picks the quality and starts it; start_queue starts a download queue (the main queue by default, or \
     by name); stop_queue stops a download queue (the main queue by default, or by name). \
     Listing and acting on downloads, stopping a queue, and starting a named queue need \
     the app's automation API, which the user turns on with `misterdownloadmanager-cli api on`. \
@@ -82,6 +84,12 @@ pub struct AddArgs {
     /// true: only add it to the download queue, without starting it now.
     #[serde(default)]
     pub later: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct VideoArgs {
+    /// The web page the video plays on (http or https), e.g. a YouTube watch page.
+    pub url: String,
 }
 
 #[derive(Deserialize, JsonSchema, Default)]
@@ -168,8 +176,10 @@ impl Server {
 
     #[tool(
         description = "Adds a download to Mister Download Manager and starts it (or only queues \
-                       it, with later). If the list already has the address, the app asks the \
-                       user what to do.",
+                       it, with later). It saves what the address answers as it is: give it a \
+                       file's own address. A video's web page (YouTube, …) saves the page, not \
+                       its video: use download_video for that. If the list already has the \
+                       address, the app asks the user what to do.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -269,6 +279,40 @@ impl Server {
             "remove"
         };
         self.act(action, args.ids).await
+    }
+
+    #[tool(
+        description = "Opens Mister Download Manager's Download video window for the video on a \
+                       web page (YouTube and the many other sites the app's video downloader \
+                       knows). The app looks the page up there; the user picks the quality and \
+                       starts it, and list_downloads shows it once started.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            open_world_hint = true
+        )
+    )]
+    async fn download_video(
+        &self,
+        Parameters(args): Parameters<VideoArgs>,
+    ) -> Result<String, String> {
+        let url = args.url.trim().to_owned();
+        if !url::Url::parse(&url)
+            .is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host())
+        {
+            return Err(format!(
+                "{url:?} isn't a web page's address: give an http or https one."
+            ));
+        }
+        self.call(Command {
+            video_page: Some(url.clone()),
+            ..Default::default()
+        })
+        .await?;
+        Ok(format!(
+            "Opened the Download video window for {url}. The user picks the quality and starts \
+             it there; list_downloads shows it once started."
+        ))
     }
 
     #[tool(
