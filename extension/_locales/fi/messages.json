@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "Piilota latauspainike koko näytön tilassa"
   },
+  "popup_video_miniplayer": {
+    "message": "Näytä latauspainike YouTuben minisoittimen päällä"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "Kun sivu on koko näytön tilassa, sen videoissa ei näy Lataa video -painiketta"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "Vain ääni"
   },
+  "video_filter_silent": {
+    "message": "Vain video, ei ääntä"
+  },
   "video_filter_kind": {
     "message": "Näytä"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Ei mitään"
+  },
+  "popup_video_qualities": {
+    "message": "Sivun video"
   }
 }

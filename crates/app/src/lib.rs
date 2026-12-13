@@ -25,6 +25,7 @@ mod deleter;
 mod derive;
 mod dialogs;
 mod diskwatch;
+mod dropread;
 mod droptarget;
 mod edition;
 mod errors;
@@ -36,6 +37,7 @@ mod filematch;
 mod filetreeview;
 mod find;
 mod finish;
+mod firewall;
 mod freshlink;
 mod gallerydlg;
 mod grabber;
@@ -53,6 +55,7 @@ mod launch;
 mod linkparts;
 mod list;
 mod listbackup;
+mod listbench;
 mod lookwatch;
 mod metered;
 mod model;
@@ -63,6 +66,7 @@ mod netwatch;
 mod options;
 mod pacfetch;
 mod palette;
+mod partpack;
 mod phonefiletree;
 mod phonekit;
 mod phonesel;
@@ -109,6 +113,8 @@ mod stats;
 mod statswin;
 mod store;
 mod sysprogress;
+// Off-screen test copies: pointer steps played into the main window (#2692's checks).
+mod testpointer;
 mod theme;
 mod themefile;
 mod themeicons;
@@ -117,6 +123,7 @@ mod torrent_rename;
 mod torrentdlg;
 mod torrentfiles;
 mod torrents;
+mod torrentwatch;
 mod transfer;
 mod trash;
 #[cfg(not(target_os = "android"))]
@@ -152,6 +159,8 @@ mod whereis;
 mod win32;
 mod winui;
 mod winupdate;
+#[cfg(any(target_os = "linux", test))]
+mod xdgapps;
 #[cfg(any(target_os = "linux", test))]
 mod xdgicons;
 mod zippreview;
@@ -575,6 +584,14 @@ pub fn main() -> std::process::ExitCode {
     if std::env::args().nth(1).as_deref() == Some(netcheck::UNBLOCK) {
         return netcheck::unblock_main();
     }
+    // Torrents and Windows Firewall (#1663, firewall.rs): Allow's elevated helper adds this
+    // program's inbound rules; the uninstaller's (and Torrent settings' Remove) takes them away.
+    #[cfg(windows)]
+    match std::env::args().nth(1).as_deref() {
+        Some(firewall::ALLOW) => return firewall::allow_main(),
+        Some(firewall::REMOVE) => return firewall::remove_main(),
+        _ => {}
+    }
     // The local time's offset, asked on a thread of its own from now on (#536).
     clock::start();
     // A server (#157): the app without a window.
@@ -900,8 +917,10 @@ fn app() -> eframe::Result {
     // WARP before OpenGL, #847).
     // A first frame late in a start with the session is the busy login's first (#1205).
     renderer::started_with_session(at_login);
-    let plan = renderer::plan(
+    // View → Draw with → Software, or `--software-drawing` for this start (#2729).
+    let plan = renderer::plan_for(
         loaded.settings.renderer,
+        renderer::software_asked(loaded.settings.software_drawing, &args),
         renderer::overridden(&args).as_deref(),
         renderer::Known::read(),
     );

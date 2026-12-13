@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "Ẩn nút tải xuống ở chế độ toàn màn hình"
   },
+  "popup_video_miniplayer": {
+    "message": "Hiện nút tải xuống trên trình phát thu nhỏ của YouTube"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "Khi trang ở chế độ toàn màn hình, video của trang sẽ không hiển thị nút Tải xuống video"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "Chỉ âm thanh"
   },
+  "video_filter_silent": {
+    "message": "Chỉ video, không có âm thanh"
+  },
   "video_filter_kind": {
     "message": "Hiển thị"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Không có"
+  },
+  "popup_video_qualities": {
+    "message": "Video trên trang này"
   }
 }

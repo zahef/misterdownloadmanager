@@ -1,0 +1,3 @@
+### Added
+
+- **MDM's own ffmpeg on Linux and macOS** ([discussion #2951](https://github.com/anefzaoui/misterdownloadmanager/discussions/2951), in [#2737](https://github.com/anefzaoui/misterdownloadmanager/issues/2737)): where the system has no ffmpeg, **Install ffmpeg** (in Download video, Helpers and the first start's setup, and `install-ffmpeg` on the command line) now downloads MDM's own slim build, as on Windows: for Linux on x64 and ARM64 (one build for every distribution) and for macOS 11 and later on Intel and Apple silicon, checked against MDM's signed list of builds and kept up to date. An ffmpeg the system already has is still used; **Use MDM's own copy** in Helpers switches to MDM's. A Flatpak keeps its runtime's ffmpeg.

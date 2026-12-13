@@ -31,8 +31,10 @@ for later. The video gets its own row and progress window, like any other downlo
 MDM doesn't do this alone, and doesn't pretend to. **yt-dlp** reads the page and downloads the
 video. **ffmpeg** joins the picture and the sound when a site keeps them apart, which most sites
 do for their higher qualities. MDM offers both on its first start and downloads them from their
-official releases, checked against what their publishers sign before it uses them. On Linux and
-macOS MDM uses the system's ffmpeg.
+official releases, checked against what their publishers sign before it uses them. Its ffmpeg is
+its own slim build, for Windows, Linux and macOS; one your system already has is used as it is.
+On Windows that ffmpeg comes in the installer and the zips, ready at the first start: a video's
+first download fetches only yt-dlp.
 
 Without ffmpeg you still get the qualities that come with their sound.
 
@@ -58,6 +60,8 @@ newest one.
 - **A playlist's file names**: name every video from a template, its number in the list (with
   leading zeros, so the files sort in order), title, channel, upload date and id, such as
   `01 - Title`. The window shows the first file's name as you type.
+- **A playlist's subtitles**: the same Subtitles row as for one video, applied to every video of
+  the list, saved beside each one or put inside it.
 - **Subtitles**: the uploader's languages first, then the site's automatic captions. They are
   saved beside the video, or put inside an MP4 or MKV file with ffmpeg. **Subtitles only** saves
   just the subtitle files, without the video.

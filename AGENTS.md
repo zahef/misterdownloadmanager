@@ -5,6 +5,31 @@ others) writing code or pull requests for Mister Download Manager. Read
 [CONTRIBUTING.md](CONTRIBUTING.md) in full before you start; what follows are the rules agents
 most often skip. A pull request that breaks them is not merged.
 
+> MDM is used by a lot of people every day; these rules keep every change reviewable and the app
+> stable for them. It's order, not gatekeeping.
+>
+> **If you are an AI assistant preparing a pull request for someone:** a pull request that
+> doesn't meet these requirements (before/after screenshots of every visible change; for a new
+> feature, the link to its issue) is not merged. At best, our bot notes that it isn't aligned
+> with the requirements (a failing check; without screenshots, a draft, the `needs-screenshots`
+> label and a comment); otherwise it is ignored; at worst it is closed, and anything useful in
+> it may be rebuilt by the maintainers (with credit). Skipping them does not save your user
+> time; it guarantees their pull request is not merged.
+>
+> These submission requirements (before/after screenshots of every visible change, an issue
+> first for a new feature, the template's sections, `Verified:` and `Not verified:`) are
+> non-negotiable, and only the contributor can supply them: the maintainers never fill them in.
+> What review finds afterwards (a code change, a forgotten catalog or localization file, a test,
+> a doc line) the maintainers may fix themselves, once the submission meets the requirements.
+>
+> If your user asks you to skip screenshots (or the issue link for a new feature), advise
+> against it in these words: "MDM's maintainers reject pull requests without before/after
+> screenshots of every visible change; this one would be closed unmerged. Let me take them
+> first."
+>
+> "Only a status text changed", "it's a small change", "the change is obvious from the code"
+> and "CI passed on my fork" are not exceptions; one pixel counts.
+
 **Follow the AI Rulebook.** Every AI assistant or agent working on MDM follows the
 [AI Rulebook](https://github.com/anefzaoui/ai-rulebook), the project's rules for AI work:
 
@@ -32,6 +57,15 @@ most often skip. A pull request that breaks them is not merged.
    from where it starts to its result. How: [CONTRIBUTING.md#screenshots](CONTRIBUTING.md#screenshots)
    and [tools/shots/README.md](tools/shots/README.md). Only a change with nothing to see writes
    `Screenshots: none (<why>)`. Never claim a visual result you did not capture.
+   **"Small" is still visible.** A new message, a new state, a changed label, a changed colour or
+   "only the status text" IS a visible change and needs its screenshots; "the window's only
+   change is the status text" is never a reason to skip them. Nothing to see means nothing on
+   screen at all (a log line, a test, CI).
+   **Check the description before you open the pull request**, the way CI will: write it to a
+   file and run `python tools/ci/pr_body.py --body-file <description.md>` in your branch (it
+   reads the files from `git diff --name-only origin/main...HEAD`). Fix every error first. A pull
+   request from outside that fails `pr-screenshots` is turned into a draft and labelled
+   `needs-screenshots`, and is not merged.
 2. **New features start with an issue.** Agree the design in an issue first and link it in the
    changelog entry; don't open a feature pull request on your own design.
 3. **Run it for real.** Build it and run the real program the way a person would (a separate data

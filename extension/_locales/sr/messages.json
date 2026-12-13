@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "Сакриј дугме за преузимање у режиму целог екрана"
   },
+  "popup_video_miniplayer": {
+    "message": "Прикажи дугме за преузимање изнад YouTube мини плејера"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "Док је страница у режиму целог екрана, на њеним видео-снимцима не приказује се дугме „Преузми видео“"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "Само звук"
   },
+  "video_filter_silent": {
+    "message": "Само видео, без звука"
+  },
   "video_filter_kind": {
     "message": "Прикажи"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Ниједан"
+  },
+  "popup_video_qualities": {
+    "message": "Видео на овој страници"
   }
 }

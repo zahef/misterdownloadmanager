@@ -101,6 +101,43 @@ impl Progress {
     }
 }
 
+/// Why Preview has nothing to play of a running video now (#2541, [`VideoJob::preview`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoPreview {
+    /// Nothing of it is on the disk yet (yt-dlp reads the page, the first piece is coming).
+    NotYet,
+    /// yt-dlp downloads it itself (a live stream, a protected one...): its file isn't MDM's to
+    /// open before the end.
+    Helper(crate::streams::Helper),
+    /// Its stream comes as one file, not in pieces: only a stream in pieces (HLS, DASH) is
+    /// joined from its start as it comes.
+    OneFile,
+    /// Its pieces are of a kind no player is known to open before they are made a file.
+    Unknown,
+    /// Every byte is in: its file is being made (joined, remade); it opens once it is done.
+    Finishing,
+}
+
+/// [`VideoJob::preview`] from a run's progress: the stream under way in pieces as far as it is
+/// joined (once a first piece is, and its kind is told), else why not.
+pub fn preview_of(p: &Progress) -> Result<crate::pieces::Growing, NoPreview> {
+    if let Some(h) = &p.helper {
+        return Err(NoPreview::Helper(h.clone()));
+    }
+    if let Some(g) = p.engine.as_ref().and_then(|v| v.growing.as_ref()) {
+        return match g {
+            g if g.bytes == 0 => Err(NoPreview::NotYet),
+            g if g.container.is_none() => Err(NoPreview::Unknown),
+            g => Ok(g.clone()),
+        };
+    }
+    match p.stage() {
+        Stage::Merging | Stage::Finishing => Err(NoPreview::Finishing),
+        Stage::Downloading if p.engine.is_some() && p.downloaded > 0 => Err(NoPreview::OneFile),
+        _ => Err(NoPreview::NotYet),
+    }
+}
+
 /// What a live stream's download does now ([`VideoJob::live_state`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LiveState {
@@ -4933,6 +4970,18 @@ impl VideoJob {
         self.progress.lock().unwrap().helper.clone()
     }
 
+    /// What Preview plays of it now (#2541): the stream under way in pieces, joined so far
+    /// from its start, or why there is nothing to play ([`preview_of`]).
+    pub fn preview(&self) -> Result<crate::pieces::Growing, NoPreview> {
+        preview_of(&self.progress.lock().unwrap())
+    }
+
+    /// The part files a player held as their stream's pieces were all in (copied to the stream's
+    /// file instead): Preview's leftovers, to remove once it lets go.
+    pub fn preview_kept(&self) -> Vec<PathBuf> {
+        self.current.kept()
+    }
+
     /// Stop and save: a live stream yt-dlp records (its recorder has opened its file) is stopped
     /// and its recording kept as a video, the download then done ([`finish_recording`]); yt-dlp
     /// never starts again for it. Before the recorder's first block is written there is nothing
@@ -5015,6 +5064,65 @@ mod tests {
             Container::Mp4
         );
         assert!(Container::default().is_default());
+    }
+
+    /// #2541: what Preview plays of a running video, or why nothing: the stream under way in
+    /// pieces once a first piece is joined and its kind told; else yt-dlp's own download, a
+    /// stream that comes as one file, its file being finished, or nothing here yet.
+    #[test]
+    fn preview_plays_the_stream_in_pieces_or_says_why_not() {
+        use crate::pieces::{Container as Kind, Growing};
+        use crate::streams::{Helper, View};
+        let mut p = Progress {
+            state: State::Running,
+            downloaded: 0,
+            total: Some(1000),
+            speed: 0.0,
+            events: Vec::new(),
+            side_files: Vec::new(),
+            sub_problems: Vec::new(),
+            engine: None,
+            helper: None,
+            merging: None,
+            merge_failed: None,
+            chapter_files: Vec::new(),
+            recorded: 0,
+            recording: false,
+        };
+        assert_eq!(preview_of(&p), Err(NoPreview::NotYet), "the page is read");
+        let growing = |bytes, container| View {
+            growing: Some(Growing {
+                part: PathBuf::from("Clip.fhls-720.mp4.mdm.part"),
+                bytes,
+                container,
+            }),
+            ..Default::default()
+        };
+        p.engine = Some(growing(0, None));
+        assert_eq!(
+            preview_of(&p),
+            Err(NoPreview::NotYet),
+            "no piece joined yet"
+        );
+        p.downloaded = 300;
+        p.engine = Some(growing(250, None));
+        assert_eq!(preview_of(&p), Err(NoPreview::Unknown));
+        p.engine = Some(growing(250, Some(Kind::Ts)));
+        let g = preview_of(&p).unwrap();
+        assert_eq!((g.bytes, g.container), (250, Some(Kind::Ts)));
+        // The pieces all in: the stream's file is made.
+        p.engine = Some(View::default());
+        p.downloaded = 1000;
+        assert_eq!(preview_of(&p), Err(NoPreview::Finishing));
+        p.merging = Some(None);
+        assert_eq!(preview_of(&p), Err(NoPreview::Finishing));
+        // A stream that comes as one file.
+        p.merging = None;
+        p.downloaded = 300;
+        assert_eq!(preview_of(&p), Err(NoPreview::OneFile));
+        p.helper = Some(Helper::Live);
+        p.engine = Some(growing(250, Some(Kind::Ts)));
+        assert_eq!(preview_of(&p), Err(NoPreview::Helper(Helper::Live)));
     }
 
     /// #2201: the stages a status line names, from what a run said.

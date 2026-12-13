@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "Itago ang download button sa full screen"
   },
+  "popup_video_miniplayer": {
+    "message": "Ipakita ang download button sa ibabaw ng miniplayer ng YouTube"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "Habang nasa full screen ang page, walang Download video button na ipinapakita ang mga video nito"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "Audio lang"
   },
+  "video_filter_silent": {
+    "message": "Video lang, walang tunog"
+  },
   "video_filter_kind": {
     "message": "Ipakita"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Wala"
+  },
+  "popup_video_qualities": {
+    "message": "Video sa pahinang ito"
   }
 }

@@ -12212,6 +12212,10 @@ extension	Show all downloads	Zobrazit všechna stahování
 #, machine
 extension	Show in folder	Zobrazit ve složce
 #. text in the browser extension
+#. Option in the toolbar button's popup, off by default: the Download video button also shows over YouTube's miniplayer (the small player in a corner of the page while you browse other videos)
+#, machine
+extension	Show the download button over YouTube's miniplayer	Zobrazit tlačítko stahování nad minipřehrávačem YouTube
+#. text in the browser extension
 #. screen readers' name of a download's Show in folder button in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads)
 #, machine
 extension	Show {file} in folder	Zobrazit {file} ve složce
@@ -12369,6 +12373,14 @@ extension	Use advanced browser integration is off in Options → General.	Použ�
 #. tab above the list of qualities in the menu under the download button over a video: the choices that include picture (video with sound); short, one word
 #, machine
 extension	Video	Video
+#. text in the browser extension
+#. Heading in the toolbar button's popup, This page tab: the page's video with its qualities (1080p, 720p, audio only...) to download, as the Download video button's menu lists them
+#, machine
+extension	Video on this page	Video na této stránce
+#. text in the browser extension
+#. chip in the menu of the download button over a video, filtering the list of qualities: show only the picture without its sound (a video file with no audio track); also the caption above those lines; short
+#, machine
+extension	Video only, no sound	Jen video, bez zvuku
 #. text in the browser extension
 #. pairing failed: codes tried too fast
 #, machine

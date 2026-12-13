@@ -1,6 +1,7 @@
 """tools/ci/pr_body.py: a pull request's Verified / Not verified lines, ROADMAP.md and a
 changelog entry (a file in changes/) for a change users see, and screenshots for one they see on screen; strict for the repository's own
-branches, warnings for a fork, nothing for a bot.
+branches, warnings for a fork (but screenshots and a feature's issue fail, saying they are
+required), nothing for a bot; `--body-file`, the check before a pull request exists.
 Run: python3 -m unittest discover -s tools/ci/tests -v
 """
 
@@ -211,7 +212,7 @@ class Screenshots(unittest.TestCase):
 
     def test_fork_fails_too(self):
         got = rules(pr_body.check(event(GOOD, fork=True), SHOW + ["ROADMAP.md", "changes/x.md"]))
-        self.assertEqual(got, {"pr-screenshots": "error"})
+        self.assertEqual(got, {"pr-screenshots": "error", "pr-body": "notice"})
 
     def test_our_own_agents_are_checked_others_bots_not(self):
         for login in ("mdm-fixer[bot]", "mdm-reviewer[bot]"):
@@ -270,7 +271,8 @@ class FeatureIssue(unittest.TestCase):
         self.assertEqual(self.run_check(""), [])
 
     def test_fork_fails_too(self):
-        self.assertEqual(rules(self.run_check(ADDED_ENTRY, fork=True)), {"pr-feature-issue": "error"})
+        self.assertEqual(rules(self.run_check(ADDED_ENTRY, fork=True)),
+                         {"pr-feature-issue": "error", "pr-body": "notice"})
 
     def test_reads_the_checkout(self):
         with tempfile.TemporaryDirectory() as d:
@@ -278,6 +280,98 @@ class FeatureIssue(unittest.TestCase):
             Path(d, "changes", "new-thing.md").write_text(ADDED_ENTRY, encoding="utf-8")
             self.assertEqual(pr_body.read_fragment(d, "changes/new-thing.md"), ADDED_ENTRY)
             self.assertEqual(pr_body.read_fragment(d, "changes/gone.md"), "")
+
+
+class ForkNotice(unittest.TestCase):
+    """A fork's failure says it is required, never that a maintainer finishes the description."""
+
+    def notice(self, results):
+        found = [r for r in results if r.rule == "pr-body"]
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].level, "notice")
+        return found[0].message
+
+    def test_required_failure_says_so_plainly(self):
+        msg = self.notice(pr_body.check(event(GOOD, fork=True), SHOW + ["ROADMAP.md", "changes/x.md"]))
+        for words in ("`pr-screenshots` is required and fails", "is not merged"):
+            self.assertIn(words, msg)
+        self.assertNotIn("maintainer", msg)
+
+    def test_both_required_rules_are_named(self):
+        got = pr_body.check(event(GOOD, fork=True), SHOW + FRAG, reader(ADDED_ENTRY))
+        self.assertEqual(rules(got), {"pr-screenshots": "error", "pr-feature-issue": "error",
+                                      "pr-body": "notice"})
+        self.assertIn("`pr-screenshots` and `pr-feature-issue` are required and fail", self.notice(got))
+
+    def test_warnings_alone_ask_for_a_fix_now(self):
+        msg = self.notice(pr_body.check(event("", fork=True), APP))
+        self.assertIn("fix them now", msg)
+        self.assertNotIn("maintainer", msg)
+        self.assertNotIn("closed", msg)
+
+    def test_a_clean_fork_gets_no_notice(self):
+        self.assertEqual(pr_body.check(event(GOOD, fork=True), ["tools/ci/x.py"]), [])
+
+
+def git(cwd, *args):
+    import subprocess
+    subprocess.run(["git", "-C", str(cwd), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                    "-c", "commit.gpgsign=false", *args], check=True, capture_output=True)
+
+
+class BodyFile(unittest.TestCase):
+    """`--body-file`: a description checked before the pull request exists."""
+
+    def test_judged_as_a_fork_by_an_outside_author(self):
+        e = pr_body.local_event("x", "", False)
+        self.assertNotEqual(e["pull_request"]["head"]["repo"]["full_name"], e["repository"]["full_name"])
+        got = rules(pr_body.check(e, SHOW + FRAG, reader(ADDED_ENTRY)))
+        self.assertEqual(got["pr-screenshots"], "error")
+        self.assertEqual(got["pr-feature-issue"], "error")
+        e = pr_body.local_event("x", "anefzaoui", True)
+        self.assertEqual(rules(pr_body.check(e, FRAG, reader(ADDED_ENTRY)))["pr-verified"], "error")
+
+    def test_files_from_the_branch_and_entries_from_the_checkout(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo = Path(d, "repo")
+            (repo / "crates/app/src").mkdir(parents=True)
+            (repo / "changes").mkdir()
+            (repo / "README.md").write_text("x\n", encoding="utf-8")
+            git(repo, "init", "-q", "-b", "main")
+            git(repo, "add", "-A")
+            git(repo, "commit", "-q", "-m", "base")
+            git(repo, "checkout", "-q", "-b", "topic")
+            (repo / "crates/app/src/dialogs.rs").write_text("// a status text\n", encoding="utf-8")
+            (repo / "changes/topic.md").write_text(ADDED_ENTRY, encoding="utf-8")
+            (repo / "ROADMAP.md").write_text("x\n", encoding="utf-8")
+            git(repo, "add", "-A")
+            git(repo, "commit", "-q", "-m", "topic")
+            # Uncommitted work isn't in the pull request.
+            (repo / "crates/app/src/other.rs").write_text("x\n", encoding="utf-8")
+            self.assertEqual(sorted(pr_body.branch_files("main", str(repo))),
+                             ["ROADMAP.md", "changes/topic.md", "crates/app/src/dialogs.rs"])
+
+            body = Path(d, "body.md")
+            body.write_text(GOOD + "No screenshots: the window's only change is the status text.\n",
+                            encoding="utf-8")
+            args = ["--body-file", str(body), "--base", "main", "--root", str(repo)]
+            self.assertEqual(pr_body.main(args), 1)  # pr-screenshots and pr-feature-issue
+            link = "https://github.com/anefzaoui/misterdownloadmanager/issues/9"
+            body.write_text(f"{GOOD}\n{SHOT_MD}\nDesign agreed in {link}\n", encoding="utf-8")
+            self.assertEqual(pr_body.main(args), 0)
+
+    def test_files_from_still_works_with_a_body_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            body, files = Path(d, "body.md"), Path(d, "files.txt")
+            body.write_text(GOOD, encoding="utf-8")
+            files.write_text("tools/ci/x.py\n", encoding="utf-8")
+            self.assertEqual(pr_body.main(["--body-file", str(body), "--files-from", str(files)]), 0)
+            files.write_text("crates/app/src/dialogs.rs\nROADMAP.md\n", encoding="utf-8")
+            self.assertEqual(pr_body.main(["--body-file", str(body), "--files-from", str(files)]), 1)
+
+    def test_an_event_still_needs_its_file_list(self):
+        with self.assertRaises(SystemExit):
+            pr_body.main(["--event", "x.json"])
 
 
 class Main(unittest.TestCase):

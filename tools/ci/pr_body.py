@@ -2,6 +2,7 @@
 """A pull request's description and file list against what review kept asking for.
 
     python3 tools/ci/pr_body.py --event "$GITHUB_EVENT_PATH" --files-from <file>
+    python3 tools/ci/pr_body.py --body-file <description.md>   # before opening a pull request
 
   * pr-verified: the description has a `Verified:` line (how the change was run for real) and a
     `Not verified:` line (what wasn't: a system, a setup; "nothing left" is an answer).
@@ -29,11 +30,16 @@
 
 A pull request from this repository's own branches fails on the first two; one from a fork is
 only warned on those (and on the changelog), but fails on pr-screenshots and pr-feature-issue as
-well: forks are exactly where they were skipped, with a note (a maintainer finishes its description before
-merging); a bot's (the dependency updates) is skipped, but not MDM's own agents' (`mdm-*[bot]`),
-which are checked like anyone's. CI runs the BASE branch's copy of this file
-(.github/workflows/pr-description.yml): a pull request can't loosen the check that judges it.
-It reads the event's JSON and the file list only, never the pull request's code.
+well: forks are exactly where they were skipped. A fork's failure says plainly that it is
+required and that a pull request without it is not merged. A bot's (the dependency updates) is skipped, but not MDM's own agents'
+(`mdm-*[bot]`), which are checked like anyone's. CI runs the BASE branch's copy of this file,
+through tools/ci/pr_gate.py (.github/workflows/pr-description.yml, which also drafts and labels
+an outside author's pull request that lacks screenshots): a pull request can't loosen the check
+that judges it. It reads the pull request's description and file list only, never its code.
+
+`--body-file` checks a description before the pull request exists, against the branch's own
+commits (`git diff --name-only origin/main...HEAD`), judged as a fork's (as CI judges an outside
+contributor's); `--author <login>` and `--same-repo` say who opens it and from where.
 Standard library only. Tests: tools/ci/tests/test_pr_body.py.
 """
 
@@ -43,8 +49,10 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 # lint_rules.py beside this file (CI copies both from the base branch; `python -I` leaves the
 # script's own folder off the path).
@@ -238,27 +246,25 @@ def check(event: dict, files: list[str], read=lambda path: "") -> list[Result]:
                 "the issue at the merge, before the maintainer has checked the fix with its "
                 "reporter. Fix: write `Refs #N` instead; the maintainer closes the issue after "
                 "merging, with a note."))
-    if fork and any(r.level == "warning" for r in out):
-        out.append(Result("pr-body", "notice",
-                          "from a fork: these are warnings; a maintainer completes the "
-                          "description before merging, or you can edit it now."))
+    if fork:
+        required = [f"`{r.rule}`" for r in out if r.level == "error"]
+        if required:
+            verb = "is required and fails" if len(required) == 1 else "are required and fail"
+            out.append(Result(
+                "pr-body", "notice",
+                f"from a fork: {' and '.join(required)} {verb}, as for every pull request. A "
+                "pull request that doesn't meet these requirements is not merged. Fix the "
+                "description (or the files) now: the check runs again on every edit."))
+        elif any(r.level == "warning" for r in out):
+            out.append(Result(
+                "pr-body", "notice",
+                "from a fork: the warnings above are asked of every pull request; fix them now "
+                "by editing the description, so review can start."))
     return out
 
 
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--event", default=os.environ.get("GITHUB_EVENT_PATH"),
-                    help="the pull_request event's JSON (GITHUB_EVENT_PATH)")
-    ap.add_argument("--root", default=".", help="the merge commit's checkout (reads changes/*.md)")
-    ap.add_argument("--files-from", required=True, help="the changed files, one per line")
-    args = ap.parse_args(argv)
-    if not args.event:
-        ap.error("--event is required outside GitHub Actions")
-    with open(args.event, encoding="utf-8") as f:
-        event = json.load(f)
-    with open(args.files_from, encoding="utf-8") as f:
-        files = [ln.strip() for ln in f if ln.strip()]
-    results = check(event, files, lambda path: read_fragment(args.root, path))
+def report(results: list[Result], files: list[str]) -> int:
+    """Print the results (as annotations too inside GitHub Actions); 1 when one is an error."""
     annotate = os.environ.get("GITHUB_ACTIONS") == "true"
     for r in results:
         print(f"{r.level}: [{r.rule}] {r.message}")
@@ -269,6 +275,70 @@ def main(argv: list[str] | None = None) -> int:
           f"{len(visible(files))} on screen; "
           f"{errors} error(s), {sum(r.level == 'warning' for r in results)} warning(s)")
     return 1 if errors else 0
+
+
+THIS_REPO = "anefzaoui/misterdownloadmanager"
+
+
+def local_event(body: str, author: str, same_repo: bool) -> dict:
+    """The event CI would see for a description written in a file: a fork's pull request by
+    `author` (empty: an outside contributor), or a branch of this repository's."""
+    head = THIS_REPO if same_repo else "a-fork/misterdownloadmanager"
+    return {"repository": {"full_name": THIS_REPO},
+            "pull_request": {"body": body, "user": {"login": author, "type": "User"},
+                             "head": {"repo": {"full_name": head}}}}
+
+
+def branch_files(base: str, root: str) -> list[str]:
+    """`git diff --name-only --no-renames <base>...HEAD`: the files the branch's commits change,
+    as the pull request will list them (uncommitted changes are not in it)."""
+    out = subprocess.run(["git", "-C", root, "-c", "core.quotepath=off", "diff", "--name-only",
+                          "--no-renames", f"{base}...HEAD"],
+                         capture_output=True, text=True, encoding="utf-8")
+    if out.returncode:
+        raise SystemExit(f"git diff {base}...HEAD failed: {out.stderr.strip()}")
+    return [ln.strip() for ln in out.stdout.splitlines() if ln.strip()]
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        description=__doc__.split("\n\n")[0],
+        epilog="Before opening a pull request, check its description the way CI will: "
+               "python tools/ci/pr_body.py --body-file <description.md> (the changed files come "
+               "from `git diff --name-only origin/main...HEAD`).")
+    ap.add_argument("--event", default=os.environ.get("GITHUB_EVENT_PATH"),
+                    help="the pull_request event's JSON (GITHUB_EVENT_PATH)")
+    ap.add_argument("--body-file", help="check a description written in this file instead of an "
+                    "event, before opening the pull request; judged as a fork's, as CI judges an "
+                    "outside contributor's")
+    ap.add_argument("--author", default="", help="with --body-file: your GitHub login")
+    ap.add_argument("--same-repo", action="store_true",
+                    help="with --body-file: a branch of this repository, not a fork")
+    ap.add_argument("--base", default="origin/main",
+                    help="with --body-file and no --files-from: the branch it merges into")
+    ap.add_argument("--root", default=None,
+                    help="the checkout to read changes/*.md from (default: here; with "
+                    "--body-file, this repository's top folder)")
+    ap.add_argument("--files-from", help="the changed files, one per line (needed with --event)")
+    args = ap.parse_args(argv)
+    if args.body_file:
+        root = args.root or str(Path(__file__).resolve().parents[2])
+        with open(args.body_file, encoding="utf-8") as f:
+            event = local_event(f.read(), args.author, args.same_repo)
+    else:
+        root = args.root or "."
+        if not args.event:
+            ap.error("--event (or --body-file) is required outside GitHub Actions")
+        if not args.files_from:
+            ap.error("--files-from is required with --event")
+        with open(args.event, encoding="utf-8") as f:
+            event = json.load(f)
+    if args.files_from:
+        with open(args.files_from, encoding="utf-8") as f:
+            files = [ln.strip() for ln in f if ln.strip()]
+    else:
+        files = branch_files(args.base, root)
+    return report(check(event, files, lambda path: read_fragment(root, path)), files)
 
 
 if __name__ == "__main__":

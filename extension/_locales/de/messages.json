@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "Download-Schaltfläche im Vollbildmodus ausblenden"
   },
+  "popup_video_miniplayer": {
+    "message": "Download-Schaltfläche über dem Miniplayer von YouTube anzeigen"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "Wenn die Seite im Vollbildmodus ist, wird für Videos keine Download-Schaltfläche angezeigt."
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "Nur Audio"
   },
+  "video_filter_silent": {
+    "message": "Nur Video, ohne Ton"
+  },
   "video_filter_kind": {
     "message": "Anzeigen"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Keine"
+  },
+  "popup_video_qualities": {
+    "message": "Video auf dieser Seite"
   }
 }

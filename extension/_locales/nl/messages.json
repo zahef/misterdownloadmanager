@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "Downloadknop verbergen in volledig scherm"
   },
+  "popup_video_miniplayer": {
+    "message": "Downloadknop tonen boven de minispeler van YouTube"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "Terwijl de pagina in volledig scherm is, tonen de video's geen downloadknop"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "Alleen audio"
   },
+  "video_filter_silent": {
+    "message": "Alleen video, zonder geluid"
+  },
   "video_filter_kind": {
     "message": "Weergeven"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Geen"
+  },
+  "popup_video_qualities": {
+    "message": "Video op deze pagina"
   }
 }

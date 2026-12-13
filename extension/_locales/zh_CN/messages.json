@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "全屏时隐藏下载按钮"
   },
+  "popup_video_miniplayer": {
+    "message": "在 YouTube 迷你播放器上显示下载按钮"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "页面全屏时，视频上不会显示“下载视频”按钮"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "仅音频"
   },
+  "video_filter_silent": {
+    "message": "仅视频，无声音"
+  },
   "video_filter_kind": {
     "message": "显示"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "无"
+  },
+  "popup_video_qualities": {
+    "message": "此页面上的视频"
   }
 }

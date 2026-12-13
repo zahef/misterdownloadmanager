@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "הסתרת לחצן ההורדה במסך מלא"
   },
+  "popup_video_miniplayer": {
+    "message": "הצגת לחצן ההורדה מעל הנגן המוקטן של YouTube"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "כאשר הדף במסך מלא, הסרטונים שלו לא מציגים את לחצן ״הורד סרטון״"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "שמע בלבד"
   },
+  "video_filter_silent": {
+    "message": "וידאו בלבד, ללא קול"
+  },
   "video_filter_kind": {
     "message": "הצג"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "ללא"
+  },
+  "popup_video_qualities": {
+    "message": "וידאו בדף זה"
   }
 }

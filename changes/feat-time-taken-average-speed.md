@@ -1,0 +1,3 @@
+### Added
+
+- **How long a download took, and how fast** ([#2433](https://github.com/anefzaoui/misterdownloadmanager/issues/2433)): **Download complete** now says how long the download took and its average speed under its size, and **Properties** of a finished download shows **Time taken** and **Average speed** (on the phone too). Only the time it was actually downloading counts: paused, queued or stopped time, waits to retry after a lost connection and the time MDM was closed don't. The time is kept with the download, so it stays after a restart, and the list's **Download duration** and **Average speed** columns and **Statistics** use the same one. A download begun with an older version shows no time rather than a wrong one.

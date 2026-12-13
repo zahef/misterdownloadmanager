@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "Nascondi il pulsante di download a schermo intero"
   },
+  "popup_video_miniplayer": {
+    "message": "Mostra il pulsante di download sopra il miniplayer di YouTube"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "Quando la pagina è a schermo intero, i suoi video non mostrano il pulsante Scarica video"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "Solo audio"
   },
+  "video_filter_silent": {
+    "message": "Solo video, senza audio"
+  },
   "video_filter_kind": {
     "message": "Mostra"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Nessuno"
+  },
+  "popup_video_qualities": {
+    "message": "Video in questa pagina"
   }
 }

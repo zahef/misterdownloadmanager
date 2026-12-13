@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "पूर्ण स्क्रीनमध्ये डाउनलोड बटण लपवा"
   },
+  "popup_video_miniplayer": {
+    "message": "YouTube च्या मिनीप्लेअरवर डाउनलोड बटण दाखवा"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "पृष्ठ पूर्ण स्क्रीनमध्ये असताना, त्याच्या व्हिडिओंवर डाउनलोड व्हिडिओ बटण दिसत नाही"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "फक्त ऑडिओ"
   },
+  "video_filter_silent": {
+    "message": "फक्त व्हिडिओ, आवाजाशिवाय"
+  },
   "video_filter_kind": {
     "message": "दाखवा"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "काहीही नाही"
+  },
+  "popup_video_qualities": {
+    "message": "या पृष्ठावरील व्हिडिओ"
   }
 }

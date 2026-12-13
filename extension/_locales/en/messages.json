@@ -555,6 +555,10 @@
     "message": "Hide the download button in full screen",
     "description": "Option in the toolbar button's popup: while a web page is in full screen, the Download video button over its videos stays hidden"
   },
+  "popup_video_miniplayer": {
+    "message": "Show the download button over YouTube's miniplayer",
+    "description": "Option in the toolbar button's popup, off by default: the Download video button also shows over YouTube's miniplayer (the small player in a corner of the page while you browse other videos)"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "While the page is in full screen, its videos show no Download video button",
     "description": "Tooltip of the Hide the download button in full screen option in the toolbar button's popup; Download video is the name of the button over videos"
@@ -1069,6 +1073,10 @@
     "message": "Audio only",
     "description": "chip in the menu of the download button over a video, filtering the list of qualities: show only the sound-only choices (MP3, Opus and the like); short"
   },
+  "video_filter_silent": {
+    "message": "Video only, no sound",
+    "description": "chip in the menu of the download button over a video, filtering the list of qualities: show only the picture without its sound (a video file with no audio track); also the caption above those lines; short"
+  },
   "video_filter_kind": {
     "message": "Show",
     "description": "label read by screen readers for the row of chips (All, Video, Audio only) that filters the list of qualities in the menu of the download button over a video; a verb, short"
@@ -1184,5 +1192,9 @@
   "video_sub_none": {
     "message": "None",
     "description": "video overlay menu chip to download video without subtitles"
+  },
+  "popup_video_qualities": {
+    "message": "Video on this page",
+    "description": "Heading in the toolbar button's popup, This page tab: the page's video with its qualities (1080p, 720p, audio only...) to download, as the Download video button's menu lists them"
   }
 }

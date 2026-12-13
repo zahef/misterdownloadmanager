@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "పూర్తి స్క్రీన్‌లో డౌన్‌లోడ్ బటన్‌ను దాచండి"
   },
+  "popup_video_miniplayer": {
+    "message": "YouTube మినీప్లేయర్‌పై డౌన్‌లోడ్ బటన్‌ను చూపించండి"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "పేజీ పూర్తి స్క్రీన్‌లో ఉన్నప్పుడు, దాని వీడియోలపై డౌన్‌లోడ్ వీడియో బటన్ కనిపించదు"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "ఆడియో మాత్రమే"
   },
+  "video_filter_silent": {
+    "message": "వీడియో మాత్రమే, ధ్వని లేకుండా"
+  },
   "video_filter_kind": {
     "message": "చూపించు"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "ఏవీ లేవు"
+  },
+  "popup_video_qualities": {
+    "message": "ఈ పేజీలోని వీడియో"
   }
 }

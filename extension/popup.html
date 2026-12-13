@@ -88,6 +88,15 @@
           <p id="excluded" class="said-inline" role="status" hidden><span id="excluded-text"></span></p>
         </div>
         <p id="declined" class="declined card" hidden><span id="declined-what"></span><span id="declined-why"></span></p>
+        <!-- #1735, #1747: the tab's video's qualities, as the video button's menu lists them (the
+             page's video.js makes every line; a pick is the menu's). -->
+        <section id="vq" class="media vq" aria-labelledby="vq-title" hidden>
+          <h2 id="vq-title" data-i18n="popup_video_qualities"></h2>
+          <p class="vq-head"><span id="vq-name" class="vq-name"></span><span id="vq-sub" class="vq-sub"></span></p>
+          <div id="vq-filters" class="vq-filters" hidden></div>
+          <ul id="vq-list" class="vq-list" data-i18n-label="popup_video_qualities"></ul>
+          <p id="vq-said" class="note" role="status" hidden></p>
+        </section>
         <section id="media" class="media" hidden>
           <h2 data-i18n="popup_media"></h2>
           <label class="toggle-row">
@@ -137,6 +146,11 @@
           <label class="toggle-row" id="video-hide-fullscreen-row">
             <span class="toggle-text" data-i18n="popup_video_hide_fullscreen"></span>
             <input id="video-hide-fullscreen" type="checkbox" class="toggle" role="switch">
+          </label>
+          <!-- #2652: over YouTube's miniplayer (off by default: it covered much of the small picture). -->
+          <label class="toggle-row" id="video-miniplayer-row">
+            <span class="toggle-text" data-i18n="popup_video_miniplayer"></span>
+            <input id="video-miniplayer" type="checkbox" class="toggle" role="switch">
           </label>
           <!-- #1735: where the video button was moved, and its menu's filters, per site. -->
           <div class="toggle-row plain" id="video-reset-row">

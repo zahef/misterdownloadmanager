@@ -304,6 +304,9 @@ pub struct Lookup {
     pub category: Option<Category>,
     /// The queue it waits in (by index), or None to start now.
     pub queue: Option<usize>,
+    /// Started as soon as its files are known even with a queue (Link grabber's Start, #2678):
+    /// it starts and is that queue's member.
+    pub start: bool,
     pub from_magnet: bool,
     /// The folder its own folder goes in (Link grabber's package's), else its category's.
     pub dir: Option<std::path::PathBuf>,

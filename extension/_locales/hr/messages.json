@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "Sakrij gumb za preuzimanje u načinu cijelog zaslona"
   },
+  "popup_video_miniplayer": {
+    "message": "Prikaži gumb za preuzimanje iznad YouTubeova mini playera"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "Dok je stranica u načinu cijelog zaslona, njezini videozapisi ne prikazuju gumb Preuzmi videozapis"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "Samo zvuk"
   },
+  "video_filter_silent": {
+    "message": "Samo video, bez zvuka"
+  },
   "video_filter_kind": {
     "message": "Prikaži"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Ništa"
+  },
+  "popup_video_qualities": {
+    "message": "Videozapis na ovoj stranici"
   }
 }

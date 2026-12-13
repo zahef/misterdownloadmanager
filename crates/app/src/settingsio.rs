@@ -67,9 +67,12 @@ pub const LEFT_OUT: &[(&str, Left)] = &[
     ("mini_mode_rect", Left::Machine),
     ("mini_mode_on_top", Left::Machine),
     ("grabber_size", Left::Machine),
+    ("grabber_queue", Left::Machine),
     ("scheduler_size", Left::Machine),
     ("column_widths", Left::Machine),
     ("file_info_width", Left::Machine),
+    ("file_info_sizes", Left::Machine),
+    ("video_size", Left::Machine),
     // How this computer draws MDM (its graphics, its desktop session).
     ("renderer", Left::Machine),
     ("window_system", Left::Machine),
@@ -92,6 +95,8 @@ pub const LEFT_OUT: &[(&str, Left)] = &[
     // computer's MDM asks its own person once. An import that changes Keep sharing counts as
     // the answer (`App::follow_running`).
     ("torrent_share_asked", Left::Machine),
+    // Whether this copy asked about Windows Firewall (#1663): the rule is this computer's.
+    ("torrent_firewall_asked", Left::Machine),
     // The upload speeds measured on this computer's networks (by a hash of their names) for
     // the automatic upload cap (sharecap.rs): another computer's connections are its own.
     ("torrent_upload_measured", Left::Machine),
@@ -818,6 +823,8 @@ const RISKY: &[(&str, Risk)] = &[
     ("site_rules", Risk::Connections),
     ("net_adapter", Risk::Connections),
     ("torrent_blocklist", Risk::Connections),
+    ("torrent_watch_dir", Risk::Folders),
+    ("torrent_watch_quiet", Risk::Asks),
     ("torrent_public_trackers_url", Risk::Connections),
     ("video_cookies", Risk::Cookies),
     ("video_cookies_profile", Risk::Cookies),
@@ -1743,6 +1750,8 @@ mod tests {
             scheduler_size: Some([1, 2]),
             column_widths: vec![("sched-files".into(), vec![300, 60, 80, 70])],
             file_info_width: Some(1),
+            file_info_sizes: vec![(150, [1, 2])],
+            video_size: Some([1, 2]),
             torrent_associations: Some(true),
             language: Some("de".into()),
             browsers: vec![("Brave".into(), true)],
@@ -1759,6 +1768,8 @@ mod tests {
                 ..Default::default()
             }],
             torrent_extra_trackers: vec!["https://t.test/announce?passkey=S3CRET-pk".into()],
+            torrent_banned: vec!["203.0.113.9".into()],
+            torrent_excluded: vec!["*.lnk".into()],
             cnl_sites: vec![("a.test".into(), true)],
             torrent_upload_measured: vec![crate::sharecap::Measured {
                 network: "0123456789abcdef".into(),

@@ -102,6 +102,13 @@ const DATE_ORDERS: &[(&str, &str)] = &[
     ("ymd", crate::i18n::mark("Year, month, day")),
 ];
 
+/// Torrent settings → Encryption (#2654), as the file writes it.
+const ENCRYPTION: &[(&str, &str)] = &[
+    ("prefer", crate::torrentdlg::ENCRYPTION[0]),
+    ("require", crate::torrentdlg::ENCRYPTION[1]),
+    ("disabled", crate::torrentdlg::ENCRYPTION[2]),
+];
+
 const CLOCKS: &[(&str, &str)] = &[
     ("false", crate::i18n::mark("12-hour (9:41 PM)")),
     ("true", crate::i18n::mark("24-hour (21:41)")),
@@ -329,6 +336,11 @@ pub const NAMES: &[(&str, &str, How)] = &[
         How::Unit(Unit::Count, None),
     ),
     (
+        "retry_failed",
+        crate::i18n::mark("Retries when a download fails:"),
+        How::Unit(Unit::Count, Some(crate::i18n::mark("Off"))),
+    ),
+    (
         "many_connections",
         // i18n: Import settings: Options → Connection: the number of connections may go above 32
         crate::i18n::mark("Allow more than 32 connections"),
@@ -358,6 +370,11 @@ pub const NAMES: &[(&str, &str, How)] = &[
         "delete_unfinished_files",
         // i18n: Import settings: Delete's last answer: an unfinished download's parts are deleted from the disk too
         crate::i18n::mark("Delete unfinished parts from the disk too"),
+        How::Plain,
+    ),
+    (
+        "delete_for_good",
+        crate::i18n::mark("Delete files for good, without the Recycle Bin"),
         How::Plain,
     ),
     (
@@ -833,6 +850,12 @@ pub const NAMES: &[(&str, &str, How)] = &[
         How::Plain,
     ),
     (
+        "torrent_no_magnets",
+        // i18n: Torrent settings: MDM doesn't take magnet links (from the browser or the system); another torrent program gets them
+        crate::i18n::mark("Leave magnet links to another program"),
+        How::Plain,
+    ),
+    (
         "torrent_incoming",
         // i18n: Import settings: Torrent settings: accept connections from other peers
         crate::i18n::mark("Incoming torrent connections"),
@@ -896,6 +919,36 @@ pub const NAMES: &[(&str, &str, How)] = &[
         How::Plain,
     ),
     (
+        "torrent_watch_dir",
+        // i18n: Import settings: Torrent settings: the folder MDM watches for .torrent files
+        crate::i18n::mark("Watched folder for .torrent files"),
+        // i18n: Import settings: no watched folder
+        How::Text(crate::i18n::mark("None")),
+    ),
+    (
+        "torrent_watch_quiet",
+        crate::i18n::mark("Add them without asking"),
+        How::Plain,
+    ),
+    (
+        "torrent_banned",
+        // i18n: Import settings: Torrent settings: the peers' addresses torrents never connect to
+        crate::i18n::mark("Banned peers"),
+        How::Plain,
+    ),
+    (
+        "torrent_excluded",
+        // i18n: Import settings: Add torrent: the file names whose files start unticked (*.lnk, *.exe)
+        crate::i18n::mark("Excluded file names"),
+        How::Plain,
+    ),
+    (
+        "torrent_create_folder",
+        // i18n: Import settings: Add torrent: whether a torrent of several files gets a folder of its own in Save to
+        crate::i18n::mark("Create a folder for each torrent"),
+        How::Plain,
+    ),
+    (
         "torrent_stop_idle",
         crate::i18n::mark("Stop the torrent engine when no torrent is running"),
         How::Plain,
@@ -929,6 +982,21 @@ pub const NAMES: &[(&str, &str, How)] = &[
         "torrent_stop_minutes",
         crate::i18n::mark("Sharing time"),
         How::Unit(Unit::Minutes, None),
+    ),
+    (
+        "torrent_stop_seeds_on",
+        crate::i18n::mark("Stop once enough other seeds share it"),
+        How::Plain,
+    ),
+    (
+        "torrent_stop_seeds",
+        crate::i18n::mark("Other seeds"),
+        How::Unit(Unit::Count, None),
+    ),
+    (
+        "torrent_encryption",
+        crate::i18n::mark("Encryption:"),
+        How::Words(ENCRYPTION, false),
     ),
     (
         "torrent_metered_pause",

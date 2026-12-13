@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "پنهان کردن دکمه بارگیری در حالت تمام‌صفحه"
   },
+  "popup_video_miniplayer": {
+    "message": "نمایش دکمه بارگیری روی پخش‌کننده کوچک YouTube"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "در حالی که صفحه در حالت تمام‌صفحه است، ویدیوهای آن دکمه «بارگیری ویدیو» را نشان نمی‌دهند"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "فقط صدا"
   },
+  "video_filter_silent": {
+    "message": "فقط ویدیو، بدون صدا"
+  },
   "video_filter_kind": {
     "message": "نمایش"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "هیچ‌کدام"
+  },
+  "popup_video_qualities": {
+    "message": "ویدیوی این صفحه"
   }
 }

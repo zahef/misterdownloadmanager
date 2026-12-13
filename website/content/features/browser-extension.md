@@ -119,5 +119,5 @@ never lands on MDM's excluded sites.
 ## More browsers
 
 Cra, Dia and Helium are recognised, each with its own logo and set-up. Helium's delivery depends
-on that browser's own services. On the experimental macOS builds, say so where it matters:
-they haven't been tried on a real Mac by us yet.
+on that browser's own services. On macOS, they haven't been tried on a real Mac by
+me yet.

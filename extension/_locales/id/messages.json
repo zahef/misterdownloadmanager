@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "Sembunyikan tombol unduh dalam layar penuh"
   },
+  "popup_video_miniplayer": {
+    "message": "Tampilkan tombol unduh di atas pemutar mini YouTube"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "Saat halaman dalam layar penuh, videonya tidak menampilkan tombol Unduh video"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "Audio saja"
   },
+  "video_filter_silent": {
+    "message": "Video saja, tanpa suara"
+  },
   "video_filter_kind": {
     "message": "Tampilkan"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Tidak ada"
+  },
+  "popup_video_qualities": {
+    "message": "Video di halaman ini"
   }
 }

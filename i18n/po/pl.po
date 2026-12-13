@@ -76,6 +76,16 @@ msgstr[0] "Czy na pewno chcesz usunąć {n} pobieranie z listy pobierania w Mist
 msgstr[1] "Czy na pewno chcesz usunąć te {n} pobrania z listy pobierania w Mister Download Manager?"
 msgstr[2] "Czy na pewno chcesz usunąć te {n} pobrań z listy pobierania w Mister Download Manager?"
 
+#. count in a download's progress window
+#. a connection closed because the user lowered the download's number of connections while it ran (what it received is kept)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "Closed: {n} connection wanted"
+msgid_plural "Closed: {n} connections wanted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
 #. count in the Add torrent window
 #. while a magnet link's file list is fetched; {n} = peers that answered
 #. {n} = a number (keep the braces as they are)
@@ -148,6 +158,16 @@ msgstr[0] "Pasuje do {n} artykułu (dodaje tylko nowe):"
 msgstr[1] "Pasuje do {n} artykułów (dodaje tylko nowe):"
 msgstr[2] "Pasuje do {n} artykułów (dodaje tylko nowe):"
 
+#. count in the main window
+#. tip beside the pointer while downloads are dragged onto a queue in the Categories pane: what letting go does; {queue} is the queue's name
+#. {n} = a number; {queue} = a queue name such as "Main queue" (keep the braces as they are)
+msgctxt "@plural"
+msgid "Move {n} download to {queue}"
+msgid_plural "Move {n} downloads to {queue}"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
 #. count in a dialog box
 #. confirmation dialog for Delete Missing; {n} = number of missing completed list entries
 #. {n} = a number (keep the braces as they are)
@@ -179,11 +199,31 @@ msgstr[1] "Oczekują jeszcze {n} pobierania. Anulować je również?"
 msgstr[2] "Oczekuje jeszcze {n} pobrań. Anulować je również?"
 
 #. count in a dialog box
-#. under "Also delete the files from disk", after the line saying how many files go to the Recycle Bin or Trash: how many other finished files are deleted for good, with no way to restore them (their drive has no bin, or the bin is off or too small)
+#. under "Also delete the files from disk", while it is ticked: how many finished files are deleted for good, with no way to restore them (Options → General → "Delete files for good" is ticked)
 #. {n} = a number (keep the braces as they are)
 msgctxt "@plural"
 msgid "This also deletes {n} finished file for good."
 msgid_plural "This also deletes {n} finished files for good."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. count in a dialog box
+#. under "Also delete the files from disk", while it is ticked (Windows): how many finished files are deleted for good, with no way to restore them, because the Recycle Bin can't take them (their drive has none, such as a network share or a USB stick, or the bin is turned off or too small for them)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "This also deletes {n} finished file for good: the Recycle Bin can't take it."
+msgid_plural "This also deletes {n} finished files for good: the Recycle Bin can't take them."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. count in a dialog box
+#. under "Also delete the files from disk", while it is ticked (macOS, Linux): how many finished files are deleted for good, with no way to restore them, because the Trash can't take them (their drive has none, such as a network drive or one other than the home folder's)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "This also deletes {n} finished file for good: the Trash can't take it."
+msgid_plural "This also deletes {n} finished files for good: the Trash can't take them."
 msgstr[0] ""
 msgstr[1] ""
 msgstr[2] ""
@@ -603,6 +643,16 @@ msgstr[0] "{n} peer"
 msgstr[1] "{n} peery"
 msgstr[2] "{n} peerów"
 
+#. count in the main window
+#. event log entry: Add peers: the torrent connects to the peers typed
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} peer added"
+msgid_plural "{n} peers added"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
 #. count in phoneoptions.rs
 #. the phone's Settings → Connection: how many site rules there are
 #. {n} = a number (keep the braces as they are)
@@ -820,11 +870,24 @@ msgstr "Okna „Pobieranie zakończone” i inne okna otwierane automatycznie pr
 msgid "\"{what}\" isn't an IP address."
 msgstr "\"{what}\" nie jest adresem IP."
 
+#. text in a download's progress window
+#. a torrent's Trackers tab, right-click menu: opens the Add trackers window
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it is still going on: keep it
+msgid "&Add trackers..."
+msgstr ""
+
 #. text in the Scheduler window
 #. verb: save the changes
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "&Apply"
 msgstr "&Zastosuj"
+
+#. text in a download's progress window
+#. a torrent's Peers tab, right-click menu: never connect to this peer's address again (any torrent)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgid "&Ban this peer"
+msgstr ""
 
 #. text in the Link grabber window
 #. Link grabber, right-click menu of the highlighted rows: tick them (their links will be downloaded)
@@ -843,6 +906,13 @@ msgstr "&Zamknij"
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "&Delete"
 msgstr "&Usuń"
+
+#. text in a download's progress window
+#. a torrent's Trackers tab, right-click menu: change this tracker's address
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it is still going on: keep it
+msgid "&Edit tracker..."
+msgstr ""
 
 #. text in the Scheduler window
 #. noun: button that opens the help
@@ -871,6 +941,19 @@ msgstr "&Nowa kolejka"
 #. a torrent's files, right-click menu: give the highlighted files (and folders) the usual download priority
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "&Normal"
+msgstr ""
+
+#. text in a download's progress window
+#. a torrent's Trackers tab, right-click menu: take this tracker away from the torrent
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+msgid "&Remove tracker"
+msgstr ""
+
+#. text in filetreeview.rs
+#. a torrent's files, right-click menu: rename the highlighted file or folder (on the disk too); F2
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it is still going on: keep it
+msgid "&Rename..."
 msgstr ""
 
 #. text in phonesystem.rs
@@ -1007,6 +1090,11 @@ msgstr ""
 #. Options → Accounts: what these accounts are, and the services' rule against sharing
 msgid "A debrid service downloads a file host's link with your own paid account and gives MDM a direct link. Use only your own account: sharing an account or its links breaks the services' terms and can get it suspended. Downloads the browser already started stay as they are."
 msgstr "Usługa debrid pobiera plik z hostingu plików za pomocą Twojego płatnego konta i udostępnia MDM bezpośredni link. Używaj tylko własnego konta: udostępnianie konta lub linków narusza warunki świadczenia usług i może doprowadzić do jego zawieszenia. Pobrania rozpoczęte już w przeglądarce pozostają bez zmian."
+
+#. text in the Options window
+#. tooltip of Options → Connection's "Retries when a download fails:" (#2694)
+msgid "A download that fails because of the network, a busy or unreachable server or a timeout starts again by itself this many times, a short wait apart, and goes on from where it stopped. It keeps its place in its queue meanwhile. Never for a missing file, a refused password or a full disk. 0: off"
+msgstr ""
 
 #. message or event log entry in the main window
 #. the phone's empty Failed filter: under its title
@@ -1149,7 +1237,7 @@ msgstr "serwer na tym komputerze wysłał pobieranie gdzie indziej, przez co nie
 msgid "A setting that runs a program is not ticked: tick it only if you trust where the file comes from."
 msgstr "Ustawienie uruchamiające program nie jest zaznaczone: zaznacz je tylko wtedy, gdy ufasz źródłu pochodzenia pliku."
 
-#. message or event log entry in the main window
+#. message or event log entry in the main window; text in torrent downloads
 #. tooltip on the disabled Rename box for a single-file torrent
 msgid "A single-file torrent keeps its name"
 msgstr "Torrent jednoplikowy zachowuje swoją nazwę"
@@ -1277,6 +1365,13 @@ msgstr "Blokowanie reklam rozpocznie się wkrótce"
 #. remote control page (on a phone): button: add the download
 msgid "Add"
 msgstr "Dodaj"
+
+#. text in phonetorrent.rs; text in a download's progress window
+#. a torrent's Peers tab, right-click menu: opens a window to type peers' addresses to connect to
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it is still going on: keep it
+msgid "Add &peers..."
+msgstr ""
 
 #. text in phonedl.rs
 #. the phone's ⋮ menu
@@ -1412,6 +1507,16 @@ msgstr "Dodawaj nowe pobierania bez ich uruchamiania"
 msgid "Add one to download file-host links through it."
 msgstr "Dodaj konto, aby pobierać linki z hostów plików za jego pośrednictwem."
 
+#. text in the Add torrent window
+#. Add peers window title
+msgid "Add peers"
+msgstr ""
+
+#. text in the Add torrent window
+#. Torrent settings: a folder MDM watches; each .torrent file saved in it is added (empty: none)
+msgid "Add the .torrent files saved in this folder:"
+msgstr ""
+
 #. text in the Options window
 msgid "Add the duplicate and overwrite the existing file"
 msgstr "Dodaj duplikat i nadpisz istniejący plik"
@@ -1455,10 +1560,24 @@ msgstr "Dodaj trackery z tej listy publicznej do publicznych torrentów:"
 msgid "Add them"
 msgstr "Dodaj je"
 
+#. text in settingsnames.rs
+msgid "Add them without asking"
+msgstr ""
+
+#. text in the Add torrent window
+#. Torrent settings, under the watched folder: add its .torrent files straight away (every file, to the Torrents folder, started) instead of opening Add torrent for each
+msgid "Add them without asking (every file, to the Torrents folder)"
+msgstr ""
+
 #. text in rssdlg.rs
 #. RSS feeds window, Download rules: add the torrents to the list without starting them
 msgid "Add them without starting them"
 msgstr "Dodaj bez uruchamiania"
+
+#. text in the Batch download window
+#. Link grabber's Batch download tab, a button: the addresses the pattern makes go to the Links tab's list (a package of their own), to be looked up and ticked there before they are added
+msgid "Add to list"
+msgstr ""
 
 #. text in phonebrowser.rs
 #. the phone's browser's menu: hand the page's address to MDM's Add link
@@ -1490,7 +1609,7 @@ msgstr "Dodaj trackery"
 msgid "Add trackers gives the torrent in the list the new trackers."
 msgstr "Polecenie Dodaj trackery przypisuje nowe trackery do torrenta na liście."
 
-#. text in the Add torrent window
+#. text in phonetorrent.rs; text in the Add torrent window
 #. the trailing ... means it is still going on: keep it
 msgid "Add trackers..."
 msgstr "Dodaj trackery..."
@@ -1511,6 +1630,11 @@ msgstr "Dodaj..."
 #. event log entry: an RSS download rule added this torrent; {rule} is the rule's name, {feed} the feed's
 msgid "Added by the RSS rule {rule} from {feed}"
 msgstr "Dodano przez regułę RSS {rule} z kanału {feed}"
+
+#. message or event log entry in the main window
+#. event log entry: added from Torrent settings' watched folder; {file} is the .torrent's name
+msgid "Added from the watched folder ({file})"
+msgstr ""
 
 #. text in phonedl.rs
 #. the phone's message after downloads were put in a new queue; {queue} = its name
@@ -1585,6 +1709,11 @@ msgstr "Adresy nigdy nieprzechwytywane"
 #. hint under the category window's Sites box; keep a.com *.a.com as they are
 msgid "Addresses separated by spaces, for example a.com *.a.com; empty takes files from every site"
 msgstr "Adresy oddzielone spacjami, na przykład a.com *.a.com; puste oznacza pobieranie plików ze wszystkich witryn"
+
+#. text in the Add torrent window
+#. Banned peers: above the multi-line box
+msgid "Addresses torrents never connect to, one a line:"
+msgstr ""
 
 #. text in phonebrowser.rs
 #. the phone's browser: the shield's sheet: the counts; {ads} = ads and trackers blocked on this page
@@ -1700,11 +1829,17 @@ msgstr "Wszystkie trzy są open source. MDM pobiera je z ich oficjalnych wydań 
 msgid "All time"
 msgstr ""
 
-#. text in cnl.rs; text in phonesystem.rs
+#. message or event log entry in the main window; text in cnl.rs; text in phonesystem.rs
+#. the Windows Firewall question: the button that adds the rule (asks Windows for an administrator's permission)
 #. button in the Click'n'Load window: let this site send links (remembered)
 #. the phone's notice's button: turn MDM's notifications on in Android's settings
 msgid "Allow"
 msgstr "Zezwól"
+
+#. message or event log entry in the main window
+#. the Windows Firewall question, a point: what Allow does
+msgid "Allow adds a rule to Windows Firewall for this program only, for incoming connections. Windows asks for an administrator's permission once."
+msgstr ""
 
 #. text in phonesystem.rs
 #. the phone's queue page: a row under the start time when Android's "Alarms & reminders" doesn't allow MDM's alarms; a tap opens that setting
@@ -1736,6 +1871,12 @@ msgstr "Zezwalaj na więcej niż {n} połączeń"
 #. Click'n'Load window, under the question: nothing happens to the links before the user adds them in Link grabber
 msgid "Allow only sites you use. Nothing is looked up or downloaded before you add it in Link grabber."
 msgstr "Zezwalaj tylko na witryny, których używasz. Nic nie jest wyszukiwane ani pobierane, zanim nie dodasz tego w Chwytaku linków."
+
+#. text in the Add torrent window
+#. Torrent settings: button that adds MDM's Windows Firewall rule (asks Windows for an administrator's permission)
+#. the trailing ... means it is still going on: keep it
+msgid "Allow..."
+msgstr ""
 
 #. text in settingsnames.rs
 #. Import settings: a site Click'n'Load may send links from
@@ -1886,6 +2027,12 @@ msgstr "Inne pobieranie już zajmuje folder docelowy tego torrenta"
 #. said when a torrent would write a file another download in the list already uses; {file} is its path
 msgid "Another download already claims {file}. Choose a different destination."
 msgstr "Inne pobieranie już zajmuje {file}. Wybierz inny folder docelowy."
+
+#. text in torrent downloads
+#. Rename inside a torrent refused: another of its files or folders has this name already; {name} its path in the torrent
+#. {name} = a file name (keep the braces as they are)
+msgid "Another file or folder of this torrent is already named {name}"
+msgstr ""
 
 #. text in batchphone.rs; text in videophone.rs
 #. the phone's Download video page, Save to: another folder, chosen in Android's folder picker
@@ -2066,6 +2213,11 @@ msgstr "Pytaj za każdym razem"
 msgid "Ask it with:"
 msgstr "Zapytaj za pomocą:"
 
+#. text in the Add torrent window
+#. Add peers: under the box
+msgid "Asked at once; forgotten once the torrent engine stops."
+msgstr ""
+
 #. message or event log entry in the main window
 #. event log entry: the torrent's trackers were asked for peers again (Reannounce)
 msgid "Asked the trackers for peers again"
@@ -2153,9 +2305,15 @@ msgstr "Automatycznie rozpoczynaj pobieranie następujących typów plików:"
 msgid "Automation API"
 msgstr "Interfejs API automatyzacji"
 
-#. text in statswin.rs
+#. text in a download's Properties window; text in statswin.rs
 #. Statistics window, Where from: the column of a site's average speed
 msgid "Average speed"
+msgstr ""
+
+#. text in a download's Properties window
+#. Properties of a finished download, under "Time taken": its average speed over the time it took. {rate} like "11.300 MB/sec"
+#. {rate} = a speed such as "1.2 MB/sec" (keep the braces as they are)
+msgid "Average speed  {rate}"
 msgstr ""
 
 #. text in statswin.rs
@@ -2184,17 +2342,45 @@ msgstr "Bahamy"
 msgid "Bahrain"
 msgstr "Bahrajn"
 
+#. text in the Add torrent window
+#. Banned peers: under the box; a peer banned from a torrent's Peers tab lands in this list
+msgid "Ban this peer in a torrent's Peers tab adds one. A line taken away is lifted when no torrent is running."
+msgstr ""
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Bangladesh"
 msgstr "Bangladesz"
+
+#. text in settingsnames.rs; text in the Add torrent window
+#. Import settings: Torrent settings: the peers' addresses torrents never connect to
+#. Banned peers window title
+msgid "Banned peers"
+msgstr ""
+
+#. button in the Add torrent window; text in the Add torrent window
+#. Torrent settings: button opening the Banned peers window (the addresses torrents never connect to)
+#. the trailing ... means it opens a window: keep it
+msgid "Banned peers..."
+msgstr ""
+
+#. message or event log entry in the main window
+#. event log entry: Ban this peer; {address} is the peer's IP address
+msgid "Banned {address}: torrents never connect to it again"
+msgstr ""
+
+#. message or event log entry in the main window
+#. event log entry: Ban this peer: the address is banned, but a torrent talking to it couldn't let it go, with the reason
+#. {error} = an error message (keep the braces as they are)
+msgid "Banned, but a torrent couldn't let the peer go: {error}"
+msgstr ""
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Barbados"
 msgstr "Barbados"
 
-#. window title in the Batch download window; text in batchphone.rs
+#. message or event log entry in the main window; window title in the Batch download window; text in batchphone.rs; text in the Link grabber window
 msgid "Batch download"
 msgstr "Pobieranie wsadowe"
 
@@ -2326,7 +2512,7 @@ msgstr "Przeglądaj"
 msgid "Browse with the built-in browser"
 msgstr "Przeglądaj za pomocą wbudowanej przeglądarki"
 
-#. button in categories.rs; button in the Options window
+#. button in categories.rs; button in the Options window; button in partpack.rs
 #. the trailing ... means it opens a window: keep it
 msgid "Browse..."
 msgstr "Przeglądaj..."
@@ -2458,11 +2644,16 @@ msgstr "nie można wznowić: zatrzymanie rozpoczyna od nowa"
 msgid "Canada"
 msgstr "Kanada"
 
-#. text in android/notices.rs; button in the Batch download window; text in batchphone.rs; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; text in the Link grabber window; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; text in phonesettings.rs; text in a download's progress window; button in the Refresh download address window; text in remote.rs; button in the Scheduler window; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; text in torrentphone.rs; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
+#. text in android/notices.rs; button in the Batch download window; text in batchphone.rs; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; text in the Link grabber window; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; text in phonesettings.rs; text in a download's progress window; button in the Refresh download address window; text in remote.rs; button in the Scheduler window; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; button in torrentfiles.rs; text in torrentphone.rs; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
 #. button: stop downloading the update
 #. the phone's browser: a button, cancel
 msgid "Cancel"
 msgstr "Anuluj"
+
+#. text in partpack.rs
+#. Export or Import unfinished download was stopped with Cancel while it copied
+msgid "Cancelled"
+msgstr ""
 
 #. text in errors.rs
 msgid "cancelled"
@@ -2471,6 +2662,12 @@ msgstr "anulowano"
 #. text in errors.rs
 msgid "cannot connect to the server"
 msgstr "nie można połączyć się z serwerem"
+
+#. text in errors.rs
+#. a download failed: MDM couldn't open a connection to its server ({host})
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "cannot connect to {host}"
+msgstr ""
 
 #. message or event log entry in the main window
 #. {text} = text the user searched for (keep the braces as they are)
@@ -2673,6 +2870,16 @@ msgstr "Po zaznaczeniu tej opcji kliknięcie ikony MDM wyświetla listę pobiera
 #. tooltip of "Send crash reports automatically": what is sent and what isn't, and what happens when unticked
 msgid "Checked, a crash, freeze or internal error is reported to MDM's developers by itself: where in MDM's code it happened, and which MDM and system it ran on. Nothing personal. Unchecked, the crash report window offers to send each report from your browser"
 msgstr "Gdy zaznaczone, awaria, zawieszenie lub błąd wewnętrzny są automatycznie zgłaszane deweloperom programu MDM: miejsce w kodzie programu MDM oraz używana wersja programu i systemu. Bez danych osobowych. Gdy niezaznaczone, okno raportu o awarii umożliwia wysłanie każdego raportu z przeglądarki"
+
+#. text in the Options window
+#. tooltip of "Delete files for good, without the Recycle Bin" (Windows)
+msgid "Checked, a finished file deleted with its download is deleted for good and can't be restored; unchecked, it goes to the Recycle Bin where its drive has one. The question before deleting says which"
+msgstr ""
+
+#. text in the Options window
+#. tooltip of "Delete files for good, without the Trash" (macOS, Linux)
+msgid "Checked, a finished file deleted with its download is deleted for good and can't be restored; unchecked, it goes to the Trash where its drive has one. The question before deleting says which"
+msgstr ""
 
 #. text in the Options window
 #. tooltip of the close-setting: checked keeps MDM running when the window closes, in the notification area when available or else the taskbar; downloads continue; unchecked closing quits
@@ -3312,6 +3519,11 @@ msgstr "Raport o awarii"
 msgid "Create"
 msgstr "Utwórz"
 
+#. text in settingsnames.rs
+#. Import settings: Add torrent: whether a torrent of several files gets a folder of its own in Save to
+msgid "Create a folder for each torrent"
+msgstr ""
+
 #. checkbox in the Add torrent window; text in torrentphone.rs
 #. Add torrent: keep a multi-file torrent inside its own outer folder; untick to use Save to directly
 msgid "Create a folder for this torrent"
@@ -3489,6 +3701,16 @@ msgstr "Usuń kategorię"
 #. text in statswin.rs
 #. Statistics → Reset statistics...: the question before the statistics record is deleted
 msgid "Delete every download counted in the statistics, for all periods? This can't be undone. The downloads in the list and their files stay as they are."
+msgstr ""
+
+#. text in the Options window; text in settingsnames.rs
+#. checkbox, Options → General (Windows): a finished file deleted with its download is deleted for good, not moved to the Recycle Bin (unticked: it goes to the Recycle Bin where its drive has one)
+msgid "Delete files for good, without the Recycle Bin"
+msgstr ""
+
+#. text in the Options window
+#. checkbox, Options → General (macOS, Linux): a finished file deleted with its download is deleted for good, not moved to the Trash (unticked: it goes to the Trash where its drive has one)
+msgid "Delete files for good, without the Trash"
 msgstr ""
 
 #. message or event log entry in the main window
@@ -3721,7 +3943,7 @@ msgstr "Nie rozpoczynaj automatycznego pobierania z następujących witryn:"
 msgid "Don't take files smaller than (KB, 0 = any size):"
 msgstr "Nie pobieraj plików mniejszych niż (KB, 0 = dowolny rozmiar):"
 
-#. text in the Options window; text in phonesystem.rs; text in a download's progress window; text in torrentfiles.rs
+#. text in the Options window; text in phonesystem.rs; text in torrentfiles.rs
 #. button: close the window (the device is paired)
 #. the phone's queue page: a download of the queue that is done
 #. column title in a torrent's files: how much of each file is downloaded
@@ -4203,6 +4425,11 @@ msgstr "Edytuj dane logowania"
 msgid "Edit site rule"
 msgstr "Edytuj regułę witryny"
 
+#. text in the Add torrent window
+#. Edit tracker window title
+msgid "Edit tracker"
+msgstr ""
+
 #. button in the Options window
 #. verb: edit the item
 #. the trailing ... means it opens a window: keep it
@@ -4244,6 +4471,17 @@ msgstr "Puste: przeglądarki lub ustawione w Opcjach"
 msgid "empty: {n}, as in Options"
 msgstr "puste: {n}, jak w Opcjach"
 
+#. text in a download's progress window; text in torrent downloads
+#. column title (narrow): whether the connection to the peer is encrypted (#2654); its cells say Yes or nothing
+#. a torrent's Peers tab: the connection to this peer is encrypted (its program unknown)
+msgid "Encrypted"
+msgstr ""
+
+#. text in phonesettings.rs; text in settingsnames.rs; text in the Add torrent window
+#. Torrent settings: the caption before the encryption choice (connections to peers encrypted or not)
+msgid "Encryption:"
+msgstr ""
+
 #. text in crashui.rs
 #. crash report window button: end the frozen MDM and start it again
 msgid "End and restart MDM"
@@ -4261,6 +4499,11 @@ msgstr "Wprowadź nazwę dla nowej kolejki, która będzie"
 #. Share limits: a minutes box holds no whole number above 0
 msgid "Enter a number of minutes above 0"
 msgstr "Wprowadź liczbę minut większą niż 0"
+
+#. text in the Add torrent window
+#. Add peers: OK with an empty box
+msgid "Enter a peer's address and port, one a line"
+msgstr ""
 
 #. text in sharelimits.rs
 #. Share limits: the share ratio box holds no number above 0
@@ -4385,6 +4628,17 @@ msgstr "Przykład:"
 msgid "Exceptions:"
 msgstr "Wyjątki:"
 
+#. text in settingsnames.rs; text in the Add torrent window; text in torrentphone.rs
+#. Import settings: Add torrent: the file names whose files start unticked (*.lnk, *.exe)
+#. Excluded names window title (Add torrent → Excluded names...)
+msgid "Excluded file names"
+msgstr ""
+
+#. button in the Add torrent window
+#. the trailing ... means it opens a window: keep it
+msgid "Excluded names..."
+msgstr ""
+
 #. text in the tray icon's menu
 #. verb: quit the app
 msgid "Exit"
@@ -4398,6 +4652,11 @@ msgstr ""
 #. checkbox in a download's progress window; checkbox in the Scheduler window
 msgid "Exit Mister Download Manager when done"
 msgstr "Zamknij Mister Download Manager po zakończeniu"
+
+#. text in a dialog box
+#. button, the Exit when done window's countdown (#2487): MDM exits at once
+msgid "Exit now"
+msgstr ""
 
 #. text in the Checksum window
 msgid "Expected checksum (MD5, SHA-1, SHA-256, SHA-512 or CRC32):"
@@ -4454,7 +4713,14 @@ msgstr "Eksportuj ustawienia"
 msgid "Export to a file..."
 msgstr "Eksportuj do pliku..."
 
-#. button in the Options window
+#. message or event log entry in the main window; text in partpack.rs
+#. title of the Save dialog of Export unfinished download
+#. title of the window that exports a stopped download (its data so far) to one file, to go on with it on another computer
+msgid "Export unfinished download"
+msgstr ""
+
+#. button in the Options window; text in partpack.rs
+#. button of the Export unfinished download window: asks where to save the file
 #. the trailing ... means it opens a window: keep it
 msgid "Export..."
 msgstr "Eksportuj..."
@@ -4594,7 +4860,7 @@ msgstr ""
 msgid "Fiji"
 msgstr "Fidżi"
 
-#. text in a download's progress window; text in a download's Properties window
+#. text in a download's Properties window
 #. noun: a file of no known type
 msgid "File"
 msgstr "Plik"
@@ -4620,6 +4886,7 @@ msgid "File Name"
 msgstr "Nazwa pliku"
 
 #. text in a dialog box; text in phoneforms.rs; text in the Download video window; text in videophone.rs
+#. Download File Info: label before the file's name (its folder is in Save to, above)
 #. Move/Rename on a phone: the label over the file's new name
 msgid "File name"
 msgstr "Nazwa pliku"
@@ -4689,6 +4956,16 @@ msgstr "Pliki trafiają do: {folder}"
 #. text in the Scheduler window; tab in the Scheduler window
 msgid "Files in the queue"
 msgstr "Pliki w kolejce"
+
+#. text in the Add torrent window
+#. Excluded names: above the multi-line box; keep *.lnk and *.exe as they are
+msgid "Files named like these start unticked (*.lnk, *.exe), one a line:"
+msgstr ""
+
+#. message or event log entry in the main window
+#. why a .torrent from the watched folder wasn't added: files of its names are already in the folder (MDM never writes into them unasked)
+msgid "files of its names are already in {folder}"
+msgstr ""
 
 #. text in the download list (sizes, speeds, status)
 #. why files being taken out of a ZIP on its server (#1775) can't be moved or renamed yet: those already out are in its folder, the others still to come there
@@ -4869,6 +5146,11 @@ msgstr "Na 30 minut"
 #. Snooze menu of the Download complete window: show no Download complete window for this long
 msgid "For 8 hours"
 msgstr "Na 8 godzin"
+
+#. text in the Add torrent window
+#. Excluded names: under the box; they apply to every torrent added from now on, RSS rules included
+msgid "For every torrent added from now on; RSS rules leave these files out."
+msgstr ""
 
 #. text in the Batch download window
 #. {address} = an example web address with a * in the file name
@@ -5516,8 +5798,9 @@ msgstr "Jeśli używasz serwera proxy, ustaw go w Opcjach → {proxy}. Lub pobie
 msgid "Ignore file modification time changes when resuming a download"
 msgstr "Ignoruj zmiany czasu modyfikacji pliku podczas wznawiania pobierania"
 
-#. message or event log entry in the main window; text in listbackup.rs; text in the Options window
+#. message or event log entry in the main window; text in listbackup.rs; text in the Options window; text in partpack.rs
 #. button of the Import download list window: adds the file's downloads to the list
+#. button of the Import unfinished download window: writes the data into the folder and adds the download to the list
 msgid "Import"
 msgstr "Importuj"
 
@@ -5536,6 +5819,11 @@ msgstr "Importuj z pliku..."
 #. window title: the settings an import would change, shown before they are applied
 msgid "Import settings"
 msgstr "Import ustawień"
+
+#. message or event log entry in the main window; text in partpack.rs
+#. title of the window that imports an unfinished download exported on another computer, to go on with it here
+msgid "Import unfinished download"
+msgstr ""
 
 #. button in the Options window
 #. the trailing ... means it opens a window: keep it
@@ -5606,6 +5894,11 @@ msgstr "W aplikacji Zabezpieczenia Windows otwórz aplet Zapora i ochrona sieci 
 #. the network notice's steps (#2545) when an antivirus's HTTPS scanning may break MDM's secure connections; {program} = the antivirus
 msgid "In {program}, add MDM ({program_file}) to the exceptions of its web or HTTPS scanning."
 msgstr "W programie {program} dodaj program MDM ({program_file}) do wyjątków skanowania sieci Web lub protokołu HTTPS."
+
+#. text in partpack.rs
+#. Export unfinished download: tick to put the download's request headers and cookies in the file too
+msgid "Include request headers and cookies"
+msgstr ""
 
 #. text in settingsnames.rs
 #. Import settings: Torrent settings: accept connections from other peers
@@ -5778,6 +6071,11 @@ msgstr "Wystawiono dla"
 msgid "Issuer: {issuer}"
 msgstr "Wystawca: {issuer}"
 
+#. text in partpack.rs
+#. Import unfinished download: what happens after Import
+msgid "It comes into the list stopped: Resume goes on from where it stopped. If the file changed on the server since, it starts again from the beginning."
+msgstr ""
+
 #. text in the Options window
 msgid "It could not be paired."
 msgstr "Nie można było sparować."
@@ -5788,6 +6086,18 @@ msgstr "Nie można było sparować."
 msgid "It could not start: {error}"
 msgstr "Nie można uruchomić: {error}"
 
+#. text in torrent downloads
+#. Rename inside a torrent failed on the disk; {error} the system's reason
+#. {error} = an error message (keep the braces as they are)
+msgid "It couldn't be renamed on the disk: {error}"
+msgstr ""
+
+#. message or event log entry in the main window
+#. event log entry: a file or folder inside a torrent couldn't be renamed, with the reason
+#. {error} = an error message (keep the braces as they are)
+msgid "It couldn't be renamed: {error}"
+msgstr ""
+
 #. message or event log entry in the main window
 msgid "it does not answer. Check that MDM runs there, on the same network."
 msgstr "nie odpowiada. Sprawdź, czy MDM działa tam, w tej samej sieci."
@@ -5796,6 +6106,11 @@ msgstr "nie odpowiada. Sprawdź, czy MDM działa tam, w tej samej sieci."
 #. "Keep sharing?" window, a point: no limit is set, sharing goes on until the user stops it
 msgid "It goes on until you stop it."
 msgstr "Udostępnianie trwa, dopóki go nie zatrzymasz."
+
+#. text in partpack.rs
+#. Import unfinished download: the file carries request headers or cookies (sign-ins) from the computer it was exported on
+msgid "It holds request headers or cookies (private data, sign-ins) from the computer it was exported on: they are used for this download only."
+msgstr ""
 
 #. text in extracting archives (a download's log, the Archive password window)
 #. why an archive wasn't extracted (after "Couldn't extract {name}: ")
@@ -5908,6 +6223,11 @@ msgstr "Możesz dodać do kolejki pobierania MDM grupę plików o kolejnych nazw
 msgid "Italy"
 msgstr "Włochy"
 
+#. text in partpack.rs
+#. Import unfinished download refuses the file: its address isn't http, https or ftp (a file: or javascript: address, for example)
+msgid "Its address isn't a web or FTP address (http, https, ftp), so it isn't imported."
+msgstr ""
+
 #. text in rssdlg.rs
 #. RSS feeds window: in the empty list of articles of a feed not read yet
 msgid "Its articles show here once the feed is read."
@@ -5921,6 +6241,11 @@ msgstr "jego certyfikat zmienił się od czasu sparowania. Sparuj go ponownie, j
 #. Options → Remote → Send to devices: the device's certificate is not the one expected
 msgid "Its certificate is not the one expected. Pair it again from its own code."
 msgstr "Jego certyfikat jest inny, niż oczekiwano. Sparuj urządzenie ponownie, używając wyświetlonego na nim kodu."
+
+#. text in partpack.rs
+#. Import unfinished download: the file's data didn't read back as it was written (damaged on the drive or cut short); nothing of it was kept
+msgid "Its data is damaged (it doesn't read back as it was written), so it isn't imported."
+msgstr ""
 
 #. text in phonesystem.rs
 #. the phone's first start: under "Browse with the built-in browser"
@@ -5983,6 +6308,11 @@ msgstr "informacje o wydaniu są niezgodne z oczekiwaniami: {detail}"
 #. the phone's Help page: the answer to "Why did a download stop?"
 msgid "Its row says why. Tap Resume to go on from where it stopped. Keep notifications on, so Android lets downloads run when you leave the app."
 msgstr "Wiersz wskazuje przyczynę. Stuknij Wznów, aby kontynuować od miejsca, w którym pobieranie zostało zatrzymane. Pozostaw powiadomienia włączone, aby system Android zezwalał na pobieranie po opuszczeniu aplikacji."
+
+#. text in partpack.rs
+#. Import unfinished download refuses the file: the parts it lists don't match its data (outside the file, overlapping, or more or less data than they say)
+msgid "Its sizes don't add up (the parts it lists don't match the data in it), so it isn't imported."
+msgstr ""
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -6082,6 +6412,11 @@ msgstr ""
 #. Add trackers: under the box
 msgid "Kept with the torrent, after the trackers it has."
 msgstr "Zachowywane razem z torrentem, za jego dotychczasowymi trackerami."
+
+#. text in the Add torrent window
+#. Edit tracker: under the box
+msgid "Kept with the torrent, in the tracker's place. Empty, it is removed."
+msgstr ""
 
 #. window title in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 msgid "Keyboard shortcuts"
@@ -6196,6 +6531,11 @@ msgstr "Łotwa"
 msgid "Launch Mister Download Manager on startup"
 msgstr "Uruchom Mister Download Manager przy starcie systemu"
 
+#. text in settingsnames.rs; checkbox in the Add torrent window
+#. Torrent settings: MDM doesn't take magnet links (from the browser or the system); another torrent program gets them
+msgid "Leave magnet links to another program"
+msgstr ""
+
 #. text in filetreeview.rs; text in phonefiletree.rs
 #. a torrent's files: a button that leaves out every file the search shows
 #. the phone's torrent files: a button that leaves out every file the search and the kind filter show
@@ -6211,6 +6551,11 @@ msgstr "Liban"
 #. a country's name (where a download's server is)
 msgid "Lesotho"
 msgstr "Lesotho"
+
+#. message or event log entry in the main window
+#. the Windows Firewall question's headline: may other torrent users' computers (peers) connect to MDM?
+msgid "Let other peers connect to Mister Download Manager?"
+msgstr ""
 
 #. checkbox in the Options window; text in settingsnames.rs
 #. Options → Remote check box (off by default)
@@ -6323,6 +6668,7 @@ msgid "Link grabber"
 msgstr "Link grabber"
 
 #. text in the Link grabber window
+#. Link grabber's first tab: the list of links to tick
 #. what a screen reader calls Link grabber's list
 msgid "Links"
 msgstr "Linki"
@@ -6521,6 +6867,11 @@ msgstr "Madagaskar"
 #. Link grabber, a link's status: a magnet link (a torrent, its files looked up once it is added)
 msgid "Magnet link"
 msgstr "Link magnet"
+
+#. text in the Add torrent window
+#. Torrent settings: the hover text of "Leave magnet links to another program"
+msgid "Magnet links from the browser and from other apps go to your other torrent program. .torrent files are not affected."
+msgstr ""
 
 #. message or event log entry in the main window
 msgid "Main download queue"
@@ -7057,6 +7408,12 @@ msgstr "Mister Download Manager przestał odpowiadać"
 msgid "Mister Download Manager stopped responding for a while"
 msgstr "Mister Download Manager przestał odpowiadać na jakiś czas"
 
+#. text in a dialog box
+#. the Exit when done window (#2487), once every download has finished: a countdown, Cancel keeps MDM open
+#. {n} = a number (keep the braces as they are)
+msgid "Mister Download Manager will exit in {n} seconds."
+msgstr ""
+
 #. text in the Options window
 #. \\n starts a new line: break lines where they fit the translation
 msgid "Mister Download Manager writes every connection straight into the final\nfile (a sparse part file next to it), so no temporary directory and no\nassembling step are needed."
@@ -7309,7 +7666,7 @@ msgstr "Mjanma"
 msgid "N."
 msgstr "Nr"
 
-#. message or event log entry in the main window; text in filetreeview.rs; text in the Link grabber window; text in phonesystem.rs; text in a download's Properties window; text in settingsnames.rs
+#. message or event log entry in the main window; text in filetreeview.rs; text in the Link grabber window; text in phonesystem.rs; text in a download's Properties window; text in settingsnames.rs; text in torrentfiles.rs
 #. the phone's dialog: a queue's name
 #. a request header's name (X-Token), in its form on a phone
 msgid "Name"
@@ -7324,6 +7681,11 @@ msgstr "Nazwa (A do Z)"
 #. the phone's sort dialog: by file name, Z to A
 msgid "Name (Z to A)"
 msgstr "Nazwa (Z do A)"
+
+#. text in filematch.rs
+#. Excluded file names: a line starting with ! or - (which would name every other file); {line} is the line
+msgid "Name the files to leave out, without ! or -: {line}"
+msgstr ""
 
 #. text in filematch.rs
 #. the hint in the search box over a torrent's files: type part of a name, a pattern such as *.srt, or a regular expression between slashes; keep "*.srt" and "/regex/" as they are
@@ -7474,6 +7836,12 @@ msgstr "Nowy wyjątek"
 #. text in the Options window; text in phoneoptions.rs
 msgid "New login"
 msgstr "Nowe dane logowania"
+
+#. text in torrentfiles.rs
+#. Rename inside a torrent: above the box; {name} the file's or folder's name now. On the disk too, while it downloads or shares
+#. {name} = a file name (keep the braces as they are)
+msgid "New name for {name}:"
+msgstr ""
 
 #. text in phonebrowser.rs
 #. the phone's browser: a command, a new private tab (no history, its own cookies)
@@ -7871,9 +8239,11 @@ msgstr "Nie, nie udostępniaj"
 msgid "Node.js: unlocks YouTube's qualities"
 msgstr "Node.js: odblokowuje dostęp do jakości YouTube"
 
-#. text in the Options window; text in phone.rs; text in the Add torrent window; text in the Download video window
+#. text in the Options window; text in phone.rs; text in settingsnames.rs; text in the Add torrent window; text in torrentphone.rs; text in the Download video window
 #. the phone's Home page: no queue has a start time set
 #. the phone's Home page: nothing is uploading (a speed's place)
+#. Import settings: no watched folder
+#. Torrent settings: the watched folder's box when it is empty
 #. Torrent settings on a phone: no block list's address given
 #. in the Subtitles list of Download video: download no subtitles
 msgid "None"
@@ -7932,6 +8302,11 @@ msgstr "Norwegia"
 msgid "Not a checksum this can read"
 msgstr "To nie jest suma kontrolna w obsługiwanym formacie"
 
+#. text in the Add torrent window
+#. Add peers: a line that isn't a peer's address with its port (203.0.113.5:6881)
+msgid "Not a peer's address and port: {line}"
+msgstr ""
+
 #. text in rssdlg.rs
 #. RSS feeds window, Download rules: a regular expression that can't be read, with why
 #. {error} = an error message (keep the braces as they are)
@@ -7948,6 +8323,11 @@ msgstr "To nie jest adres trackera: {line}"
 msgid "Not a valid regular expression: every file is shown"
 msgstr "Nieprawidłowe wyrażenie regularne: wyświetlane są wszystkie pliki"
 
+#. text in filematch.rs
+#. Excluded file names: a line between slashes that isn't a valid regular expression; {line} is the line
+msgid "Not a valid regular expression: {line}"
+msgstr ""
+
 #. text in requestedit.rs
 #. a download's Connection settings: a line of the Mirrors box isn't a web address; {address} is what was typed; keep https:// as it is
 msgid "Not a web address: {address} (type each mirror whole, from https://)"
@@ -7957,6 +8337,31 @@ msgstr "To nie jest adres internetowy: {address} (wprowadź pełny adres serwera
 #. why a web page couldn't be opened on the phone: the address isn't a web page
 msgid "not a web page"
 msgstr "nie jest stroną internetową"
+
+#. message or event log entry in the main window
+#. a dropped internet shortcut's address isn't a web address at all; {item} is its file name
+msgid "Not added: the shortcut {item} doesn't point to a web address. MDM downloads only http, https, ftp and magnet links."
+msgstr ""
+
+#. message or event log entry in the main window
+#. a dropped internet shortcut (.url or .desktop file) has no address in it; {item} is its file name
+msgid "Not added: the shortcut {item} has no address in it."
+msgstr ""
+
+#. message or event log entry in the main window
+#. a dropped internet shortcut points to an address MDM won't download; {item} is its file name, {scheme} the address's kind as written ("file:", "javascript:")
+msgid "Not added: the shortcut {item} points to a {scheme} address. MDM downloads only http, https, ftp and magnet links."
+msgstr ""
+
+#. message or event log entry in the main window
+#. a file dropped on MDM ends in .url or .desktop but is far bigger than a shortcut; {item} is its file name
+msgid "Not added: {item} is too large to be an internet shortcut."
+msgstr ""
+
+#. text in the Add torrent window
+#. Banned peers: a line that isn't an IP address
+msgid "Not an IP address: {line}"
+msgstr ""
 
 #. text in playlistphone.rs
 #. the phone's Download video page, a playlist's video that can't be downloaded (private, deleted)
@@ -8015,7 +8420,8 @@ msgstr "Jeszcze nieznany"
 msgid "Not looked up"
 msgstr "Nie wyszukano"
 
-#. text in cnl.rs; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in softgl.rs; text in startcheck.rs
+#. message or event log entry in the main window; text in cnl.rs; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in softgl.rs; text in startcheck.rs
+#. the Windows Firewall question: the button that leaves Windows Firewall as it is (never asked again)
 #. button in the Click'n'Load window: refuse these links, ask again next time
 #. button: keep MDM's Windows 7 copy (the offer to switch isn't made again)
 msgid "Not now"
@@ -8166,7 +8572,8 @@ msgstr "Numer"
 msgid "Number in the list"
 msgstr ""
 
-#. text in requestedit.rs
+#. text in a download's progress window; text in requestedit.rs
+#. a download's progress window, Speed Limiter tab: label above the number box of the download's connections, which applies at once while it downloads
 #. Site rule / a download's Connection settings: check box before the number box; unticked, the number set in Options → Connection applies
 msgid "Number of connections:"
 msgstr "Liczba połączeń:"
@@ -8189,6 +8596,11 @@ msgstr "Październik"
 #. Import settings: an on/off setting's value: off
 msgid "Off"
 msgstr "Wyłączone"
+
+#. text in the Add torrent window
+#. Torrent settings → Encryption: never encrypt connections to peers
+msgid "Off (plain connections only)"
+msgstr ""
 
 #. tooltip (why a control is greyed) in the Add torrent window
 #. why "Connect over uTP too" is greyed in Torrent settings: the proxy is on
@@ -8238,7 +8650,7 @@ msgstr "W trybie offline"
 msgid "Offline ({status})"
 msgstr "Offline ({status})"
 
-#. button in the Batch download window; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; text in extracting archives (a download's log, the Archive password window); text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; text in moved.rs; button in the Options window; text in phonebrowser.rs; text in phonekit.rs; button in a download's Properties window; button in the Scheduler window; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; text in zipphone.rs; text in zippreview.rs
+#. button in the Batch download window; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; text in extracting archives (a download's log, the Archive password window); text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; text in moved.rs; button in the Options window; text in phonebrowser.rs; text in phonekit.rs; button in a download's Properties window; button in the Scheduler window; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; button in torrentfiles.rs; text in zipphone.rs; text in zippreview.rs
 #. the phone's browser: OK
 msgid "OK"
 msgstr "OK"
@@ -8652,6 +9064,12 @@ msgstr "Inne"
 msgid "Other addresses of the same file, separated by spaces"
 msgstr "Inne adresy tego samego pliku, rozdzielone spacjami"
 
+#. text in phonesettings.rs; text in a download's progress window; text in settingsnames.rs
+#. the phone's Settings → Torrents: a row; the number of other seeds (peers that have the whole torrent) at which sharing stops
+#. a torrent's General tab: how many others have the whole torrent and share it (seeds), as the trackers and peers report
+msgid "Other seeds"
+msgstr ""
+
 #. text in settingsio.rs
 #. Import settings: heading over the rest of the changes
 msgid "Other settings"
@@ -8886,6 +9304,12 @@ msgid "Peers"
 msgstr "Uczestnicy"
 
 #. text in the Add torrent window
+#. Add peers: above the box; {name} is the torrent's name
+#. {name} = a file name (keep the braces as they are)
+msgid "Peers to connect to for {name}, one address and port a line:"
+msgstr ""
+
+#. text in the Add torrent window
 #. a magnet link's lookup, after 30 seconds: peers are known but none answered
 msgid "Peers were found, but none answered yet. A firewall or a VPN may be blocking the connections."
 msgstr "Znaleziono partnerów, ale żaden jeszcze nie odpowiedział. Zapora sieciowa lub VPN mogą blokować połączenia."
@@ -8988,6 +9412,11 @@ msgstr "Wersja przenośna"
 #. a country's name (where a download's server is)
 msgid "Portugal"
 msgstr "Portugalia"
+
+#. text in the Add torrent window
+#. Torrent settings → Encryption: encrypt connections to peers, but connect to peers without encryption too
+msgid "Prefer encrypted connections"
+msgstr ""
 
 #. text in debrid.rs
 #. Options → Accounts: a debrid account with premium (no end date given)
@@ -9235,6 +9664,11 @@ msgstr "Przetwarzanie kolejki rozpoczęte"
 #. text in the Options window
 msgid "Queue processing stopped/finished"
 msgstr "Przetwarzanie kolejki zatrzymane/zakończone"
+
+#. text in the Link grabber window
+#. Link grabber: label before the list of queues the downloads go to
+msgid "Queue:"
+msgstr ""
 
 #. text in remote.rs
 #. remote control page (on a phone): a download's state: added, waiting to start
@@ -9495,6 +9929,21 @@ msgstr "Usuń z listy"
 msgid "Remove its downloads from the list (running ones move to General)"
 msgstr "Usuń pobierania z listy (trwające zostaną przeniesione do kategorii Ogólne)"
 
+#. text in the Add torrent window
+#. Torrent settings: button that takes MDM's Windows Firewall rule away (asks Windows for an administrator's permission)
+msgid "Remove rule"
+msgstr ""
+
+#. message or event log entry in the main window
+#. the question before a torrent's tracker is removed (Trackers tab → Remove tracker); {tracker} is its address
+msgid "Remove the tracker {tracker} from this torrent? Add trackers can put it back."
+msgstr ""
+
+#. message or event log entry in the main window
+#. the title of the question before a torrent's tracker is removed
+msgid "Remove tracker"
+msgstr ""
+
 #. text in remote.rs
 #. remote control page (on a phone): question before removing a download; {name} its file name
 #. {name} = a file name (keep the braces as they are)
@@ -9517,10 +9966,11 @@ msgstr ""
 msgid "Removed from the queue"
 msgstr "Usunięto z kolejki"
 
-#. text in phonesystem.rs; text in a download's progress window; text in torrent_rename.rs
+#. message or event log entry in the main window; text in phonefiletree.rs; text in phonesystem.rs; text in a download's progress window; text in torrent_rename.rs; window title in torrentfiles.rs; text in torrentfiles.rs
 #. the phone's queue page: the top bar's button that renames the queue
 #. noun: label before the deferred new file or folder name in the progress window
 #. noun: label before the new file or folder name in Add torrent
+#. title of the box that renames a file or folder inside a torrent (Torrent → Files..., right-click → Rename...)
 msgid "Rename"
 msgstr "Zmień nazwę"
 
@@ -9528,6 +9978,17 @@ msgstr "Zmień nazwę"
 #. a button on the phone's Add a link sheet: renames the file to download
 msgid "Rename the file"
 msgstr "Zmień nazwę pliku"
+
+#. text in torrentfiles.rs
+#. Rename inside a torrent: under the box
+msgid "Renamed on the disk too; the torrent goes on sharing it under the new name."
+msgstr ""
+
+#. message or event log entry in the main window
+#. event log entry: a file or folder inside a torrent was renamed (Torrent → Files..., Rename); {name} its new name
+#. {name} = a file name (keep the braces as they are)
+msgid "Renamed to {name}"
+msgstr ""
 
 #. text in the Batch download window
 #. group box title: what the * in the address is replaced with (numbers or letters)
@@ -9564,6 +10025,11 @@ msgstr "Nagłówki żądania, jeden na wiersz (Nazwa: wartość):"
 #. {n} = a number (keep the braces as they are)
 msgid "Requests on this page: {n}"
 msgstr "Żądania na tej stronie: {n}"
+
+#. text in the Add torrent window
+#. Torrent settings → Encryption: connect only to peers that encrypt (fewer peers)
+msgid "Require encrypted connections"
+msgstr ""
 
 #. text in a dialog box
 #. button in the Columns dialog: put the columns back as they first were (order, widths, all shown)
@@ -9636,6 +10102,11 @@ msgstr "Wznów {name}"
 msgid "Resumed"
 msgstr "Wznowiono"
 
+#. text in the Options window; text in settingsnames.rs
+#. Options → Connection (#2694): label before a number box: how many times a download that failed for a reason that may pass (the network, a busy server) starts again by itself; 0 = never
+msgid "Retries when a download fails:"
+msgstr ""
+
 #. button in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phonedl.rs; text in phonesystem.rs
 #. button: check for updates again
 msgid "Retry"
@@ -9646,6 +10117,12 @@ msgstr "Ponów"
 #. {name} = a file name (keep the braces as they are)
 msgid "Retry {name}"
 msgstr "Ponów {name}"
+
+#. text in the download list (sizes, speeds, status)
+#. a download's status (#2694): it failed for a reason that may pass (the network, a busy server) and starts again by itself in {n} seconds; this is try {try} of the {of} set in Options → Connection
+#. {n} = a number (keep the braces as they are)
+msgid "Retrying in {n} s ({try} of {of})"
+msgstr ""
 
 #. text in a download's progress window
 #. a connection's state: it failed and tries again, with the reason
@@ -9807,7 +10284,13 @@ msgstr "Zapisuj każde pobieranie w folderze kategorii „{category}”"
 msgid "Save the .torrent file"
 msgstr "Zapisz plik .torrent"
 
+#. text in partpack.rs
+#. title of the folder picker of Import unfinished download
+msgid "Save the unfinished download to"
+msgstr ""
+
 #. text in batchphone.rs; text in a dialog box; text in gallerydlg.rs; text in galleryphone.rs; text in grabberphone.rs; text in the Options window; text in phonesettings.rs; text in a download's Properties window; text in the Add torrent window; text in torrentphone.rs; text in the Download video window; text in videophone.rs
+#. Download File Info: label before the folder the file is saved in (its name has a box of its own under it)
 #. the phone's Add a link sheet: where the file is saved
 #. tab title: where downloads are saved
 #. the phone's Properties: the folder the file is saved in
@@ -9823,9 +10306,10 @@ msgstr "Zapisz w..."
 msgid "Save To:"
 msgstr "Zapisz w:"
 
-#. text in the Batch download window; text in the Link grabber window; text in rssdlg.rs
+#. text in the Batch download window; text in the Link grabber window; text in partpack.rs; text in rssdlg.rs
 #. Batch download: the folder every file goes to (a label before its box)
 #. Link grabber: the folder the package's files go to (a label before its box)
+#. Import unfinished download: the label of the folder the file is saved to
 #. RSS feeds window, Download rules: the folder the rule's torrents go to
 msgid "Save to:"
 msgstr "Zapisz w:"
@@ -9845,6 +10329,12 @@ msgstr "Zapisano w"
 #. title of the window that says a download went to another folder than its own
 msgid "Saved to another folder"
 msgstr "Zapisano w innym folderze"
+
+#. text in partpack.rs
+#. Export unfinished download is done; {file} = the package's name; {so_far} = like "1.20 GB of 2.00 GB (60%)"
+#. the trailing ... means it is still going on: keep it
+msgid "Saved to {file}, with {so_far} downloaded. Import it on the other computer with Tasks → Import → Unfinished download..."
+msgstr ""
 
 #. text in settingsio.rs
 #. Options → Export / Import settings: Export to a file saved them; {file} is the file's name
@@ -9928,6 +10418,11 @@ msgstr "Zobacz raport"
 #. crash report window link: shows exactly the data an automatic crash report sends
 msgid "See what's sent"
 msgstr "Zobacz wysyłane dane"
+
+#. text in the Add torrent window
+#. Torrent settings: the hover text of "Stop sharing once other seeds reach"
+msgid "Seeds are peers that have the whole torrent. MDM counts them from what the trackers report and from the peers it meets."
+msgstr ""
 
 #. text in preview.rs
 #. the preview pane when no download is selected, under its title
@@ -10261,6 +10756,12 @@ msgstr "Udostępnianie zatrzymane po udostępnianiu przez {time}"
 #. event log entry, past tense: a finished torrent stopped being shared to others because its share ratio (sent ÷ received) reached the limit set in Torrent settings; {ratio} = e.g. 2.00
 msgid "Sharing stopped: the share ratio reached {ratio}"
 msgstr "Udostępnianie zatrzymane: współczynnik udostępniania osiągnął {ratio}"
+
+#. message or event log entry in the main window
+#. event log entry, past tense: a finished torrent stopped being shared because enough other people now have the whole torrent (seeds), the number set in Torrent settings; {count} = e.g. 2
+#. {count} = a number (keep the braces as they are)
+msgid "Sharing stopped: {count} other seeds have the whole torrent"
+msgstr ""
 
 #. message or event log entry in the main window
 #. event log entry on a finished torrent when re-attaching it to keep sharing failed; {error} = why
@@ -10639,8 +11140,7 @@ msgstr "Rozmiar:"
 msgid "Skip"
 msgstr ""
 
-#. text in a download's progress window; text in torrentfiles.rs
-#. a torrent file the user chose not to download
+#. text in torrentfiles.rs
 #. status of a torrent file the user chose not to download
 msgid "Skipped"
 msgstr "Pominięto"
@@ -10712,6 +11212,12 @@ msgstr "Niektóre pliki torrenta znajdują się już w tym folderze:"
 #. text in stats.rs
 #. Statistics window, Reliability: a failure reason none of the others
 msgid "Something else"
+msgstr ""
+
+#. text in torrent downloads
+#. Rename inside a torrent refused: something with the new name is already in its folder on the disk; {name} the new name
+#. {name} = a file name (keep the braces as they are)
+msgid "Something named {name} is already in the torrent's folder"
 msgstr ""
 
 #. text in phonedl.rs
@@ -11098,6 +11604,11 @@ msgstr "Zatrzymaj wypisywanie"
 msgid "Stop main download queue"
 msgstr "Zatrzymaj główną kolejkę pobierania"
 
+#. text in phonesettings.rs; text in settingsnames.rs
+#. the phone's Settings → Torrents: a switch; the number of other seeds (peers with the whole torrent) is under it
+msgid "Stop once enough other seeds share it"
+msgstr ""
+
 #. text in phonetorrent.rs; text in sharelimits.rs
 #. the phone's torrent page: a button: stop sharing a finished torrent with other people
 #. Share limits, what happens once a limit is reached: the torrent stops being shared and stays in the list
@@ -11113,6 +11624,11 @@ msgstr "Zatrzymaj udostępnianie po udostępnianiu przez"
 #. Torrent settings, under "Keep sharing": stop sharing a finished torrent once its share ratio (sent ÷ received) reaches the number in the box after it
 msgid "Stop sharing at a share ratio of"
 msgstr "Zatrzymaj udostępnianie przy współczynniku udostępniania"
+
+#. text in the Add torrent window
+#. Torrent settings, under "Keep sharing": or stop sharing a finished torrent once the number of other seeds (peers that have the whole torrent) reaches the number in the box after it
+msgid "Stop sharing once other seeds reach"
+msgstr ""
 
 #. text in phonesettings.rs; text in settingsnames.rs; checkbox in the Add torrent window
 #. Torrent settings: stop listening when nothing needs the torrent engine
@@ -11685,10 +12201,28 @@ msgid "The connection to the site broke off. Check the phone's internet connecti
 msgstr "Połączenie z witryną zostało przerwane. Sprawdź połączenie internetowe telefonu, a następnie wyszukaj ponownie."
 
 #. text in errors.rs
+#. a download failed: the connection to its server ({host}) failed, for the reason in brackets after it
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "the connection to {host} failed"
+msgstr ""
+
+#. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: the connection to its server ({host}) was cut as it opened
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 msgid "the connection to {host} was cut: a firewall, or a network that blocks it"
 msgstr "połączenie z {host} zostało przerwane: zapora sieciowa lub sieć je blokuje"
+
+#. text in errors.rs
+#. a download failed: the connection to its server ({host}) broke while the file was arriving
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "the connection to {host} was lost while receiving data"
+msgstr ""
+
+#. text in errors.rs
+#. a download failed: the connection to its server ({host}) was reset (cut by the server or something on the way) before the answer came
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "the connection to {host} was reset"
+msgstr ""
 
 #. text in phonesystem.rs
 #. why a download failed (phone): the connection broke during the download
@@ -11832,6 +12366,12 @@ msgstr "Nie można przenieść pliku"
 msgid "The file could not be moved: {error}"
 msgstr "Nie można przenieść pliku: {error}"
 
+#. text in partpack.rs
+#. Export or Import unfinished download couldn't read or write a file; {error} is the system's reason
+#. {error} = an error message (keep the braces as they are)
+msgid "The file could not be read or written: {error}"
+msgstr ""
+
 #. message or event log entry in the main window; text in listbackup.rs; text in the Options window; text in settingsio.rs
 #. Import download list couldn't open or read the file picked; {error} is the system's reason
 #. Options → Export / Import settings: Import from a file couldn't open or read the file picked; {error} is the system's reason
@@ -11844,10 +12384,20 @@ msgstr "Nie można odczytać pliku: {error}"
 msgid "The file does NOT match ({algorithm})"
 msgstr "Plik NIE pasuje ({algorithm})"
 
+#. text in partpack.rs
+#. Export unfinished download: what the file holds and how it is used on the other computer (Tasks → Import → Unfinished download...)
+msgid "The file holds the data downloaded so far, its address, referrer and file name. On another computer, Tasks → Import → Unfinished download... goes on from where it stopped."
+msgstr ""
+
 #. text in errors.rs
 #. why a file taken out of a ZIP on its server failed (#1775): its bytes aren't what the ZIP's list of files says (its size or its CRC-32 checksum)
 msgid "the file in the ZIP doesn't match the ZIP's list of files (its size or checksum): download the whole archive"
 msgstr "plik w archiwum ZIP nie pasuje do listy plików archiwum ZIP (jego rozmiar lub suma kontrolna): pobierz całe archiwum"
+
+#. text in partpack.rs
+#. Import unfinished download: another download of MDM is saving to the same place right now
+msgid "The file is in use"
+msgstr ""
 
 #. text in phonesystem.rs
 #. why a download failed (phone): the server says the file doesn't exist (404)
@@ -11858,6 +12408,11 @@ msgstr "Pliku nie ma już na serwerze (404). Sprawdź adres."
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
 msgid "The file matches ({algorithm})"
 msgstr "Plik pasuje ({algorithm})"
+
+#. text in partpack.rs
+#. Import unfinished download refuses the file: the file name in it has a folder, .. or a device name in it
+msgid "The file name in it isn't a plain file name (it has a folder or .. in it), so it isn't imported."
+msgstr ""
 
 #. text in a dialog box
 #. why Start Download is greyed in Download File Info (and Save As is red): the name typed, with the temporary files saved beside it while it downloads, is longer than the system allows in that folder
@@ -11922,6 +12477,11 @@ msgstr "Pliki zostały zachowane, ponieważ to starsze pobieranie nie ma zapisan
 #. {error} = an error message (keep the braces as they are)
 msgid "The folder could not be created: {error}"
 msgstr "Nie można utworzyć folderu: {error}"
+
+#. text in partpack.rs
+#. Import unfinished download: the folder typed or picked isn't there
+msgid "The folder isn't there."
+msgstr ""
 
 #. text in errors.rs
 msgid "the folder {path} is not available (drive removed or network share offline?)"
@@ -12000,6 +12560,12 @@ msgstr "hasło jest nieprawidłowe"
 #. why a download failed (#1102): the folder and file name together are longer than Windows allows ({limit} characters, 259), counting the temporary files saved beside the file while it downloads (their names are longer). {path} = the path
 msgid "the path is too long for Windows: at most {limit} characters with the files saved while it downloads. Choose a shorter file name or folder ({path})"
 msgstr "ścieżka jest za długa dla systemu Windows: maksymalnie {limit} znaków z plikami zapisanymi podczas pobierania. Wybierz krótszą nazwę pliku lub folderu ({path})"
+
+#. message or event log entry in the main window
+#. event log entry: Add peers failed, with the reason
+#. {error} = an error message (keep the braces as they are)
+msgid "The peers could not be added: {error}"
+msgstr ""
 
 #. text in netcheck.rs
 #. added to a download's error (#2545): {proxy} = the proxy's address (host:port)
@@ -12090,6 +12656,12 @@ msgstr "Strona wyszukiwarki"
 #. an FTPS (or other TLS) connection could not be secured
 msgid "the secure connection failed"
 msgstr "nie udało się nawiązać bezpiecznego połączenia"
+
+#. text in errors.rs
+#. a download failed: the secure (HTTPS) connection to its server ({host}) failed
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "the secure connection to {host} failed"
+msgstr ""
 
 #. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: the secure connection to its server ({host}) failed, usually because an antivirus or a proxy reads secure (HTTPS) connections with a certificate of its own
@@ -12354,9 +12926,19 @@ msgid "The torrent could not be saved: {error}"
 msgstr "Nie można zapisać torrenta: {error}"
 
 #. text in torrent downloads
+#. an error: Edit or Remove tracker on a tracker the torrent doesn't have (any more)
+msgid "the torrent doesn't have this tracker"
+msgstr ""
+
+#. text in torrent downloads
 #. an error: the torrent is gone from the torrent session
 msgid "the torrent is no longer there"
 msgstr "torrenta już nie ma"
+
+#. text in torrent downloads
+#. an error: Add peers on a torrent that isn't running
+msgid "the torrent isn't running"
+msgstr ""
 
 #. text in torrent_ownership.rs
 #. unsafe path found in a saved torrent ownership record
@@ -12378,6 +12960,16 @@ msgstr "Rekord własności torrenta jest nieprawidłowy"
 #. the user refused write permission for existing files when starting a torrent
 msgid "The torrent was not started because permission to use existing files was declined."
 msgstr "Nie uruchomiono torrenta, ponieważ odmówiono zgody na użycie istniejących plików."
+
+#. message or event log entry in the main window
+#. {error} = an error message (keep the braces as they are)
+msgid "The tracker could not be changed: {error}"
+msgstr ""
+
+#. text in the Add torrent window
+#. Edit tracker: above the box with the tracker's address
+msgid "The tracker's address (more lines put more trackers in its place):"
+msgstr ""
 
 #. message or event log entry in the main window
 #. {error} = an error message (keep the braces as they are)
@@ -12498,6 +13090,11 @@ msgstr "Te ustawienia są niedostępne, gdy włączona jest opcja „Pokaż okno
 msgid "They come from a newer Mister Download Manager: what this version doesn't know is kept for when it is updated."
 msgstr "Pochodzą z nowszej wersji aplikacji Mister Download Manager: ustawienia nieobsługiwane w tej wersji zostaną zachowane do czasu jej aktualizacji."
 
+#. text in partpack.rs
+#. Export unfinished download, under "Include request headers and cookies": why they are left out unless ticked
+msgid "They hold private data: whoever has the file can use your sign-ins on that site."
+msgstr ""
+
 #. text in helpers.rs
 msgid "They keep downloading if you close this window."
 msgstr "Pobieranie będzie kontynuowane po zamknięciu tego okna."
@@ -12579,6 +13176,16 @@ msgstr "Ta data minęła: kolejka nie zostanie uruchomiona"
 msgid "This device's name"
 msgstr "Nazwa tego urządzenia"
 
+#. text in partpack.rs
+#. Export unfinished download: the download has nothing on the disk to go on from (its server can't resume, or its unfinished file was removed)
+msgid "This download can't go on from where it stopped (its unfinished file isn't there), so there is nothing to export."
+msgstr ""
+
+#. text in partpack.rs
+#. Export unfinished download, under "Include request headers and cookies" when the download has none
+msgid "This download has no request headers or cookies of its own."
+msgstr ""
+
 #. text in phonebrowser.rs
 #. the phone's browser: a page's download MDM can't take (made by the page itself, a blob: or data: address)
 msgid "This download is made by the page itself, and can't be handed to Mister Download Manager."
@@ -12633,6 +13240,22 @@ msgstr "Ten plik jest za duży, aby być torrentem."
 #. text in listbackup.rs
 #. Import download list: the file picked is something else than a download list saved with Tasks → Export → Download list backup...
 msgid "This file isn't a Mister Download Manager download list. Save one with Tasks → Export → Download list backup... in the other MDM."
+msgstr ""
+
+#. text in partpack.rs
+#. Import unfinished download: the file picked isn't one (not made by Export unfinished download, or cut short while it was copied)
+msgid "This file isn't an unfinished download exported by Mister Download Manager, or it is cut short."
+msgstr ""
+
+#. text in torrent downloads
+#. Rename inside a torrent: the file or folder isn't in it (any more)
+msgid "This file isn't in the torrent"
+msgstr ""
+
+#. text in partpack.rs
+#. Import unfinished download: the file was made by a newer MDM; {version} is its version number (like 0.7.0)
+#. {version} = a version number (keep the braces as they are)
+msgid "This file was exported by a newer Mister Download Manager ({version}): update this one to import it."
 msgstr ""
 
 #. message or event log entry in the main window
@@ -12706,6 +13329,11 @@ msgstr "Ta lista nie zawiera filmów"
 #. a magnet link's lookup, after 30 seconds: it can't find any peer at all
 msgid "This magnet link names no trackers and the DHT is off, so no peer can be found."
 msgstr "Ten link magnet nie zawiera żadnych trackerów, a DHT jest wyłączone, więc nie można znaleźć żadnych peerów."
+
+#. text in torrent downloads
+#. Rename inside a torrent refused: the name typed can't be a file or folder name
+msgid "This name can't be used: it is empty, holds a character such as / \\ : * ? \" < > |, or ends with a dot or a space"
+msgstr ""
 
 #. text in a download's progress window
 #. reason shown on the Rename box when the entered name is a reserved device name on Windows (CON, NUL, COM1…)
@@ -12936,6 +13564,27 @@ msgstr "Pozostały czas"
 msgid "Time spent downloading:"
 msgstr ""
 
+#. text in a download's Properties window
+#. the phone's Properties of a finished download: the label before how long it took (only the time it was receiving data)
+msgid "Time taken"
+msgstr ""
+
+#. text in a download's Properties window
+#. Properties of a finished download, a line in the place of "Last try": how long it took (only the time it was receiving data: pauses, queues and waits to retry don't count). {duration} like "6 min 12 sec"
+msgid "Time taken  {duration}"
+msgstr ""
+
+#. text in a dialog box
+#. Download complete, under the size: how long the download took (only the time it was receiving data), when no average speed can be given. {duration} like "6 min 12 sec"
+msgid "Time taken: {duration}"
+msgstr ""
+
+#. text in a dialog box
+#. Download complete, under the size: how long the download took (only the time it was receiving data: pauses, queues and waits to retry don't count) and its average speed over that time. {duration} like "6 min 12 sec", {rate} like "11.300 MB/sec"
+#. {rate} = a speed such as "1.2 MB/sec" (keep the braces as they are)
+msgid "Time taken: {duration}, average speed: {rate}"
+msgstr ""
+
 #. text in sharelimits.rs
 #. the phone's Share limits page: how long a finished torrent may share without sending anything to anyone
 msgid "Time without uploading"
@@ -13085,11 +13734,21 @@ msgstr "Ustawienia torrenta nakazują użycie proxy, ale w Proxy / Socks nie ma 
 msgid "Torrents"
 msgstr "Torrenty"
 
+#. message or event log entry in the main window
+#. the Windows Firewall question's window title (asked once, the first time a torrent starts, Windows)
+msgid "Torrents and Windows Firewall"
+msgstr ""
+
 #. text in torrent downloads
 #. an error, with the reason
 #. {error} = an error message (keep the braces as they are)
 msgid "torrents could not start: {error}"
 msgstr "nie można było uruchomić torrentów: {error}"
+
+#. message or event log entry in the main window
+#. the Windows Firewall question: why it matters, for someone who never used torrents
+msgid "Torrents find more peers, and download faster, when other computers can connect to yours. Windows Firewall blocks them until you allow it."
+msgstr ""
 
 #. text in settingsnames.rs
 #. Import settings: Torrent settings: torrents' connections through the proxy too
@@ -13109,6 +13768,16 @@ msgstr "Tracker"
 #. text in the Add torrent window
 msgid "Tracker address"
 msgstr "Adres trackera"
+
+#. message or event log entry in the main window
+#. event log entry: Edit tracker; {from} the tracker's address before, {to} after
+msgid "Tracker {from} changed to {to}"
+msgstr ""
+
+#. message or event log entry in the main window
+#. event log entry: Remove tracker; {tracker} is its address
+msgid "Tracker {tracker} removed"
+msgstr ""
 
 #. text in phonetorrent.rs; text in a download's progress window
 #. tab title: the servers that list the peers
@@ -13206,7 +13875,7 @@ msgstr "Wyłącz komputer"
 msgid "Turn off computer when done"
 msgstr "Wyłącz komputer po zakończeniu"
 
-#. button in a dialog box
+#. text in a dialog box
 msgid "Turn off now"
 msgstr "Wyłącz teraz"
 
@@ -13304,15 +13973,11 @@ msgstr "Wpisz co najmniej jeden adres serwera."
 msgid "Type the category's name"
 msgstr "Wpisz nazwę kategorii"
 
-#. text in phoneforms.rs
+#. text in a dialog box; text in phoneforms.rs
+#. why Start Download is greyed in Download File Info: the File name box is empty, or names a folder
 #. Move/Rename on a phone: the file name field is empty
 msgid "Type the file's name"
 msgstr "Wpisz nazwę pliku"
-
-#. text in a dialog box
-#. why Start Download is greyed in Download File Info
-msgid "Type the file's name in Save As"
-msgstr "Wpisz nazwę pliku w polu Zapisz jako"
 
 #. text in the settings
 #. Options → DNS over TLS: the server's name (as its certificate shows it) is missing
@@ -13398,6 +14063,11 @@ msgstr "Cofnij"
 #. remote control page (on a phone): tab: downloads not finished yet
 msgid "Unfinished"
 msgstr "Niezakończone"
+
+#. message or event log entry in the main window
+#. the file type of an unfinished download's package in the Save and Open dialogs
+msgid "Unfinished download"
+msgstr ""
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -13991,6 +14661,12 @@ msgstr "Oczekiwanie na kolejkę..."
 msgid "Waiting for Windows' permission..."
 msgstr "Oczekiwanie na zgodę systemu Windows..."
 
+#. text in the Add torrent window
+#. Torrent settings: waiting for Windows' administrator prompt and the change
+#. the trailing ... means it is still going on: keep it
+msgid "Waiting for Windows..."
+msgstr ""
+
 #. text in torrent downloads
 #. a finished torrent's sharing in its progress window: it waits for the answer to "Keep sharing?"
 msgid "Waiting for your answer"
@@ -14016,6 +14692,16 @@ msgstr "Wybudź komputer, aby uruchomić tę kolejkę"
 msgid "Wallis and Futuna"
 msgstr "Wallis i Futuna"
 
+#. message or event log entry in the main window
+#. the title of the message saying a .torrent from the watched folder (Torrent settings) wasn't added
+msgid "Watched folder"
+msgstr ""
+
+#. text in settingsnames.rs
+#. Import settings: Torrent settings: the folder MDM watches for .torrent files
+msgid "Watched folder for .torrent files"
+msgstr ""
+
 #. text in the Scheduler window
 #. Wednesday, as short as a calendar's column head (two letters in English)
 msgid "We"
@@ -14030,6 +14716,21 @@ msgstr "Sieć"
 #. label in the preview pane: the web page the download was found on
 msgid "Web page:"
 msgstr "Strona internetowa:"
+
+#. text in torrent downloads
+#. a torrent's Peers tab: a web seed (a web server with the torrent's files) the torrent uses
+msgid "Web seed"
+msgstr ""
+
+#. text in torrent downloads
+#. a torrent's Peers tab: a web seed (a web server with the torrent's files) a piece is being downloaded from now
+msgid "Web seed, downloading"
+msgstr ""
+
+#. text in torrent downloads
+#. a torrent's Peers tab: a web seed (a web server with the torrent's files) MDM stopped using: it sent bad data or kept failing
+msgid "Web seed, dropped"
+msgstr ""
 
 #. text in the Scheduler window
 msgid "Wednesday"
@@ -14214,6 +14915,27 @@ msgstr "Menedżer poświadczeń systemu Windows nie odpowiedział, więc dane lo
 msgid "Windows deleted it for good instead of moving it to the Recycle Bin"
 msgstr ""
 
+#. text in the Add torrent window
+#. Torrent settings: Windows Firewall has MDM's rule, other peers can connect
+msgid "Windows Firewall lets other peers connect."
+msgstr ""
+
+#. text in the Add torrent window
+#. Torrent settings: Windows Firewall has no rule for MDM, it may block peers that connect
+msgid "Windows Firewall may block peers that connect."
+msgstr ""
+
+#. text in the Add torrent window
+#. Torrent settings: Windows Firewall's rules couldn't be read (another firewall, a policy)
+msgid "Windows Firewall's rules couldn't be read."
+msgstr ""
+
+#. text in the Add torrent window
+#. Torrent settings, under "Connect over uTP too": Windows Firewall's rules for MDM are being read
+#. the trailing ... means it is still going on: keep it
+msgid "Windows Firewall: checking..."
+msgstr ""
+
 #. text in winupdate.rs
 #. Windows 7: Windows' own installer is installing the update (its window and the administrator prompt are Windows'); {kb} = its number
 msgid "Windows is installing {kb}: follow its window."
@@ -14310,7 +15032,8 @@ msgstr "Rok, miesiąc, dzień"
 msgid "Yemen"
 msgstr "Jemen"
 
-#. button in a dialog box; text in a dialog box; text in the Options window; text in a download's progress window
+#. button in a dialog box; text in a dialog box; text in the Options window; text in a download's progress window; text in torrent downloads
+#. a torrent's Peers tab, the Encrypted column: the connection to this peer is encrypted
 msgid "Yes"
 msgstr "Tak"
 
@@ -14342,6 +15065,7 @@ msgstr "Możesz to zmienić w dowolnym momencie w menu Ustawienia → Torrenty."
 
 #. message or event log entry in the main window
 #. "Keep sharing?" window, a point: where the answer can be changed later
+#. the Windows Firewall question, a point: where the answer can be changed later
 msgid "You can change this any time in Torrent settings."
 msgstr "Możesz to zmienić w dowolnym momencie w ustawieniach torrentów."
 
@@ -14584,6 +15308,11 @@ msgstr "{browser}: rozszerzenie {version} połączone"
 msgid "{cdn} serves this file: the place is its server's, often near you, not the site owner's."
 msgstr "Plik jest obsługiwany przez {cdn}: lokalizacja to serwer, często blisko Ciebie, a nie właściciela witryny."
 
+#. text in torrent downloads
+#. a torrent's Peers tab: {client} = the peer's torrent program (e.g. qBittorrent 5.0), and the connection to it is encrypted
+msgid "{client}, encrypted"
+msgstr ""
+
 #. text in the download list
 #. {column} = a column title (keep the braces as they are)
 msgid "{column} contains"
@@ -14618,6 +15347,12 @@ msgstr "{device} jest sparowane. Kliknij prawym przyciskiem myszy pobieranie, a 
 msgid "{done} of {size}"
 msgstr "{done} z {size}"
 
+#. text in partpack.rs
+#. how much of an unfinished download is on the disk; {done} and {size} are sizes like 1.20 GB, {percent} like 60%
+#. {size} = a file size such as "4.2 MB" (keep the braces as they are)
+msgid "{done} of {size} ({percent})"
+msgstr ""
+
 #. text in preview.rs
 #. the preview pane: how much of a download has come; {done} and {total} sizes, e.g. "12.5 MB of 40.0 MB"
 msgid "{done} of {total}"
@@ -14635,9 +15370,24 @@ msgid "{ext} File"
 msgstr "Plik {ext}"
 
 #. text in a dialog box
+#. Preview of a video whose pieces are of a kind no player opens before they are made into a file
+msgid "{file} can't be played while it downloads: its pieces are of a kind players don't open before they are made into a file."
+msgstr ""
+
+#. text in a dialog box
+#. Preview of a video that comes as one file rather than in pieces (HLS, DASH): only a stream in pieces is put together from its start as it downloads
+msgid "{file} can't be played while it downloads: only a video that comes in pieces (HLS or DASH) is put together from its start as it comes."
+msgstr ""
+
+#. text in a dialog box
 #. Preview of an unfinished download on a drive (FAT32, exFAT) where it can't be opened under its own name
 msgid "{file} can't be previewed on this drive."
 msgstr "Nie można wyświetlić podglądu pliku {file} na tym dysku."
+
+#. text in partpack.rs
+#. an imported unfinished download's file changed on the server since it was exported, so its data can't be used: MDM downloads it again from the start; {file} = its name
+msgid "{file} changed on the server since it was exported, so the data brought with it can't be used: it is downloading again from the beginning."
+msgstr ""
 
 #. text in the main window's messages (deleting downloads' files); text in torrent downloads
 #. a message: a deleted download's file stayed on the disk; {file} = its name
@@ -14660,10 +15410,30 @@ msgstr "Nie można odczytać pliku {file} w celu sprawdzenia"
 msgid "{file} could not be replaced: another program may have it open. The new download is saved beside it as {new}, and both files are kept."
 msgstr "Nie można zastąpić pliku {file}: być może jest otwarty w innym programie. Nowe pobieranie zostało zapisane obok jako {new}, oba pliki zostały zachowane."
 
+#. text in a dialog box
+#. Preview of a live stream being recorded: the video tool records it, and its file can't be opened before the recording ends
+msgid "{file} is a live stream being recorded: it can be played once the recording ends."
+msgstr ""
+
 #. text in relocate.rs
 #. why a download could not be moved (after "The file could not be moved: "): a file of that name came into the new folder meanwhile; {file} is its name
 msgid "{file} is already there"
 msgstr "plik {file} już tam jest"
+
+#. text in a dialog box
+#. Preview of a video whose every byte is in, while its file is being made (joined, remade)
+msgid "{file} is being finished: it can be played once it is done."
+msgstr ""
+
+#. text in a dialog box
+#. Preview of a video the video tool (yt-dlp) downloads by itself (a protected stream, another protocol): its file can't be opened before it ends
+msgid "{file} is downloaded by the video tool itself: it can be played once it is done."
+msgstr ""
+
+#. text in partpack.rs
+#. Import unfinished download is done; {file} = the download's name; {percent} = how much of it was downloaded, like 78%
+msgid "{file} is in the list, stopped at {percent}: Resume goes on from there."
+msgstr ""
 
 #. text in a dialog box
 msgid "{file} is no longer where it was saved (moved or deleted). Redownload, in its right-click menu, gets it again."
@@ -14689,6 +15459,12 @@ msgstr "{file} opuszcza tę kolejkę. Pozostaje w Pobranych, gdzie możesz uruch
 msgid "{file} was moved elsewhere by dragging it out of MDM, and MDM couldn't learn where. Look for it where you dropped it."
 msgstr "Plik {file} został przeniesiony w inne miejsce przez przeciągnięcie go poza MDM, a MDM nie mógł się dowiedzieć, gdzie. Poszukaj go tam, gdzie go upuściłeś."
 
+#. message or event log entry in the main window
+#. a .torrent from the watched folder wasn't added; {file} its name, {error} why
+#. {error} = an error message (keep the braces as they are)
+msgid "{file} was not added: {error}"
+msgstr ""
+
 #. text in the Checksum window
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
 msgid "{file}: the file does NOT match its checksum ({algorithm})"
@@ -14703,6 +15479,17 @@ msgstr "Plik {file} pasuje do sumy kontrolnej ({algorithm})"
 #. said after Delete with files when some files stayed on the disk; {file} is the download's name; the files' paths follow it
 msgid "{file}: these files stayed on the disk, because MDM didn't create them or another download uses them:"
 msgstr "{file}: te pliki pozostały na dysku, ponieważ MDM ich nie utworzył albo używa ich inne pobieranie:"
+
+#. text in partpack.rs
+#. Import unfinished download: what the file holds; {file} = the download's name; {so_far} = like "1.20 GB of 2.00 GB (60%)"; {site} = the site it comes from (like example.com); {version} = the MDM that exported it (like 0.6.0)
+#. {site} = a web site's name such as "example.com"; {version} = a version number (keep the braces as they are)
+msgid "{file}: {so_far} downloaded from {site}, exported by Mister Download Manager {version}."
+msgstr ""
+
+#. text in partpack.rs
+#. Export unfinished download: the download and how much of it is on the disk; {file} = its name; {so_far} = like "1.20 GB of 2.00 GB (60%)"
+msgid "{file}: {so_far} downloaded."
+msgstr ""
 
 #. text in the Link grabber window
 #. Link grabber's Source line: a Google Drive folder ({folder}: its name) in which a folder showed the most items Drive's page lists ({n}: 50), so it may hold more than are listed; what gets them all (Drive's own Download button, which makes a zip)
@@ -14745,10 +15532,22 @@ msgid "{host} answered {status}"
 msgstr "{host} odpowiedział {status}"
 
 #. text in errors.rs
+#. a download failed: its server's name ({host}, such as cdn.example.com) has no address (not found by the DNS)
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "{host} could not be found"
+msgstr ""
+
+#. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server's name ({host}, such as api.github.com) wasn't found
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 msgid "{host} could not be found: no connection, or a network that blocks it"
 msgstr "nie można znaleźć {host}: brak połączenia lub sieć je blokuje"
+
+#. text in errors.rs
+#. a download failed: there is no way to its server ({host}); the network may be down
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "{host} could not be reached"
+msgstr ""
 
 #. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: there is no way to its server ({host}); the network may be down
@@ -14758,9 +15557,16 @@ msgstr "nie można nawiązać połączenia z {host}: sprawdź połączenie"
 
 #. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}) didn't answer in time
+#. a download failed: its server ({host}, such as cdn.example.com or 192.168.1.5:8080) didn't answer in time
 #. {host} = a server name such as "example.com" (keep the braces as they are)
 msgid "{host} did not answer in time"
 msgstr "{host} nie odpowiedział na czas"
+
+#. text in errors.rs
+#. a download failed: its server ({host}) or something on the way refused the connection
+#. {host} = a server name such as "example.com" (keep the braces as they are)
+msgid "{host} refused the connection"
+msgstr ""
 
 #. text in errors.rs
 #. a helper (yt-dlp, ffmpeg) couldn't be downloaded: its server ({host}) or something on the way refused the connection
@@ -15285,6 +16091,11 @@ msgstr "{title}: dodano przez {rule}"
 #. RSS feeds window, under the rules: a rule's article is a torrent the list already has
 msgid "{title}: already in the list"
 msgstr "{title}: już na liście"
+
+#. message or event log entry in the main window
+#. RSS feeds window, under the rules: not added, because every file of it is named in Add torrent → Excluded names
+msgid "{title}: not added: every file of it is an excluded name"
+msgstr ""
 
 #. message or event log entry in the main window
 #. RSS feeds window, under the rules: not added, because files of its names are already in the folder (MDM never writes into them unasked)
@@ -16464,6 +17275,12 @@ msgid "Show in folder"
 msgstr "Pokaż w folderze"
 
 #. text in the browser extension
+#. Option in the toolbar button's popup, off by default: the Download video button also shows over YouTube's miniplayer (the small player in a corner of the page while you browse other videos)
+msgctxt "extension"
+msgid "Show the download button over YouTube's miniplayer"
+msgstr "Pokazuj przycisk pobierania nad miniodtwarzaczem YouTube"
+
+#. text in the browser extension
 #. screen readers' name of a download's Show in folder button in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads)
 msgctxt "extension"
 msgid "Show {file} in folder"
@@ -16700,6 +17517,18 @@ msgstr "Opcja „Użyj zaawansowanej integracji z przeglądarką” jest wyłąc
 msgctxt "extension"
 msgid "Video"
 msgstr "Wideo"
+
+#. text in the browser extension
+#. Heading in the toolbar button's popup, This page tab: the page's video with its qualities (1080p, 720p, audio only...) to download, as the Download video button's menu lists them
+msgctxt "extension"
+msgid "Video on this page"
+msgstr "Wideo na tej stronie"
+
+#. text in the browser extension
+#. chip in the menu of the download button over a video, filtering the list of qualities: show only the picture without its sound (a video file with no audio track); also the caption above those lines; short
+msgctxt "extension"
+msgid "Video only, no sound"
+msgstr "Tylko wideo, bez dźwięku"
 
 #. text in the browser extension
 #. pairing failed: codes tried too fast
@@ -17202,6 +18031,15 @@ msgid "&Undo"
 msgstr "&Cofnij"
 
 #. menu command in the main window
+#. Tasks → Export submenu: save the selected stopped download's data so far to one file, to go on with it on another computer
+#. Tasks → Import submenu: read an unfinished download exported on another computer (Export unfinished download...) and go on with it here
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "&Unfinished download..."
+msgstr ""
+
+#. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgctxt "menu"
 msgid "&Video downloads"
@@ -17540,6 +18378,13 @@ msgid "Emerald"
 msgstr "Emerald"
 
 #. menu command in the main window
+#. right-click menu: save this stopped download's data so far to one file, to go on with it on another computer (Tasks → Import → Unfinished download... there)
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "Export unfinished download..."
+msgstr ""
+
+#. menu command in the main window
 #. verb: unpack the downloaded archive (zip, 7z, rar) into its folder
 msgctxt "menu"
 msgid "Extract"
@@ -17707,6 +18552,12 @@ msgstr "Natywny"
 msgctxt "menu"
 msgid "No graphics card here has a driver for it"
 msgstr "Żadna karta graficzna nie ma sterownika dla tego systemu graficznego"
+
+#. menu command in the main window
+#. View → Draw with: a greyed note under Software; no software renderer could start on this computer, so the graphics card draws MDM's windows (the log says why)
+msgctxt "menu"
+msgid "No software renderer started here: the graphics card draws"
+msgstr ""
 
 #. menu command in the main window
 msgctxt "menu"
@@ -17937,10 +18788,22 @@ msgid "Show Mister Download Manager"
 msgstr "Pokaż Mister Download Manager"
 
 #. menu command in the main window
+#. View → Draw with: a choice; the processor draws MDM's windows (a software renderer) instead of the graphics card, for a graphics driver that draws them wrongly
+msgctxt "menu"
+msgid "Software"
+msgstr ""
+
+#. menu command in the main window
 #. View → Draw with: a greyed note; Mesa's software renderer (llvmpipe, keep the name) failed on this computer, so Windows' own software renderer (WARP, keep the name) draws
 msgctxt "menu"
 msgid "Software (llvmpipe) didn't start here: WARP draws"
 msgstr "Renderer programowy (llvmpipe) nie uruchomił się: rysuje WARP"
+
+#. menu command in the main window
+#. View → Draw with: a greyed note under Software; Mesa's software renderer, llvmpipe (keep the name), draws MDM's windows now
+msgctxt "menu"
+msgid "Software (llvmpipe) draws"
+msgstr ""
 
 #. menu command in the main window
 #. View → Draw with: a greyed note; Mesa's software renderer (llvmpipe, keep the name) is downloaded and draws the windows from MDM's next start

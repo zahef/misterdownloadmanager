@@ -1609,6 +1609,10 @@
 #. the phone's browser: a button, cancel
 #, machine
 	Cancel	Abbrechen
+#. text in partpack.rs
+#. Export or Import unfinished download was stopped with Cancel while it copied
+#, machine
+	Cancelled	Abgebrochen
 #. text in errors.rs
 #, machine
 	cancelled	abgebrochen
@@ -3119,6 +3123,11 @@
 #. the trailing ... means it is still going on: keep it
 #, machine
 	Export to a file...	In Datei exportieren...
+#. message or event log entry in the main window; text in partpack.rs
+#. title of the Save dialog of Export unfinished download
+#. title of the window that exports a stopped download (its data so far) to one file, to go on with it on another computer
+#, machine
+	Export unfinished download	Unfertigen Download exportieren
 #. button in the Options window
 #. the trailing ... means it opens a window: keep it
 #, machine
@@ -3931,6 +3940,10 @@
 #. window title: the settings an import would change, shown before they are applied
 #, machine
 	Import settings	Einstellungen importieren
+#. message or event log entry in the main window; text in partpack.rs
+#. title of the window that imports an unfinished download exported on another computer, to go on with it here
+#, machine
+	Import unfinished download	Unfertigen Download importieren
 #. button in the Options window
 #. the trailing ... means it opens a window: keep it
 #, machine
@@ -3986,6 +3999,10 @@
 #. the network notice's steps (#2545) when an antivirus's HTTPS scanning may break MDM's secure connections; {program} = the antivirus
 #, machine
 	In {program}, add MDM ({program_file}) to the exceptions of its web or HTTPS scanning.	Fügen Sie in {program} MDM ({program_file}) zu den Ausnahmen seiner Web- oder HTTPS-Prüfung hinzu.
+#. text in partpack.rs
+#. Export unfinished download: tick to put the download's request headers and cookies in the file too
+#, machine
+	Include request headers and cookies	Anfrage-Header und Cookies mitnehmen
 #. text in settingsnames.rs
 #. Import settings: Torrent settings: accept connections from other peers
 #, machine
@@ -4123,6 +4140,10 @@
 #. Certificate warning: the certificate's issuer (CA or signer)
 #, machine
 	Issuer: {issuer}	Aussteller: {issuer}
+#. text in partpack.rs
+#. Import unfinished download: what happens after Import
+#, machine
+	It comes into the list stopped: Resume goes on from where it stopped. If the file changed on the server since, it starts again from the beginning.	Er kommt angehalten in die Liste: Fortsetzen macht dort weiter, wo er aufgehört hat. Hat sich die Datei auf dem Server inzwischen geändert, beginnt er von vorn.
 #. text in the Options window
 #, machine
 	It could not be paired.	Die Kopplung ist fehlgeschlagen.
@@ -4138,6 +4159,10 @@
 #. "Keep sharing?" window, a point: no limit is set, sharing goes on until the user stops it
 #, machine
 	It goes on until you stop it.	Wird fortgesetzt, bis Sie es anhalten.
+#. text in partpack.rs
+#. Import unfinished download: the file carries request headers or cookies (sign-ins) from the computer it was exported on
+#, machine
+	It holds request headers or cookies (private data, sign-ins) from the computer it was exported on: they are used for this download only.	Sie enthält Anfrage-Header oder Cookies (private Daten, Anmeldungen) des Computers, auf dem sie exportiert wurde: Sie werden nur für diesen Download verwendet.
 #. text in extracting archives (a download's log, the Archive password window)
 #. why an archive wasn't extracted (after "Couldn't extract {name}: ")
 #, machine
@@ -4227,6 +4252,10 @@
 #. a country's name (where a download's server is)
 #, machine
 	Italy	Italien
+#. text in partpack.rs
+#. Import unfinished download refuses the file: its address isn't http, https or ftp (a file: or javascript: address, for example)
+#, machine
+	Its address isn't a web or FTP address (http, https, ftp), so it isn't imported.	Ihre Adresse ist keine Web- oder FTP-Adresse (http, https, ftp), daher wird sie nicht importiert.
 #. text in rssdlg.rs
 #. RSS feeds window: in the empty list of articles of a feed not read yet
 #, machine
@@ -4238,6 +4267,10 @@
 #. Options → Remote → Send to devices: the device's certificate is not the one expected
 #, machine
 	Its certificate is not the one expected. Pair it again from its own code.	Sein Zertifikat ist nicht das erwartete. Koppeln Sie es erneut mit seinem eigenen Code.
+#. text in partpack.rs
+#. Import unfinished download: the file's data didn't read back as it was written (damaged on the drive or cut short); nothing of it was kept
+#, machine
+	Its data is damaged (it doesn't read back as it was written), so it isn't imported.	Ihre Daten sind beschädigt (sie lesen sich nicht so, wie sie geschrieben wurden), daher wird sie nicht importiert.
 #. text in phonesystem.rs
 #. the phone's first start: under "Browse with the built-in browser"
 #, machine
@@ -4284,6 +4317,10 @@
 #. the phone's Help page: the answer to "Why did a download stop?"
 #, machine
 	Its row says why. Tap Resume to go on from where it stopped. Keep notifications on, so Android lets downloads run when you leave the app.	In der Zeile steht der Grund. Tippen Sie auf „Fortsetzen“, um den Download an der Stelle fortzusetzen, an der er unterbrochen wurde. Lassen Sie Benachrichtigungen aktiviert, damit Android Downloads ausführen kann, wenn Sie die App verlassen.
+#. text in partpack.rs
+#. Import unfinished download refuses the file: the parts it lists don't match its data (outside the file, overlapping, or more or less data than they say)
+#, machine
+	Its sizes don't add up (the parts it lists don't match the data in it), so it isn't imported.	Ihre Größen passen nicht zusammen (die aufgeführten Teile entsprechen nicht den enthaltenen Daten), daher wird sie nicht importiert.
 #. text in countries.rs
 #. a country's name (where a download's server is)
 #, machine
@@ -7207,6 +7244,10 @@
 #. the phone's selection menu: save a copy of the torrent's .torrent file in a folder
 #, machine
 	Save the .torrent file	.torrent-Datei speichern
+#. text in partpack.rs
+#. title of the folder picker of Import unfinished download
+#, machine
+	Save the unfinished download to	Unfertigen Download speichern in
 #. text in batchphone.rs; text in a dialog box; text in gallerydlg.rs; text in galleryphone.rs; text in grabberphone.rs; text in the Options window; text in phonesettings.rs; text in a download's Properties window; text in the Add torrent window; text in torrentphone.rs; text in the Download video window; text in videophone.rs
 #. the phone's Add a link sheet: where the file is saved
 #. tab title: where downloads are saved
@@ -7239,6 +7280,11 @@
 #. title of the window that says a download went to another folder than its own
 #, machine
 	Saved to another folder	In anderem Ordner gespeichert
+#. text in partpack.rs
+#. Export unfinished download is done; {file} = the package's name; {so_far} = like "1.20 GB of 2.00 GB (60%)"
+#. the trailing ... means it is still going on: keep it
+#, machine
+	Saved to {file}, with {so_far} downloaded. Import it on the other computer with Tasks → Import → Unfinished download...	In {file} gespeichert, {so_far} heruntergeladen. Auf dem anderen Computer mit Aufgaben → Importieren → Unfertiger Download... importieren.
 #. text in settingsio.rs
 #. Options → Export / Import settings: Export to a file saved them; {file} is the file's name
 #, machine
@@ -8772,6 +8818,11 @@
 #. {error} = an error message (keep the braces as they are)
 #, machine
 	The file could not be moved: {error}	Die Datei konnte nicht verschoben werden: {error}
+#. text in partpack.rs
+#. Export or Import unfinished download couldn't read or write a file; {error} is the system's reason
+#. {error} = an error message (keep the braces as they are)
+#, machine
+	The file could not be read or written: {error}	Die Datei konnte nicht gelesen oder geschrieben werden: {error}
 #. message or event log entry in the main window; text in the Options window; text in settingsio.rs
 #. Options → Export / Import settings: Import from a file couldn't open or read the file picked; {error} is the system's reason
 #. {error} = an error message (keep the braces as they are)
@@ -8781,10 +8832,18 @@
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
 #, machine
 	The file does NOT match ({algorithm})	Die Datei stimmt NICHT überein ({algorithm})
+#. text in partpack.rs
+#. Export unfinished download: what the file holds and how it is used on the other computer (Tasks → Import → Unfinished download...)
+#, machine
+	The file holds the data downloaded so far, its address, referrer and file name. On another computer, Tasks → Import → Unfinished download... goes on from where it stopped.	Die Datei enthält die bisher heruntergeladenen Daten, die Adresse, den Referrer und den Dateinamen. Auf einem anderen Computer macht Aufgaben → Importieren → Unfertiger Download... dort weiter, wo er aufgehört hat.
 #. text in errors.rs
 #. why a file taken out of a ZIP on its server failed (#1775): its bytes aren't what the ZIP's list of files says (its size or its CRC-32 checksum)
 #, machine
 	the file in the ZIP doesn't match the ZIP's list of files (its size or checksum): download the whole archive	Die Datei im ZIP-Archiv stimmt nicht mit der Dateiliste des ZIP-Archivs überein (Größe oder Prüfsumme): Laden Sie das gesamte Archiv herunter
+#. text in partpack.rs
+#. Import unfinished download: another download of MDM is saving to the same place right now
+#, machine
+	The file is in use	Die Datei wird verwendet
 #. text in phonesystem.rs
 #. why a download failed (phone): the server says the file doesn't exist (404)
 #, machine
@@ -8793,6 +8852,10 @@
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
 #, machine
 	The file matches ({algorithm})	Die Datei stimmt überein ({algorithm})
+#. text in partpack.rs
+#. Import unfinished download refuses the file: the file name in it has a folder, .. or a device name in it
+#, machine
+	The file name in it isn't a plain file name (it has a folder or .. in it), so it isn't imported.	Der enthaltene Dateiname ist kein einfacher Dateiname (er enthält einen Ordner oder ..), daher wird sie nicht importiert.
 #. text in a dialog box
 #. why Start Download is greyed in Download File Info (and Save As is red): the name typed, with the temporary files saved beside it while it downloads, is longer than the system allows in that folder
 #, machine
@@ -8844,6 +8907,10 @@
 #. {error} = an error message (keep the braces as they are)
 #, machine
 	The folder could not be created: {error}	Der Ordner konnte nicht erstellt werden: {error}
+#. text in partpack.rs
+#. Import unfinished download: the folder typed or picked isn't there
+#, machine
+	The folder isn't there.	Den Ordner gibt es nicht.
 #. text in errors.rs
 #, machine
 	the folder {path} is not available (drive removed or network share offline?)	Der Ordner {path} ist nicht verfügbar (Laufwerk entfernt oder Netzwerkfreigabe offline?)
@@ -9260,6 +9327,10 @@
 #. Import settings: the settings were exported by a newer version of MDM
 #, machine
 	They come from a newer Mister Download Manager: what this version doesn't know is kept for when it is updated.	Sie stammen aus einer neueren Version von Mister Download Manager: Unbekannte Einstellungen bleiben für spätere Updates erhalten.
+#. text in partpack.rs
+#. Export unfinished download, under "Include request headers and cookies": why they are left out unless ticked
+#, machine
+	They hold private data: whoever has the file can use your sign-ins on that site.	Sie enthalten private Daten: Wer die Datei hat, kann Ihre Anmeldungen auf dieser Website nutzen.
 #. text in helpers.rs
 #, machine
 	They keep downloading if you close this window.	Sie werden weiter heruntergeladen, wenn Sie dieses Fenster schließen.
@@ -9324,6 +9395,14 @@
 #. remote control page (on a phone): label of the box naming this phone (shown in MDM's list of paired devices)
 #, machine
 	This device's name	Name dieses Geräts
+#. text in partpack.rs
+#. Export unfinished download: the download has nothing on the disk to go on from (its server can't resume, or its unfinished file was removed)
+#, machine
+	This download can't go on from where it stopped (its unfinished file isn't there), so there is nothing to export.	Dieser Download kann nicht dort weitermachen, wo er aufgehört hat (seine unfertige Datei ist nicht da), daher gibt es nichts zu exportieren.
+#. text in partpack.rs
+#. Export unfinished download, under "Include request headers and cookies" when the download has none
+#, machine
+	This download has no request headers or cookies of its own.	Dieser Download hat keine eigenen Anfrage-Header oder Cookies.
 #. text in phonebrowser.rs
 #. the phone's browser: a page's download MDM can't take (made by the page itself, a blob: or data: address)
 #, machine
@@ -9357,6 +9436,15 @@
 #. remote control page (on a phone): the file chosen is too large for a .torrent file
 #, machine
 	This file is too large to be a torrent.	Diese Datei ist zu groß, um ein Torrent zu sein.
+#. text in partpack.rs
+#. Import unfinished download: the file picked isn't one (not made by Export unfinished download, or cut short while it was copied)
+#, machine
+	This file isn't an unfinished download exported by Mister Download Manager, or it is cut short.	Diese Datei ist kein von Mister Download Manager exportierter unfertiger Download, oder sie ist unvollständig.
+#. text in partpack.rs
+#. Import unfinished download: the file was made by a newer MDM; {version} is its version number (like 0.7.0)
+#. {version} = a version number (keep the braces as they are)
+#, machine
+	This file was exported by a newer Mister Download Manager ({version}): update this one to import it.	Diese Datei wurde von einem neueren Mister Download Manager ({version}) exportiert: Aktualisieren Sie diesen, um sie zu importieren.
 #. message or event log entry in the main window
 #. a download's log: its folder can't be written, so it goes on in another folder; {folder} = that folder
 #, machine
@@ -9944,6 +10032,10 @@
 #. remote control page (on a phone): tab: downloads not finished yet
 #, machine
 	Unfinished	Unvollständig
+#. message or event log entry in the main window
+#. the file type of an unfinished download's package in the Save and Open dialogs
+#, machine
+	Unfinished download	Unfertiger Download
 #. text in countries.rs
 #. a country's name (where a download's server is)
 #, machine
@@ -10897,6 +10989,11 @@
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
 #, machine
 	{done} of {size}	{done} von {size}
+#. text in partpack.rs
+#. how much of an unfinished download is on the disk; {done} and {size} are sizes like 1.20 GB, {percent} like 60%
+#. {size} = a file size such as "4.2 MB" (keep the braces as they are)
+#, machine
+	{done} of {size} ({percent})	{done} von {size} ({percent})
 #. text in preview.rs
 #. the preview pane: how much of a download has come; {done} and {total} sizes, e.g. "12.5 MB of 40.0 MB"
 #, machine
@@ -10914,6 +11011,10 @@
 #. Preview of an unfinished download on a drive (FAT32, exFAT) where it can't be opened under its own name
 #, machine
 	{file} can't be previewed on this drive.	Für {file} kann auf diesem Laufwerk keine Vorschau angezeigt werden.
+#. text in partpack.rs
+#. an imported unfinished download's file changed on the server since it was exported, so its data can't be used: MDM downloads it again from the start; {file} = its name
+#, machine
+	{file} changed on the server since it was exported, so the data brought with it can't be used: it is downloading again from the beginning.	{file} hat sich seit dem Export auf dem Server geändert, daher können die mitgebrachten Daten nicht verwendet werden: Der Download beginnt von vorn.
 #. text in the main window's messages (deleting downloads' files); text in torrent downloads
 #. a message: a deleted download's file stayed on the disk; {file} = its name
 #. error dialog when a torrent's files could not be deleted; {file} is the download's name, {error} why
@@ -10935,6 +11036,10 @@
 #. why a download could not be moved (after "The file could not be moved: "): a file of that name came into the new folder meanwhile; {file} is its name
 #, machine
 	{file} is already there	{file} ist bereits vorhanden
+#. text in partpack.rs
+#. Import unfinished download is done; {file} = the download's name; {percent} = how much of it was downloaded, like 78%
+#, machine
+	{file} is in the list, stopped at {percent}: Resume goes on from there.	{file} ist in der Liste, angehalten bei {percent}: Fortsetzen macht dort weiter.
 #. text in a dialog box
 #, machine
 	{file} is no longer where it was saved (moved or deleted). Redownload, in its right-click menu, gets it again.	{file} befindet sich nicht mehr am Speicherort (verschoben oder gelöscht). Laden Sie es über das Kontextmenü erneut herunter.
@@ -10966,6 +11071,15 @@
 #. said after Delete with files when some files stayed on the disk; {file} is the download's name; the files' paths follow it
 #, machine
 	{file}: these files stayed on the disk, because MDM didn't create them or another download uses them:	{file}: Diese Dateien sind auf dem Datenträger geblieben, weil MDM sie nicht erstellt hat oder ein anderer Download sie verwendet:
+#. text in partpack.rs
+#. Import unfinished download: what the file holds; {file} = the download's name; {so_far} = like "1.20 GB of 2.00 GB (60%)"; {site} = the site it comes from (like example.com); {version} = the MDM that exported it (like 0.6.0)
+#. {site} = a web site's name such as "example.com"; {version} = a version number (keep the braces as they are)
+#, machine
+	{file}: {so_far} downloaded from {site}, exported by Mister Download Manager {version}.	{file}: {so_far} heruntergeladen von {site}, exportiert von Mister Download Manager {version}.
+#. text in partpack.rs
+#. Export unfinished download: the download and how much of it is on the disk; {file} = its name; {so_far} = like "1.20 GB of 2.00 GB (60%)"
+#, machine
+	{file}: {so_far} downloaded.	{file}: {so_far} heruntergeladen.
 #. text in the Link grabber window
 #. Link grabber's Source line: a Google Drive folder ({folder}: its name) in which a folder showed the most items Drive's page lists ({n}: 50), so it may hold more than are listed; what gets them all (Drive's own Download button, which makes a zip)
 #. {n} = a number (keep the braces as they are)
@@ -12226,6 +12340,10 @@ extension	Show all downloads	Alle Downloads anzeigen
 #, machine
 extension	Show in folder	Im Ordner anzeigen
 #. text in the browser extension
+#. Option in the toolbar button's popup, off by default: the Download video button also shows over YouTube's miniplayer (the small player in a corner of the page while you browse other videos)
+#, machine
+extension	Show the download button over YouTube's miniplayer	Download-Schaltfläche über dem Miniplayer von YouTube anzeigen
+#. text in the browser extension
 #. screen readers' name of a download's Show in folder button in the Downloads tab of the toolbar button's popup (the list of Mister Download Manager's newest downloads)
 #, machine
 extension	Show {file} in folder	{file} im Ordner anzeigen
@@ -12383,6 +12501,14 @@ extension	Use advanced browser integration is off in Options → General.	„Erw
 #. tab above the list of qualities in the menu under the download button over a video: the choices that include picture (video with sound); short, one word
 #, machine
 extension	Video	Video
+#. text in the browser extension
+#. Heading in the toolbar button's popup, This page tab: the page's video with its qualities (1080p, 720p, audio only...) to download, as the Download video button's menu lists them
+#, machine
+extension	Video on this page	Video auf dieser Seite
+#. text in the browser extension
+#. chip in the menu of the download button over a video, filtering the list of qualities: show only the picture without its sound (a video file with no audio track); also the caption above those lines; short
+#, machine
+extension	Video only, no sound	Nur Video, ohne Ton
 #. text in the browser extension
 #. pairing failed: codes tried too fast
 #, machine
@@ -12708,6 +12834,13 @@ menu	&Tutorials	&Tutorials
 #, machine
 menu	&Undo	&Rückgängig
 #. menu command in the main window
+#. Tasks → Export submenu: save the selected stopped download's data so far to one file, to go on with it on another computer
+#. Tasks → Import submenu: read an unfinished download exported on another computer (Export unfinished download...) and go on with it here
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it opens a window: keep it
+#, machine
+menu	&Unfinished download...	&Unfertiger Download...
+#. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 #, machine
 menu	&Video downloads	&Video-Downloads
@@ -12935,6 +13068,11 @@ menu	Edit queue	Warteschlange bearbeiten
 #. View → Theme: a style theme's name (a white canvas, emerald fills, 6-point corners), a name: keep "Emerald" as written
 #, machine
 menu	Emerald	Emerald
+#. menu command in the main window
+#. right-click menu: save this stopped download's data so far to one file, to go on with it on another computer (Tasks → Import → Unfinished download... there)
+#. the trailing ... means it opens a window: keep it
+#, machine
+menu	Export unfinished download...	Unfertigen Download exportieren...
 #. menu command in the main window
 #. verb: unpack the downloaded archive (zip, 7z, rar) into its folder
 #, machine

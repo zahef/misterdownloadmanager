@@ -53,6 +53,17 @@ pub fn on_close(
     OnClose::Quit
 }
 
+/// With no tray, Minimize never hides the window (`tray.rs` has the full rule).
+pub fn minimize_hides(
+    _tray: bool,
+    _minimize_to_tray: bool,
+    _can_hide: bool,
+    _quitting: bool,
+    _icon: Icon,
+) -> bool {
+    false
+}
+
 /// A tray icon: none can be made, so no value of this type exists.
 pub enum Tray {}
 

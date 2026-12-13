@@ -1,0 +1,3 @@
+### Fixed
+
+- **A failed download names its server and what happened** ([#2730](https://github.com/anefzaoui/misterdownloadmanager/issues/2730)): instead of "network error" or "cannot connect to the server", the list, the download's window, Properties and the log say which server failed (its name, never the rest of the address) and how: it refused the connection, reset it, wasn't found, couldn't be reached, didn't answer in time, or the connection was lost while the file arrived. A server that takes the connection and never answers now fails the download after two silent tries (about a minute) instead of six (over three minutes), and while it is tried again the download's window says why instead of "Connecting...".

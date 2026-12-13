@@ -1,0 +1,3 @@
+### Added
+
+- **Preview plays a streamed video while it downloads** ([#2541](https://github.com/anefzaoui/misterdownloadmanager/issues/2541)): right-click a video from a page that comes in pieces (an HLS `.m3u8` stream, or DASH) → **Preview**, and your player opens it from the start while MDM goes on downloading. Its pieces are joined in order into one file as they arrive, so each piece is stored once and the end needs no second copy of the whole video; encrypted (AES-128) streams play too. When a video can't be previewed yet (a live recording, a protected stream, one that comes as a single file, nothing here yet), Preview says why.

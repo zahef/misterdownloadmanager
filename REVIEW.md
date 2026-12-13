@@ -21,6 +21,10 @@ fix. Exceptions are a `<rule>-ok: <reason>` comment on the line or the line abov
   the description holds no local private path (`pr-private-path`); an agent's PR (Claude Code's
   footer) names issues with `Refs #N`, never `Fixes/Closes/Resolves #N` (`pr-refs`). A fork's PR
   is warned only, except for `pr-screenshots` and `pr-feature-issue`, which fail for forks too.
+  It runs at once on every pull request, forks included (`pull_request_target`, through
+  `tools/ci/pr_gate.py`, reading the pull request through the API only); an outside author's
+  pull request that fails `pr-screenshots` is made a draft, labelled `needs-screenshots` and
+  gets one comment listing what to capture.
 - `tools/ci/lint_rules.py` (the `checks` job): a fixed sleep added to test code (`sleep`); a
   Windows API call outside `win32.rs` or a libc call outside `unix.rs` in the app
   (`platform-calls`); `allow(unsafe_code)` outside the files that own it (`unsafe-code`); a test

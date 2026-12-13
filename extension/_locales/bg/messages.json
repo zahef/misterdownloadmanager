@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "Скриване на бутона за изтегляне в режим на цял екран"
   },
+  "popup_video_miniplayer": {
+    "message": "Показване на бутона за изтегляне върху мини плейъра на YouTube"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "Докато страницата е на цял екран, нейните видеоклипове не показват бутон за изтегляне на видео"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "Само аудио"
   },
+  "video_filter_silent": {
+    "message": "Само видео, без звук"
+  },
   "video_filter_kind": {
     "message": "Покажете"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Нито един"
+  },
+  "popup_video_qualities": {
+    "message": "Видео на тази страница"
   }
 }

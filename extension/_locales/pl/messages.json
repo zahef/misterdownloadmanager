@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "Ukryj przycisk pobierania w trybie pełnoekranowym"
   },
+  "popup_video_miniplayer": {
+    "message": "Pokazuj przycisk pobierania nad miniodtwarzaczem YouTube"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "Gdy strona jest w trybie pełnoekranowym, na jej filmach nie wyświetla się przycisk Pobierz wideo"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "Tylko dźwięk"
   },
+  "video_filter_silent": {
+    "message": "Tylko wideo, bez dźwięku"
+  },
   "video_filter_kind": {
     "message": "Pokaż"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Brak"
+  },
+  "popup_video_qualities": {
+    "message": "Wideo na tej stronie"
   }
 }

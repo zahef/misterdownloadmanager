@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "全画面表示時にダウンロード ボタンを非表示にする"
   },
+  "popup_video_miniplayer": {
+    "message": "YouTube のミニプレーヤーにもダウンロード ボタンを表示する"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "ページが全画面表示されている間、動画にダウンロード ボタンは表示されません"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "オーディオのみ"
   },
+  "video_filter_silent": {
+    "message": "映像のみ (音声なし)"
+  },
   "video_filter_kind": {
     "message": "表示"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "なし"
+  },
+  "popup_video_qualities": {
+    "message": "このページの動画"
   }
 }

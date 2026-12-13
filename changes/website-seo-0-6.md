@@ -1,0 +1,3 @@
+### Changed
+
+- **Website: easier to find in search engines** ([#3154](https://github.com/anefzaoui/misterdownloadmanager/issues/3154)): the banner says "Version 0.6 is here" on release day; each help page lists its sections at the top, so a search can lead straight to the answer; the sitemaps give each page the day it last changed; the structured data lists every system MDM runs on (Android and Windows 7 from version 0.6.0) and marks the tutorials' steps; every build checks each page in every language (title, description, address, sitemap, structured data) before the site is published; and the website and the README say plainly that MDM runs on macOS (Apple Silicon and Intel).

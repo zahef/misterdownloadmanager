@@ -463,6 +463,7 @@ impl LabServer {
             .route("/page", get(pages::page))
             .route("/feed", get(pages::feed))
             .route("/feed/post/{n}", get(pages::feed_post))
+            .route("/ytmini", get(pages::ytmini))
             .route("/leadon", get(pages::leadon))
             .route("/declared", get(pages::declared))
             .route("/formpage", get(pages::formpage))
@@ -1025,6 +1026,8 @@ GET /feed   a feed whose page names no video (#1092): three posts whose players 
     no video), #feed2 the HLS stream (/hls/master.m3u8, 12 s), #feed3 only the start of
     /gen/3M/feed-b.mp4?movie=33000 (the next video, 33 s); <body data-feed=done> when loaded
 GET /feed/post/N   a post's own page, without its video
+GET /ytmini   a watch page marked up as YouTube's player and its miniplayer (#2652): mini(true)
+              moves the player into the miniplayer, mini(false) back (the lab's clip)
 GET /declared?film=PATH&hidden=PATH&name=TEXT&title=TEXT&how=jsonld|og|twitter|none   a page
     that declares its video (#1076) and plays only another, hidden one: hidden (default
     /gen/1M/welcome.mp4?seed=2&inline=1) in a <video> inside <div hidden>; film (default
@@ -1037,6 +1040,8 @@ STREAMS  3 segments of 4 s per track. HLS: real MPEG-TS, a grey H.264 picture (2
 GET /hls/master.m3u8   two variants (720p: 1280x720, 1280000 b/s; 360p: 640x360, 640000 b/s)
     and an audio rendition (GROUP-ID="aud"): /hls/{720p,360p,audio}/index.m3u8 -> seg0..2.ts
     of 48128, 24064, 6016 bytes (application/vnd.apple.mpegurl, video/mp2t)
+GET /hls/{720p,360p,audio}/long.m3u8  one track five minutes long (seg0..74.ts), to watch with
+    Preview while it downloads under a rate limit (#2541); longenc.m3u8 the same, AES-128
 GET /hls/broken-audio.m3u8  the same, its sound /hls/audio/broken.m3u8 -> broken0..2.ts: seeded
     bytes, no MPEG-TS, so ffmpeg can't join it with a picture (a video's failed merge)
 GET /dash/manifest.mpd  (application/dash+xml) the same tracks as Representations with a

@@ -2527,9 +2527,23 @@ pub fn copyable(
     text: &str,
     cut: bool,
 ) -> Response {
+    copyable_with(ui, rect, id, text, cut, &[]).0
+}
+
+/// [`copyable`] whose right-click menu has `more` after Copy (a label with its mnemonic marked,
+/// and whether it can be chosen; a Peers tab's Add peers and Ban): the one chosen, by its place
+/// in `more`.
+pub fn copyable_with(
+    ui: &Ui,
+    rect: Rect,
+    id: impl std::hash::Hash + std::fmt::Debug,
+    text: &str,
+    cut: bool,
+    more: &[(&'static str, bool)],
+) -> (Response, Option<usize>) {
     let resp = ui.interact(rect, ui.scope_id().with(("copyable", id)), pointer_only());
-    copy_menu(&resp, text);
-    if cut { resp.on_hover_text(text) } else { resp }
+    let chosen = copy_menu_with(&resp, text, more);
+    (if cut { resp.on_hover_text(text) } else { resp }, chosen)
 }
 
 /// Right-aligned label whose ink ends at `right`.
@@ -2994,6 +3008,47 @@ pub fn edit(ui: &mut Ui, rc: Rect, value: &mut String, enabled: bool, masked: bo
     resp
 }
 
+/// [`edit`] for a file name (Download video's File name, #2685): its line is laid out in the
+/// direction MDM draws text in ([`name_direction`]), not egui's, which takes the direction of the
+/// first letter. An Arabic name in a left-to-right window was laid out right to left, its
+/// extension ahead of it at the box's left (`mp4.` before the name); now the name reads right to
+/// left inside a left-to-right line and its extension follows it on the right, as in the
+/// system's own boxes. In a right-to-left window an Arabic name reads right to left as before,
+/// and a Latin one left to right.
+pub fn name_edit(ui: &mut Ui, rc: Rect, value: &mut String, enabled: bool) -> Response {
+    edit_frame(ui.painter(), rc, enabled);
+    let color = if enabled {
+        TEXT()
+    } else {
+        EDIT_TEXT_DISABLED()
+    };
+    let resp = edit_text_laid(
+        ui,
+        rc,
+        value,
+        enabled,
+        false,
+        5.0,
+        color,
+        start_align(),
+        true,
+    );
+    edit_focus_line(ui, &resp, rc);
+    resp
+}
+
+/// The direction a file name's line is laid out in ([`name_edit`]): [`direction_of`]'s, on the
+/// surface being drawn (left to right unless it is mirrored; there, right to left when the name
+/// has a right-to-left letter or no letter at all).
+pub fn name_direction(name: &str) -> egui::epaint::text::TextDirection {
+    use egui::epaint::text::TextDirection;
+    if crate::i18n::reads_rtl_in(name, rtl()) {
+        TextDirection::RightToLeft
+    } else {
+        TextDirection::LeftToRight
+    }
+}
+
 /// A text box's focus, as Windows 11 shows it: an accent line along its bottom edge.
 pub fn edit_focus_line(ui: &Ui, resp: &Response, rc: Rect) {
     if resp.has_focus() {
@@ -3086,6 +3141,23 @@ fn edit_text_with(
     color: Color32,
     align: egui::Align,
 ) -> Response {
+    edit_text_laid(ui, rc, value, enabled, masked, inset, color, align, false)
+}
+
+/// [`edit_text_with`]; `name`: a file name's line, laid out in [`name_direction`] (egui's own
+/// layout otherwise, its direction from the first letter).
+#[allow(clippy::too_many_arguments)]
+fn edit_text_laid(
+    ui: &mut Ui,
+    rc: Rect,
+    value: &mut String,
+    enabled: bool,
+    masked: bool,
+    inset: f32,
+    color: Color32,
+    align: egui::Align,
+    name: bool,
+) -> Response {
     // Tahoma −11: ascent 11, so the text cell top is baseline − 10 (top + 3 in a 21 px box),
     // the line centred in the box at any height (baseline_in).
     let base = baseline_in(rc.top(), rc.height());
@@ -3142,7 +3214,24 @@ fn edit_text_with(
     } else {
         align
     };
-    let te = egui::TextEdit::singleline(value)
+    // A file name's line in the direction MDM draws text in (#2685), as egui would lay it out
+    // otherwise: aligned in the box, its spaces kept while typing, a line's height.
+    let mut name_layouter = |ui: &Ui, buf: &dyn egui::TextBuffer, _wrap: f32| {
+        let text = buf.as_str().to_owned();
+        let direction = name_direction(&text);
+        let mut job = egui::text::LayoutJob::simple_singleline(text, tahoma(), color);
+        job.direction = direction;
+        job.halign = align;
+        job.language = ui.language();
+        job.keep_trailing_whitespace = true;
+        let line_height =
+            ui.fonts_mut(|f| f.row_height(&tahoma())) + ui.spacing().extra_text_line_spacing;
+        for section in &mut job.sections {
+            section.format.line_height = Some(line_height);
+        }
+        ui.fonts_mut(|f| f.layout_job(job))
+    };
+    let mut te = egui::TextEdit::singleline(value)
         .id(edit_id)
         .align(egui::Align2([align, egui::Align::TOP]))
         .frame(egui::Frame::NONE)
@@ -3154,6 +3243,9 @@ fn edit_text_with(
         // lost the keys on Enter took the next typing nowhere).
         .return_key(None)
         .desired_width(inner.width());
+    if name && !masked {
+        te = te.layouter(&mut name_layouter);
+    }
     if ui.memory(|m| m.has_focus(edit_id)) {
         ui.input_mut(|i| {
             let mut events = Vec::with_capacity(i.events.len());
@@ -3336,6 +3428,12 @@ enum EditCmd {
 /// value, a version, an address): the whole text goes to the clipboard. Ctrl+C does the same
 /// while `resp` has the focus.
 pub fn copy_menu(resp: &Response, text: &str) {
+    copy_menu_with(resp, text, &[]);
+}
+
+/// [`copy_menu`] with `more` after Copy, past a separator ([`copyable_with`]): the one chosen,
+/// by its place in `more`.
+pub fn copy_menu_with(resp: &Response, text: &str, more: &[(&'static str, bool)]) -> Option<usize> {
     use crate::chrome::{MenuEntry, PopupResult};
     let ctx = resp.ctx.clone();
     let key = resp.id.with("copy-menu");
@@ -3351,10 +3449,15 @@ pub fn copy_menu(resp: &Response, text: &str) {
     {
         ctx.data_mut(|d| d.insert_temp(key, lead_bottom(resp.rect)));
     }
-    let Some(at) = ctx.data(|d| d.get_temp::<Pos2>(key)) else {
-        return;
-    };
-    let entries = [MenuEntry::Item("&Copy", (), !text.is_empty(), false)];
+    let at = ctx.data(|d| d.get_temp::<Pos2>(key))?;
+    // None: Copy; Some(k): `more`'s k-th.
+    let mut entries = vec![MenuEntry::Item("&Copy", None, !text.is_empty(), false)];
+    if !more.is_empty() {
+        entries.push(MenuEntry::Sep);
+    }
+    for (k, (label, on)) in more.iter().enumerate() {
+        entries.push(MenuEntry::Item(label, Some(k), *on, false));
+    }
     match crate::chrome::popup(
         &ctx,
         crate::chrome::MenuKind::Context,
@@ -3363,12 +3466,18 @@ pub fn copy_menu(resp: &Response, text: &str) {
         &entries,
         &|_| None,
     ) {
-        PopupResult::Open | PopupResult::Neighbor(_) => {}
-        PopupResult::Chosen(()) => {
-            crate::copy_text(&ctx, text.to_owned());
+        PopupResult::Open | PopupResult::Neighbor(_) => None,
+        PopupResult::Chosen(chosen) => {
+            if chosen.is_none() {
+                crate::copy_text(&ctx, text.to_owned());
+            }
             ctx.data_mut(|d| d.remove::<Pos2>(key));
+            chosen
         }
-        PopupResult::Dismissed => ctx.data_mut(|d| d.remove::<Pos2>(key)),
+        PopupResult::Dismissed => {
+            ctx.data_mut(|d| d.remove::<Pos2>(key));
+            None
+        }
     }
 }
 
@@ -7359,8 +7468,9 @@ pub fn replaces_picked(picked: &std::path::Path, saved: &std::path::Path) -> boo
     picked == saved && picked.is_file()
 }
 
-/// A system file or folder dialog's answer, from its thread.
-type PickSlot = std::sync::Arc<std::sync::Mutex<Option<Option<std::path::PathBuf>>>>;
+/// A system file or folder dialog's answer, from its thread: the paths chosen (none: it was
+/// cancelled).
+type PickSlot = std::sync::Arc<std::sync::Mutex<Option<Vec<std::path::PathBuf>>>>;
 
 /// System dialogs asked for and not shown yet ([`start_pick`]), each its thread's work.
 type PendingPicks = std::sync::Arc<std::sync::Mutex<Vec<Box<dyn FnOnce() + Send>>>>;
@@ -7443,6 +7553,16 @@ pub fn start_pick(
     key: &str,
     ask: impl FnOnce() -> Option<std::path::PathBuf> + Send + 'static,
 ) {
+    start_pick_many(ctx, key, move || ask().map(|p| vec![p]));
+}
+
+/// [`start_pick`] for a dialog that takes several files (Open torrent file, #2679): its answer
+/// through [`picked_many`].
+pub fn start_pick_many(
+    ctx: &egui::Context,
+    key: &str,
+    ask: impl FnOnce() -> Option<Vec<std::path::PathBuf>> + Send + 'static,
+) {
     let id = egui::Id::unique(("pick", key));
     if ctx.data(|d| d.get_temp::<PickSlot>(id)).is_some() {
         return;
@@ -7453,7 +7573,7 @@ pub fn start_pick(
     let job = move || {
         // On macOS the window thread runs the dialog: its time there isn't a freeze (#1192).
         let answer = crate::crash::system_dialog(ask);
-        *slot.lock().unwrap() = Some(answer);
+        *slot.lock().unwrap() = Some(answer.unwrap_or_default());
         wake.request_repaint();
     };
     let pending = ctx.data_mut(|d| {
@@ -7470,9 +7590,19 @@ pub fn start_pick(
 /// The path chosen in [`start_pick`]'s dialog `key`, once (None while it is open, or when it
 /// was cancelled).
 pub fn picked(ctx: &egui::Context, key: &str) -> Option<std::path::PathBuf> {
+    picked_many(ctx, key).into_iter().next()
+}
+
+/// The paths chosen in [`start_pick_many`]'s dialog `key`, once (none while it is open, or when
+/// it was cancelled).
+pub fn picked_many(ctx: &egui::Context, key: &str) -> Vec<std::path::PathBuf> {
     let id = egui::Id::unique(("pick", key));
-    let slot = ctx.data(|d| d.get_temp::<PickSlot>(id))?;
-    let answer = slot.lock().unwrap().take()?;
+    let Some(slot) = ctx.data(|d| d.get_temp::<PickSlot>(id)) else {
+        return Vec::new();
+    };
+    let Some(answer) = slot.lock().unwrap().take() else {
+        return Vec::new();
+    };
     ctx.data_mut(|d| d.remove::<PickSlot>(id));
     answer
 }
@@ -12594,6 +12724,93 @@ example.org"; // values typed in, not texts to translate
                 ["https"],
                 "label {label}"
             );
+        }
+    }
+
+    /// Where a box drew `value`'s extension dot and its Arabic letters, on screen: the dot's x,
+    /// and the leftmost and rightmost x of the letters. `name`: [`name_edit`], else [`edit`].
+    fn dot_and_letters(value: &str, rtl: bool, name: bool) -> (f32, f32, f32) {
+        let ctx = egui::Context::default();
+        let mut defs = egui::FontDefinitions::default();
+        install_fonts(&mut defs, None);
+        ctx.set_fonts(defs);
+        let rc = Rect::from_min_size(pos2(20.0, 20.0), egui::vec2(400.0, 21.0));
+        let mut value = value.to_owned();
+        let mut out = None;
+        for _ in 0..2 {
+            let raw = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(600.0, 400.0))),
+                ..Default::default()
+            };
+            let mut pass = ctx.run_ui(raw, |ui| {
+                let _s = Surface::enter_if(rtl, 0.0, 600.0);
+                if name {
+                    name_edit(ui, rc, &mut value, true);
+                } else {
+                    edit(ui, rc, &mut value, true, false);
+                }
+            });
+            pass.textures_delta.clear();
+            out = Some(pass);
+        }
+        let out = out.unwrap();
+        let galley = out
+            .shapes
+            .iter()
+            .find_map(|c| match &c.shape {
+                egui::Shape::Text(t) if t.galley.text() == value => Some((t.pos, t.galley.clone())),
+                _ => None,
+            })
+            .expect("the box drew its text");
+        let (pos, galley) = galley;
+        let glyphs: Vec<_> = galley.rows.iter().flat_map(|r| r.glyphs.iter()).collect();
+        let x = |g: &&egui::epaint::text::Glyph| pos.x + g.pos.x;
+        let dot = glyphs
+            .iter()
+            .find(|g| g.chr == '.')
+            .map(x)
+            .unwrap_or_else(|| {
+                panic!(
+                    "no dot among {:?}",
+                    glyphs.iter().map(|g| g.chr).collect::<String>()
+                )
+            });
+        let letters: Vec<f32> = glyphs
+            .iter()
+            .filter(|g| ('\u{600}'..='\u{6FF}').contains(&g.chr))
+            .map(x)
+            .collect();
+        let (lo, hi) = letters
+            .iter()
+            .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), v| {
+                (lo.min(*v), hi.max(*v))
+            });
+        (dot, lo, hi)
+    }
+
+    /// #2685: an Arabic file name in Download video's File name box. In a left-to-right window
+    /// its extension comes after it, on its right (egui's own layout, right to left from its
+    /// first letter, put `mp4.` ahead of it at the box's left); in a right-to-left window it
+    /// reads right to left as before, its extension after it on its left.
+    #[test]
+    fn a_file_names_extension_follows_it_as_the_window_reads() {
+        let name = "\u{633}\u{648}\u{631}\u{629} \u{627}\u{644}\u{646}\u{645}\u{644} (1).mp4"; // data
+        // What egui's own layout did (main): the dot left of every letter.
+        let (dot, lo, hi) = dot_and_letters(name, false, false);
+        assert!(dot < lo, "egui's layout: dot at {dot}, letters {lo}..{hi}");
+        // A left-to-right window: the dot right of every letter.
+        let (dot, lo, hi) = dot_and_letters(name, false, true);
+        assert!(dot > hi, "left to right: dot at {dot}, letters {lo}..{hi}");
+        // A right-to-left window: the dot left of every letter, the name reading from the right.
+        let (dot, lo, hi) = dot_and_letters(name, true, true);
+        assert!(dot < lo, "right to left: dot at {dot}, letters {lo}..{hi}");
+        // A Latin name reads left to right in both.
+        use egui::epaint::text::TextDirection::{LeftToRight, RightToLeft};
+        for rtl in [false, true] {
+            let _s = Surface::enter_if(rtl, 0.0, 600.0);
+            assert_eq!(name_direction("video (1).mp4"), LeftToRight, "rtl {rtl}");
+            let arabic = if rtl { RightToLeft } else { LeftToRight };
+            assert_eq!(name_direction(name), arabic, "rtl {rtl}");
         }
     }
 

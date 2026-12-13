@@ -1092,6 +1092,26 @@ ok("a pre-release add-on nudges only an app older than the latest release");
 
 // A page's links past what the host takes in one message (1 MB, crates/ipc MAX_MESSAGE): sent in
 // parts, each under it as every browser writes it, in order, each with the page's referrer and
+// Download all links (#2676): the page's script collects its web links and its magnet links
+// (Link grabber lists both), each once, and leaves out the rest (mailto:, javascript:).
+{
+  const { api } = fakeApi({ firefox: false });
+  const hrefs = [
+    "https://x.example/a.zip",
+    "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Show",
+    "mailto:me@x.example",
+    "javascript:void(0)",
+    "ftp://x.example/b.iso",
+    "https://x.example/a.zip",
+  ];
+  const document = {
+    querySelectorAll: (q) => (q === "a[href]" ? hrefs.map((href) => ({ href })) : []),
+  };
+  const g = load(api, false, { document, getSelection: () => ({ rangeCount: 0 }) });
+  assert.deepEqual([...g.pageLinks(false)], [hrefs[0], hrefs[1], hrefs[4]]);
+  ok("Download all links: web and magnet links, each once");
+}
+
 // cookies and its place in the list; a list exactly at the limit still goes whole, without
 // parts, as before.
 {
@@ -1503,7 +1523,8 @@ ok("a pre-release add-on nudges only an app older than the latest release");
     assert.deepEqual(r, { lookup: { state: "pending", token: "t1" }, show: "https://cdn.test/v/clip.mp4" });
     const m = natives(calls).find((x) => x.videoLookup);
     assert.deepEqual([m.video, m.url], [undefined, undefined], "no `video`, no top-level `url`");
-    assert.deepEqual(m.videoLookup, { page: "https://news.test/story", src: "https://cdn.test/v/clip.mp4", title: "A story's film", storeId: "firefox-container-2" });
+    // `silent` (#1735): the menu lists the picture without its sound too ("Video only, no sound").
+    assert.deepEqual(m.videoLookup, { page: "https://news.test/story", src: "https://cdn.test/v/clip.mp4", title: "A story's film", storeId: "firefox-container-2", silent: true });
     assert.deepEqual([m.cookies, m.private, m.userAgent, m.v], ["sid=1", false, "UA", "0.2.5"]);
     assert.equal(m.cookieJar.length, 1, "each cookie with its domain");
     assert.deepEqual(calls.filter((c) => c[0] === "cookies").at(-1)[1], { url: "https://cdn.test/v/clip.mp4", storeId: "firefox-container-2" }, "the file's cookies, from the tab's container");
@@ -1512,7 +1533,7 @@ ok("a pre-release add-on nudges only an app older than the latest release");
     const framed = { id: "ours", url: "https://player.test/embed/1", frameId: 3, tab: { id: 6, url: "https://blog.test/post", incognito: true } };
     await ask(listeners, { type: "video-lookup", src: "blob:https://player.test/x", title: "" }, framed);
     const p = natives(calls).filter((x) => x.videoLookup).at(-1);
-    assert.deepEqual([p.videoLookup, p.private], [{ page: "https://player.test/embed/1", referrer: "https://blog.test/post" }, true]);
+    assert.deepEqual([p.videoLookup, p.private], [{ page: "https://player.test/embed/1", referrer: "https://blog.test/post", silent: true }, true]);
     assert.deepEqual(calls.filter((c) => c[0] === "cookies").at(-1)[1], { url: "https://player.test/embed/1", storeId: "1" }, "the page's cookies, from the private store");
     assert.ok(!natives(calls).some((x) => x.video), "never the window's message");
     // #1965: a YouTube player embedded in a page under the page's own layer (a webinar room).
@@ -1525,7 +1546,7 @@ ok("a pre-release add-on nudges only an app older than the latest release");
       await ask(listeners, { type: "video-lookup", src: "", title: "Day 5", at: { x: 1, y: 1 }, ...m }, room);
       return natives(calls).filter((x) => x.videoLookup).at(-1).videoLookup;
     };
-    assert.deepEqual(await roomLookup({ url: watch, embed: true }), { page: watch, title: "Day 5", referrer: "https://room.test/live/1" });
+    assert.deepEqual(await roomLookup({ url: watch, embed: true }), { page: watch, title: "Day 5", referrer: "https://room.test/live/1", silent: true });
     assert.equal((await roomLookup({ url: watch })).page, "https://room.test/live/1", "no `embed`: the page's own");
     assert.equal((await roomLookup({ url: "https://other.test/watch?v=SzIaCersLFQ", embed: true })).page, "https://room.test/live/1", "not YouTube's");
     assert.equal((await roomLookup({ url: `${watch}&list=PL1`, embed: true })).page, "https://room.test/live/1", "not one video's");
@@ -4054,15 +4075,17 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
   const groupChoices = make(["groupChoices"], "groupChoices");
   const grp = (list, max) => JSON.parse(JSON.stringify(groupChoices(list, max)));
   const mixed = [{ audio: false }, { audio: false }, { audio: true }, { audio: false }, { audio: true }];
-  assert.deepEqual(grp(mixed), { tabbed: true, video: [0, 1, 3], audio: [2, 4], all: [0, 1, 2, 3, 4], start: "video" });
-  assert.deepEqual(grp([{ audio: true }, { audio: false }]), { tabbed: true, video: [1], audio: [0], all: [0, 1], start: "video" });
-  assert.deepEqual(grp([{ label: "720p" }, { label: "360p" }]), { tabbed: false, video: [0, 1], audio: [], all: [0, 1], start: "video" }, "an older app: no audio flag, one list");
+  assert.deepEqual(grp(mixed), { tabbed: true, video: [0, 1, 3], audio: [2, 4], silent: [], all: [0, 1, 2, 3, 4], start: "video" });
+  assert.deepEqual(grp([{ audio: true }, { audio: false }]), { tabbed: true, video: [1], audio: [0], silent: [], all: [0, 1], start: "video" });
+  assert.deepEqual(grp([{ label: "720p" }, { label: "360p" }]), { tabbed: false, video: [0, 1], audio: [], silent: [], all: [0, 1], start: "video" }, "an older app: no audio flag, one list");
   assert.equal(grp([{ audio: "yes" }, { audio: 1 }, null, "x"]).tabbed, false, "only true counts as audio");
-  assert.deepEqual(grp([{ audio: true }, { audio: true }]), { tabbed: false, video: [], audio: [0, 1], all: [0, 1], start: "audio" }, "only audio: one list");
-  assert.deepEqual(grp([{ audio: false }, { audio: false }]), { tabbed: false, video: [0, 1], audio: [], all: [0, 1], start: "video" }, "only video: one list");
-  assert.deepEqual(grp([]), { tabbed: false, video: [], audio: [], all: [], start: "video" });
-  assert.deepEqual(grp(undefined), { tabbed: false, video: [], audio: [], all: [], start: "video" });
-  assert.deepEqual(grp(mixed, 3), { tabbed: true, video: [0, 1], audio: [2], all: [0, 1, 2], start: "video" }, "the cap keeps the app's order");
+  assert.deepEqual(grp([{ audio: true }, { audio: true }]), { tabbed: false, video: [], audio: [0, 1], silent: [], all: [0, 1], start: "audio" }, "only audio: one list");
+  assert.deepEqual(grp([{ audio: false }, { audio: false }]), { tabbed: false, video: [0, 1], audio: [], silent: [], all: [0, 1], start: "video" }, "only video: one list");
+  assert.deepEqual(grp([]), { tabbed: false, video: [], audio: [], silent: [], all: [], start: "video" });
+  assert.deepEqual(grp(undefined), { tabbed: false, video: [], audio: [], silent: [], all: [], start: "video" });
+  // #1735: the picture without its sound, apart (a newer app's, asked for); never a video line.
+  assert.deepEqual(grp([{ audio: false }, { audio: true }, { silent: true }, { silent: true }]), { tabbed: true, video: [0], audio: [1], silent: [2, 3], all: [0, 1, 2, 3], start: "video" });
+  assert.deepEqual(grp(mixed, 3), { tabbed: true, video: [0, 1], audio: [2], silent: [], all: [0, 1, 2], start: "video" }, "the cap keeps the app's order");
   // A row: the app's name for the quality as it is (set as text), its size in the browser's language.
   const { sizeText, rowText } = make(["sizeText", "choiceSize", "rowText"], "{ sizeText, rowText }");
   assert.equal(sizeText(187500000, "en"), "178.8 MB");
@@ -4756,10 +4779,32 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
     assert.ok(fn("teardown").includes("removeEventListener(ev, onFullscreenChange)") && fn("teardown").includes("removeListener(onTopFullscreen)"), "teardown cleans fullscreen listeners");
     ok("video.js: Options scale from panel, pixel-aware free drag, menu fullscreen toggle, iframe fullscreen (#1923)");
   }
+  // #2652: YouTube's miniplayer, as its own page marks it (its player minimized, or inside its
+  // miniplayer element), across shadow roots; never a small player of a page's own. The button
+  // stays off it unless the popup's switch is on, and goes at once when the switch goes off.
+  {
+    const w = make(["miniplayerOf"], "{ miniplayerOf }");
+    const node = (localName, classes = [], parent = null) => ({ localName, classList: { contains: (c) => classes.includes(c) }, parentElement: parent });
+    const up = (n) => n.parentElement;
+    const app = node("ytd-app");
+    const mini = node("ytd-miniplayer", [], app);
+    const inMini = node("video", [], node("div", ["html5-video-container"], node("div", ["html5-video-player"], node("div", [], mini))));
+    assert.equal(w.miniplayerOf(inMini, up), mini, "inside ytd-miniplayer");
+    const minimized = node("div", ["html5-video-player", "ytp-player-minimized"], node("div", [], app));
+    assert.equal(w.miniplayerOf(node("video", [], node("div", [], minimized)), up), minimized, "its player minimized");
+    const watch = node("video", [], node("div", ["html5-video-container"], node("div", ["html5-video-player"], node("ytd-watch-flexy", [], app))));
+    assert.equal(w.miniplayerOf(watch, up), null, "the full player: none");
+    assert.equal(w.miniplayerOf(node("video", [], node("div", ["small-player"])), up), null, "a small player of a page's own: none");
+    const show = fn("show");
+    const tick = fn("tick");
+    assert.ok(show.includes("if (!showMiniplayer && inMiniplayer(v)) return hide(true);") && tick.includes("if (!showMiniplayer && inMiniplayer(video)) return hide(true);"), "hidden over it unless the switch is on");
+    assert.ok(readText("../../extension/video.js").includes("ext.storage.local.get({ hideVideoFullscreen: false, videoMiniplayer: false })"), "off by default");
+    ok("video.js: no button over YouTube's miniplayer unless the popup says so (#2652)");
+  }
   // #1735: the menu's filters. What it lists (both kinds, the sound only), its file types and
   // codecs where they differ; a filter kept from another video never empties the list.
   {
-    const w = make(["cleanFilter", "typeOf", "codecOf", "filterOptions", "filterChoices"], "{ cleanFilter, filterOptions, filterChoices }");
+    const w = make(["cleanFilter", "typeOf", "codecOf", "ofKind", "filterOptions", "filterChoices"], "{ cleanFilter, filterOptions, filterChoices }");
     const yt = [
       { label: "2160p MP4 · AV1", ext: "mp4", height: 2160, codec: "AV1" },
       { label: "2160p MP4 · VP9", ext: "mp4", height: 2160, codec: "VP9" },
@@ -4788,13 +4833,32 @@ function videoButton({ stored = {}, location, iframes, videos, audios = [], answ
     assert.deepEqual(plain(w.cleanFilter({ kind: "<b>", type: "x".repeat(11), codec: "<img>" })), { kind: "all", type: "", codec: "" });
     assert.deepEqual(plain(w.cleanFilter(null)), { kind: "all", type: "", codec: "" });
     assert.deepEqual(plain(w.cleanFilter({ kind: "audio", type: "webm", codec: "H.264" })), { kind: "audio", type: "WEBM", codec: "H.264" });
+    assert.deepEqual(plain(w.cleanFilter({ kind: "silent" })), { kind: "silent", type: "", codec: "" });
+    // "Video only, no sound" (#1735): a newer app's pictures alone, after its other lines. Their own
+    // kind, between Video and Audio only; "All" and "Video" leave them out (each is a video's line
+    // again); their types and codecs as theirs.
+    const silent = [
+      ...yt,
+      { label: "2160p WEBM · VP9", ext: "webm", height: 2160, codec: "VP9", silent: true },
+      { label: "1080p MP4 · AV1", ext: "mp4", height: 1080, codec: "AV1", silent: true },
+    ];
+    assert.deepEqual(plain(w.filterOptions(silent, "all")).kinds, ["all", "video", "silent", "audio"]);
+    assert.deepEqual(plain(w.filterChoices(silent, { kind: "all" }).keep), [0, 1, 2, 3, 4, 5, 6], "All: as before, no picture alone");
+    assert.deepEqual(plain(w.filterChoices(silent, { kind: "video" }).keep), [0, 1, 2, 3]);
+    assert.deepEqual(plain(w.filterChoices(silent, { kind: "silent" }).keep), [7, 8], "the places in the app's list");
+    assert.deepEqual(plain(w.filterOptions(silent, "silent")), { kinds: ["all", "video", "silent", "audio"], types: ["WEBM", "MP4"], codecs: ["VP9", "AV1"] });
+    assert.deepEqual(plain(w.filterChoices(silent, { kind: "silent", type: "WEBM" }).keep), [7]);
+    assert.deepEqual(plain(w.filterChoices(yt, { kind: "silent" }).keep), [0, 1, 2, 3, 4, 5, 6], "kept for a site whose app offers none (an older one): everything");
+    assert.deepEqual(plain(w.filterOptions(yt, "all")).kinds, ["all", "video", "audio"], "an older app: no such chip");
     // The menu: its chips as text, the rows it keeps, "Download best" the best of those; kept per
     // site, forgotten when it lists everything again; chips are the keyboard's too.
-    const fill = fn("fillMenu");
-    assert.ok(fill.includes("const kept = filterChoices(choices, filter);") && fill.includes("const shown = groups[kind].filter((i) => keep.has(i));"), "fillMenu: the filter's rows");
-    assert.ok(fill.includes("const top = bestOf({ state: \"ready\", choices: kept.keep.map((i) => choices[i]) }) || best;"), "Download best: the best the filter keeps");
+    const lines = fn("menuLines");
+    assert.ok(lines.includes("const kept = filterChoices(choices, filter);") && lines.includes("const shown = groups[kind].filter((i) => keep.has(i));"), "menuLines: the filter's rows");
+    assert.ok(lines.includes("const top = bestOf({ state: \"ready\", choices: kept.keep.map((i) => choices[i]) }) || bestOf(look);"), "Download best: the best the filter keeps");
+    assert.ok(fn("fillMenu").includes("const m = menuLines(look);") && fn("popupMenu").includes("const m = menuLines(look);"), "one list for the menu and the toolbar popup (#1747)");
+    assert.ok(fn("fillFilters").includes("filterGroups(f)") && fn("popupMenu").includes("filters: filterGroups(m.kept)"), "one set of chips for both");
     assert.ok(fn("fillFilters").includes("b.textContent = words;") && !fn("fillFilters").includes("innerHTML"), "chips: text only");
-    assert.ok(fn("setFilter").includes('remember("videoFilters", all ? null : filter);'), "kept per site");
+    assert.ok(fn("applyFilter").includes('remember("videoFilters", all ? null : filter);') && fn("setFilter").includes("applyFilter(dim, value);"), "kept per site");
     assert.ok(fn("runItem").includes('if (b.dataset.filter !== undefined) return setFilter(b.dataset.filter, b.dataset.value || "");'), "a chip, clicked or by key");
     ok("video.js: the menu's filters (#1735)");
   }
@@ -6996,7 +7060,7 @@ const MP4 = (() => {
   const looked = await message({ type: "video-lookup", url: null, src: "", played: M, title: "Feed" }, 2);
   assert.deepEqual(looked, { lookup: { state: "pending", token: "t9" }, show: M });
   // Named after the tab, as a frame's player is (#1075), not after its frame's own title.
-  assert.deepEqual(natives(calls).filter((x) => x.videoLookup).at(-1).videoLookup, { page, src: M, title: "抖音-记录美好生活" });
+  assert.deepEqual(natives(calls).filter((x) => x.videoLookup).at(-1).videoLookup, { page, src: M, title: "抖音-记录美好生活", silent: true });
   // Without it (or with an address the tab didn't load, or another frame's): the feed, as before.
   for (const [played, frame] of [
     [undefined, 2],

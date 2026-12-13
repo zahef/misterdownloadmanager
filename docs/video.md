@@ -39,8 +39,8 @@ downloads them from their official releases with its own downloader, so a cut co
 resumes, and uses your proxy settings:
 
 - **yt-dlp** (about 23 MB) looks the page up and finds where the video and its sound come from; MDM downloads them ([How a video comes down](#how-a-video-comes-down)). The first time, click **Install yt-dlp**. MDM checks the download against the signature yt-dlp's developers publish before it uses it.
-- **ffmpeg** (about 7 MB) joins a video and its sound when a site keeps them apart, which most sites do for the higher qualities, and turns the sound into an MP3, Opus or FLAC file. Click **Install ffmpeg** when MDM offers it. MDM installs only a build its maintainers checked: the download must match the SHA-256 in MDM's own list of builds, which carries MDM's signature. When that list can't be downloaded or checked, MDM says so and installs nothing; you can still choose your own ffmpeg in **Helpers...**.
-- **Each processor gets its own build:** yt-dlp's for x64, ARM64 and 32-bit Windows and for Linux on ARM, and ffmpeg's for x64, ARM64 and 32-bit Windows. MDM's ffmpeg is a slim build of its own ([mdm-ffmpeg](https://github.com/anefzaoui/mdm-ffmpeg)), made from ffmpeg's source with only what MDM uses, and tested with every video feature on each processor before a release.
+- **ffmpeg** (about 7 MB) joins a video and its sound when a site keeps them apart, which most sites do for the higher qualities, and turns the sound into an MP3, Opus or FLAC file. On Windows it comes with MDM: the installer and the zips bring the build for their processor, and MDM puts it in place at its first start, so a video needs no ffmpeg download (only yt-dlp's). Elsewhere, or if that copy is missing, click **Install ffmpeg** when MDM offers it. MDM installs only a build its maintainers checked: the download must match the SHA-256 in MDM's own list of builds, which carries MDM's signature. When that list can't be downloaded or checked, MDM says so and installs nothing; you can still choose your own ffmpeg in **Helpers...**. The copy the installer brought passes the same check, against the list that MDM version was released with, and is updated like a downloaded one; an ffmpeg you chose, or one already there, is left as it is.
+- **Each processor gets its own build:** yt-dlp's for x64, ARM64 and 32-bit Windows and for Linux on ARM, and ffmpeg's for x64, ARM64 and 32-bit Windows, for Linux on x64 and ARM64 (one build for every distribution) and for macOS 11 and later on Intel and Apple silicon. MDM's ffmpeg is a slim build of its own ([mdm-ffmpeg](https://github.com/anefzaoui/mdm-ffmpeg)), made from ffmpeg's source with only what MDM uses, and tested with every video feature on each processor before a release.
 
 You can install them ahead of time too: in **Helpers...**, a helper that isn't there yet says *Not installed yet*, and **Install yt-dlp**, **Install ffmpeg** or **Install gallery-dl** in its row downloads MDM's own copy, checked the same way, and keeps it up to date from then on. Where MDM has no copy for your system, the button is greyed out and the row says what to do instead.
 
@@ -63,11 +63,11 @@ On the command line, `update-helpers` checks and updates them all and prints the
 
 ### Use your own copies
 
-On Linux and macOS, MDM finds yt-dlp, ffmpeg and gallery-dl on your `PATH` and in the usual package-manager folders, including Homebrew's. A program you selected yourself takes priority, followed by MDM's own installed copy. The system copy is used when neither is present, and your package manager keeps it up to date: MDM never downloads over it on its own. If your distribution's yt-dlp is old, **Use MDM's own copy** in Helpers downloads MDM's, which keeps itself current and is used from then on.
+On Linux and macOS, MDM finds yt-dlp, ffmpeg and gallery-dl on your `PATH` and in the usual package-manager folders, including Homebrew's. A program you selected yourself takes priority, followed by MDM's own installed copy. The system copy is used when neither is present, and your package manager keeps it up to date: MDM never downloads over it on its own. If your distribution's yt-dlp or ffmpeg is old, **Use MDM's own copy** in Helpers downloads MDM's, which keeps itself current and is used from then on. In a Flatpak, ffmpeg comes with its runtime and MDM offers no copy of its own.
 
 Already have yt-dlp or ffmpeg for another program? Use those instead of a second copy: in **Download video from a page**, click **Helpers...**, then **Use another program...** beside yt-dlp or ffmpeg, and choose the program. MDM runs it once to check that it is that program, and uses it from then on, the command line too. MDM doesn't update a program you chose: keep it up to date yourself (yt-dlp: `yt-dlp -U`, or your package manager). **Use MDM's own copy** goes back to the one MDM downloads and checks.
 
-![The video helpers window: yt-dlp and ffmpeg, each with its version and Use another program...](images/help/video-helpers.webp)
+![The Helpers window: yt-dlp, ffmpeg and gallery-dl, each with Use another program... and its Install button, and the JavaScript runtime for YouTube](images/help/video-helpers.webp)
 *Helpers...: use your own yt-dlp or ffmpeg instead.*
 
 ### A JavaScript runtime for YouTube {#javascript-runtime}
@@ -191,7 +191,7 @@ When the video has subtitles, the **Subtitles** list offers them: the uploader's
 - A sound-only choice (**Audio only**, MP3, Opus, FLAC) has no subtitles.
 - **Subtitles only**, the last line of the qualities when the video has subtitles, saves only the subtitles you choose in **Subtitles**, without the video: `My video.fr.srt`, named as the video would be (see [Only the subtitles](#subtitles-only)).
 
-MDM offers the same choice again for the next video when it has that language.
+MDM offers the same choice again for the next video when it has that language. A playlist has the same row, applied to every one of its videos ([Playlists and channels](#playlists-and-channels)).
 
 ### Only the subtitles {#subtitles-only}
 
@@ -258,6 +258,7 @@ Paste the address of a playlist (`youtube.com/playlist?list=…`) or a channel's
 - **The sound's language**: every video of the list downloads with **Options → Regional → Videos' sound**'s language when it has it, else its original ([The sound's language](#sound-language)).
 - **Quality** applies to every video: **Best quality**, **Most compatible (H.264 + AAC)** (each video's best H.264 picture with AAC sound; a video that has none isn't downloaded), **Up to** a height (each video at that height, or the nearest below it), **Audio only, original**, **Audio only MP3**, **Audio only OPUS** or **Audio only FLAC**. Without ffmpeg, only the qualities that come with their sound are offered, and no MP3, Opus or FLAC. The box after it saves every video as an MP4 or an **MKV** ([MP4 or MKV](#container)).
 - The videos go into a folder named after the list, inside **Save to**, each under its own title, or under the name **File names** makes for it (see [A playlist's file names](#playlist-file-names)).
+- **Subtitles** applies to every video, as for a single one ([Subtitles](#subtitles)): saved beside each video, or put into it with **Put them into the video** (ffmpeg). The videos aren't looked up one by one, so the list offers **All the uploader's**, the language you chose last time, your interface language and English, each from the uploader or the site's automatic captions. A video that doesn't have the language chosen is saved without subtitles. A sound-only quality has none.
 
 **Download Now** adds each video as its own download and starts the main queue, which runs as many at once as you set in the [Scheduler](queues-and-scheduler.md) (**Download N files at the same time**). **Later** adds them without starting. Adding more than 500 at once asks first.
 
@@ -290,7 +291,7 @@ A video yt-dlp downloads by itself ([How a video comes down](#how-a-video-comes-
 
 ## Through a VPN's adapter
 
-With **Options → Proxy / Socks → [Network adapter](options.md#proxy--socks)** set, video downloads go through that adapter too, with the same kill switch as other downloads. MDM's own downloader opens its connections through the adapter as for any file; for yt-dlp's look-ups (and what it downloads itself, with the ffmpeg it starts) MDM hands it a proxy of its own on this computer, and opens every connection through the adapter, looking the names up with the DNS you chose in **Options → Connection** (without an adapter, yt-dlp uses the system's DNS). When the adapter disconnects, the video download stops, and it starts again when the adapter is back. Formats sent over RTMP, RTSP, MMS or FTP can't go through it and are refused.
+With **Options → Proxy / Socks → [Network adapter](options-proxy.md#network-adapter)** set, video downloads go through that adapter too, with the same kill switch as other downloads. MDM's own downloader opens its connections through the adapter as for any file; for yt-dlp's look-ups (and what it downloads itself, with the ffmpeg it starts) MDM hands it a proxy of its own on this computer, and opens every connection through the adapter, looking the names up with the DNS you chose in **Options → Connection** (without an adapter, yt-dlp uses the system's DNS). When the adapter disconnects, the video download stops, and it starts again when the adapter is back. Formats sent over RTMP, RTSP, MMS or FTP can't go through it and are refused.
 
 ## Sites that want you signed in
 

@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "Skrýt tlačítko stahování v režimu celé obrazovky"
   },
+  "popup_video_miniplayer": {
+    "message": "Zobrazit tlačítko stahování nad minipřehrávačem YouTube"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "Když je stránka v režimu celé obrazovky, její videa nezobrazují tlačítko Stáhnout video"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "Jen zvuk"
   },
+  "video_filter_silent": {
+    "message": "Jen video, bez zvuku"
+  },
   "video_filter_kind": {
     "message": "Zobrazit"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Žádné"
+  },
+  "popup_video_qualities": {
+    "message": "Video na této stránce"
   }
 }

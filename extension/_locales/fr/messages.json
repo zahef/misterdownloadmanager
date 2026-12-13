@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "Masquer le bouton de téléchargement en plein écran"
   },
+  "popup_video_miniplayer": {
+    "message": "Afficher le bouton de téléchargement sur le mini-lecteur de YouTube"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "Lorsque la page est en plein écran, ses vidéos n’affichent pas de bouton Télécharger la vidéo"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "Audio uniquement"
   },
+  "video_filter_silent": {
+    "message": "Vidéo uniquement, sans son"
+  },
   "video_filter_kind": {
     "message": "Afficher"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Aucun"
+  },
+  "popup_video_qualities": {
+    "message": "Vidéo sur cette page"
   }
 }

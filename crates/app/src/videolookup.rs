@@ -34,8 +34,9 @@ pub const TTL: Duration = Duration::from_secs(10 * 60);
 pub const KEPT: usize = 20;
 /// yt-dlp look-ups running at once; one more is answered `busy`.
 pub const RUNNING: usize = 2;
-/// Choices offered at most (a page has a handful; the browser's messages are capped at 1 MB).
-const CHOICES: usize = 64;
+/// Choices offered at most (a page has a handful, twice that with the pictures alone, #1735; the
+/// browser's messages are capped at 1 MB).
+const CHOICES: usize = 96;
 /// The longest title and message sent to the browser.
 const TITLE_MAX: usize = 300;
 const MESSAGE_MAX: usize = 2000;
@@ -164,6 +165,8 @@ struct Search {
     /// Its choices are merged qualities (ffmpeg was there): known once its helpers are
     /// ([`Helpers::Later`]: set by its thread before anything is found).
     merge: Merge,
+    /// The menu that asked lists the picture without its sound too (#1735, [`offered`]).
+    silent: bool,
 }
 
 /// Whether a look-up's choices are merged qualities, once known.
@@ -367,6 +370,7 @@ impl Lookups {
                 found,
                 info,
                 merge: merge_of(merge),
+                silent: ask.silent,
             },
         );
         Some(token)
@@ -479,6 +483,7 @@ impl Lookups {
                 found,
                 info,
                 merge: merged,
+                silent: ask.silent,
             },
         );
         Some(job)
@@ -528,8 +533,16 @@ impl Lookups {
         if pick.choice >= CHOICES {
             return None;
         }
+        let merge = s.merge.get().copied().unwrap_or(false);
         let (video, choice) = match &*lock(&s.found) {
-            Found::Video(v, choices) => (v.clone(), choices.get(pick.choice)?.clone()),
+            Found::Video(v, choices) => (
+                v.clone(),
+                offered(v, choices, merge, s.silent)
+                    .get(pick.choice)?
+                    .0
+                    .as_ref()
+                    .clone(),
+            ),
             _ => return None,
         };
         let s = self.searches.remove(&pick.token)?;
@@ -542,7 +555,7 @@ impl Lookups {
             sub_auto: pick.sub_auto,
             info: s.info,
             // Known: its thread wrote it before the video was found.
-            merge: s.merge.get().copied().unwrap_or(false),
+            merge,
         })
     }
 
@@ -767,7 +780,7 @@ fn title_of<'a>(v: &'a Video, address: &str, context: &'a mdm_ipc::Command) -> &
 /// and what the menu's line says beside it (#755: height, codec, frame rate, range; #801: an
 /// about size; #1439: the most compatible one; #1961: its sound's language, the original
 /// marked, when the video's comes in several).
-fn menu_choice(v: &Video, c: &Choice) -> VideoChoice {
+fn menu_choice(v: &Video, c: &Choice, silent: bool) -> VideoChoice {
     let language = c.language.as_deref().map(|code| {
         let original = mdm_tools::resolve::sound_languages(v)
             .iter()
@@ -788,18 +801,51 @@ fn menu_choice(v: &Video, c: &Choice) -> VideoChoice {
         range: c.range.clone(),
         approx: c.approx && c.size.is_some(),
         compatible: mdm_tools::resolve::is_compatible(c),
+        silent,
     }
+}
+
+/// The choices look-up `s`'s menu is offered for video `v` (`choices`, as the Download video
+/// window has them), each with whether it is the picture alone: then, when it asked for them
+/// (#1735), the pictures without their sound ([`mdm_tools::resolve::silent_choices`], with
+/// ffmpeg when `merge`). A menu picks by place in this list, so the others keep theirs, and an
+/// older one, which never asks, sees the list it always had.
+fn offered<'a>(
+    v: &Video,
+    choices: &'a [Choice],
+    merge: bool,
+    silent: bool,
+) -> Vec<(std::borrow::Cow<'a, Choice>, bool)> {
+    let mut out: Vec<_> = choices
+        .iter()
+        .map(|c| (std::borrow::Cow::Borrowed(c), false))
+        .collect();
+    if silent {
+        out.extend(
+            mdm_tools::resolve::silent_choices(v, merge)
+                .into_iter()
+                .map(|c| (std::borrow::Cow::Owned(c), true)),
+        );
+    }
+    out.truncate(CHOICES);
+    out
 }
 
 /// What the menu says with video `v`'s choices, as the Download video window says it (#852:
 /// YouTube looked up without a JavaScript runtime), with its help page in MDM's language.
 fn notice(v: &Video) -> Option<VideoNotice> {
-    v.needs_js_runtime.then(|| VideoNotice {
+    v.needs_js_runtime.then(runtime_notice)
+}
+
+/// The menu's note that YouTube needs a JavaScript runtime, with its help page: beside the
+/// qualities found without one, or a failed look-up's error when none was left (#3108).
+fn runtime_notice() -> VideoNotice {
+    VideoNotice {
         text: crate::videodlg::js_runtime_note().to_owned(),
         // i18n: link in the browser's video menu, after the note that YouTube needs a JavaScript runtime: opens the help page that says how to install Node.js or Deno
         link: crate::i18n::t("How to install one").to_owned(),
         url: crate::help::page_url(crate::videodlg::JS_RUNTIME_HELP, crate::i18n::code()),
-    })
+    }
 }
 
 /// The answer for look-up `token` as it stands: the choices labelled in MDM's language, an
@@ -816,11 +862,15 @@ fn answer(token: &str, s: &Search, sub_pref: &Subs) -> VideoLookupAnswer {
             VideoLookupAnswer {
                 token: Some(token.to_owned()),
                 title: Some(cut(title_of(v, &s.address, &s.context), TITLE_MAX)),
-                choices: choices
-                    .iter()
-                    .take(CHOICES)
-                    .map(|c| menu_choice(v, c))
-                    .collect(),
+                choices: offered(
+                    v,
+                    choices,
+                    s.merge.get().copied().unwrap_or(false),
+                    s.silent,
+                )
+                .iter()
+                .map(|(c, silent)| menu_choice(v, c, *silent))
+                .collect(),
                 subtitles,
                 default_sub,
                 notice: notice(v),
@@ -832,7 +882,10 @@ fn answer(token: &str, s: &Search, sub_pref: &Subs) -> VideoLookupAnswer {
         Found::Failed(e) => {
             let message =
                 crate::videodlg::request_error(e, &crate::videodlg::from_browser(&s.context));
-            VideoLookupAnswer::failed(lookup::ERROR, Some(cut(&message, MESSAGE_MAX)))
+            VideoLookupAnswer {
+                notice: mdm_tools::proc::runtime_missing_failure(e).then(runtime_notice),
+                ..VideoLookupAnswer::failed(lookup::ERROR, Some(cut(&message, MESSAGE_MAX)))
+            }
         }
     }
 }
@@ -1097,6 +1150,7 @@ mod tests {
             address: address.into(),
             title: title.map(str::to_owned),
             store_id: store.map(str::to_owned),
+            silent: false,
         }
     }
 
@@ -1126,6 +1180,66 @@ mod tests {
     fn answered(job: &Job, json: &str) {
         let v = mdm_tools::resolve::parse_looked(json.as_bytes()).unwrap();
         *lock(&job.found) = Found::of(Ok(v), false);
+    }
+
+    /// #1735: the pictures without their sound, only for a menu that asks for them, after every
+    /// other choice (whose places stay what an older menu picks by); a pick of one downloads that
+    /// picture alone.
+    #[test]
+    fn the_picture_alone_only_for_a_menu_that_asks() {
+        const DASH: &str = r#"{"title": "A talk", "duration": 60, "formats": [
+            {"format_id": "140", "ext": "m4a", "vcodec": "none", "acodec": "mp4a", "filesize": 1000000},
+            {"format_id": "136", "ext": "mp4", "height": 720, "vcodec": "avc1", "acodec": "none", "filesize": 20000000},
+            {"format_id": "247", "ext": "webm", "height": 720, "vcodec": "vp9", "acodec": "none", "filesize": 15000000}]}"#;
+        let mut l = Lookups::default();
+        let now = Instant::now();
+        let mut ask = look(PAGE, None, None);
+        let old = l.begin(&ask, &sent(false, "a=1"), true, now).unwrap();
+        ask.silent = true;
+        let new = l.begin(&ask, &sent(false, "b=2"), true, now).unwrap();
+        for job in [&old, &new] {
+            let v = mdm_tools::resolve::parse_looked(DASH.as_bytes()).unwrap();
+            *lock(&job.found) = Found::of(Ok(v), true);
+        }
+        let before = l.poll(&old.token, now).choices;
+        assert!(
+            before.iter().all(|c| !c.silent),
+            "an older menu's list is as it was"
+        );
+        let after = l.poll(&new.token, now).choices;
+        assert_eq!(
+            &after[..before.len()],
+            &before[..],
+            "the others keep their places"
+        );
+        let silent: Vec<_> = after[before.len()..].iter().collect();
+        assert_eq!(silent.len(), 2);
+        assert!(
+            silent
+                .iter()
+                .all(|c| c.silent && !c.audio && c.height == Some(720))
+        );
+        assert_eq!(
+            silent
+                .iter()
+                .map(|c| (c.ext.as_str(), c.size))
+                .collect::<Vec<_>>(),
+            [("webm", Some(15_000_000)), ("mp4", Some(20_000_000))],
+            "each in its own file, sized without the sound"
+        );
+        // An older menu can't pick past its list; the newer one's pick is the picture alone.
+        assert!(
+            l.pick(&pick(&old.token, before.len(), None), false, now)
+                .is_none()
+        );
+        let picked = l
+            .pick(&pick(&new.token, before.len() + 1, None), false, now)
+            .unwrap();
+        assert_eq!(
+            picked.choice.selector,
+            "136/bv[height=720][vcodec^=avc1]/bv[height=720]"
+        );
+        assert!(!mdm_tools::resolve::is_audio(&picked.choice));
     }
 
     #[test]
@@ -1914,7 +2028,7 @@ mod tests {
         let v = mdm_tools::resolve::parse(V.as_bytes()).unwrap();
         let a: Vec<VideoChoice> = mdm_tools::resolve::choices(&v, true)
             .iter()
-            .map(|c| menu_choice(&v, c))
+            .map(|c| menu_choice(&v, c, false))
             .collect();
         let of = |i: usize| {
             let c = &a[i];
@@ -2017,6 +2131,26 @@ mod tests {
             (lookup::FAILED, Some(lookup::NO_CHOICES))
         );
         assert!(none.notice.is_some());
+        // #3108: the look-up failed, yt-dlp having found no format for want of a runtime: the
+        // error with the same note; another failure without it.
+        *lock(&a.found) = Found::Failed(
+            "yt-dlp failed: [youtube] x: Requested format is not available (no supported JavaScript runtime)".into(),
+        );
+        let failed = l.poll(&a.token, now);
+        assert_eq!(failed.state, lookup::FAILED);
+        assert_eq!(
+            failed.notice.map(|n| n.text).as_deref(),
+            Some(crate::videodlg::js_runtime_note())
+        );
+        let mut other = Lookups::default();
+        let b = other
+            .begin(&look(PAGE, None, None), &sent(false, "a=1"), false, now)
+            .unwrap();
+        *lock(&b.found) =
+            Found::Failed("yt-dlp failed: [youtube] x: Requested format is not available".into());
+        let plain = other.poll(&b.token, now);
+        assert_eq!(plain.state, lookup::FAILED);
+        assert!(plain.notice.is_none());
     }
 
     /// A shared status of a test's own whose reads wait while `gate` is held, then find

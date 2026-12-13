@@ -1,0 +1,3 @@
+### Added
+
+- **Change a running download's number of connections** ([#2687](https://github.com/anefzaoui/misterdownloadmanager/issues/2687)): the progress window's **Speed Limiter** tab has the download's **Number of connections**, and a change takes effect at once, without starting the download again. Lowered, the extra connections close as soon as they have written what they received, and the others take over their parts; raised, more open at once, within what the server is known to allow. The number stays with the download (its **Properties** → **Connection...** shows it), so a pause and a resume go on with it. For sites that refuse many connections.

@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "Απόκρυψη του κουμπιού λήψης σε πλήρη οθόνη"
   },
+  "popup_video_miniplayer": {
+    "message": "Εμφάνιση του κουμπιού λήψης πάνω από το μίνι πρόγραμμα αναπαραγωγής του YouTube"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "Όταν η σελίδα είναι σε πλήρη οθόνη, τα βίντεό της δεν εμφανίζουν το κουμπί «Λήψη βίντεο»"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "Μόνο ήχος"
   },
+  "video_filter_silent": {
+    "message": "Μόνο βίντεο, χωρίς ήχο"
+  },
   "video_filter_kind": {
     "message": "Εμφάνιση"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Καθόλου"
+  },
+  "popup_video_qualities": {
+    "message": "Βίντεο σε αυτήν τη σελίδα"
   }
 }

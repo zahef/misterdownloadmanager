@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "Skjul downloadknappen i fuldskærm"
   },
+  "popup_video_miniplayer": {
+    "message": "Vis downloadknappen over YouTubes miniafspiller"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "Mens siden er i fuldskærm, viser dens videoer ingen downloadknap"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "Kun lyd"
   },
+  "video_filter_silent": {
+    "message": "Kun video, uden lyd"
+  },
   "video_filter_kind": {
     "message": "Vis"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "Ingen"
+  },
+  "popup_video_qualities": {
+    "message": "Video på denne side"
   }
 }

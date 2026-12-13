@@ -10,6 +10,10 @@ the files that are actually published, so an unsigned file that got there by any
 (a stale or leftover artifact) stops the release. Whether the signature is valid is not checked
 here (no Windows on this runner); a file without one fails. MDM's own ffmpeg builds
 (mdm-ffmpeg-*.zip, ffmpeg.yml) aren't MDM's programs and aren't sent to SignPath: not checked.
+That holds for the one the installers and zips bring too (ffmpeg/ffmpeg.zip inside them, #2350):
+a zip, byte for byte the build the signed ffmpeg-builds.txt names, so its programs are signed
+where it is built (anefzaoui/mdm-ffmpeg) or not at all; signing them here would make it another
+file than the list names.
 """
 
 import pathlib

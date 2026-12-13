@@ -32,6 +32,12 @@
 #ifndef Bin
   #define Bin Root + "\target\x86_64-pc-windows-msvc\release"
 #endif
+; MDM's own ffmpeg for the processor (#2350): the zip tools/release/ffmpeg-builds.txt names, as
+; build.ps1 downloaded and checked it (/DFfmpeg=...). MDM places it as its own copy at its first
+; start (crates/tools/src/ffmpeg.rs BUNDLED); the uninstaller removes it with the programs.
+#ifndef Ffmpeg
+  #error Ffmpeg is not set: build with tools/installer/build.ps1 (it downloads the build)
+#endif
 
 [Setup]
 ; Never change AppId: upgrades and the uninstaller find the installation by it.
@@ -170,6 +176,8 @@ Source: "{#Root}\target\extension\chromium\*"; DestDir: "{app}\extension\chromiu
 Source: "{#Root}\target\extension\mdm-firefox.xpi"; DestDir: "{app}\extension"; Flags: ignoreversion
 Source: "{#Root}\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "{#Root}\ATTRIBUTION.md"; DestDir: "{app}"; DestName: "ATTRIBUTION.txt"; Flags: ignoreversion
+; Not signed here: mdm-ffmpeg's file, byte for byte the one the signed list names.
+Source: "{#Ffmpeg}"; DestDir: "{app}\ffmpeg"; DestName: "ffmpeg.zip"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -223,6 +231,9 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:Launch}"; Flags: nowait postinsta
 Filename: "{app}\{#AppExe}"; Parameters: "/updated"; Flags: nowait runasoriginaluser; Check: Relaunch
 
 [UninstallRun]
+; Torrents and Windows Firewall (#1663): this program's inbound rules, if Allow added them. Asks
+; for elevation only when a rule is there and the uninstaller isn't elevated already.
+Filename: "{app}\{#AppExe}"; Parameters: "--firewall-remove"; Flags: runhidden waituntilterminated; RunOnceId: "FirewallRule"
 Filename: "{app}\{#HostExe}"; Parameters: "--unregister"; Flags: runhidden; RunOnceId: "UnregisterUser"; Check: not IsAdminInstallMode
 Filename: "{app}\{#HostExe}"; Parameters: "--unregister --all-users"; Flags: runhidden; RunOnceId: "UnregisterAll"; Check: IsAdminInstallMode
 

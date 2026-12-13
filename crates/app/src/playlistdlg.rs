@@ -35,6 +35,11 @@ pub struct PlaylistAdd {
     pub start_now: bool,
     /// What the browser's request for the page carried, for each look-up.
     pub context: mdm_ipc::Command,
+    /// The subtitles saved with every video (#2670; none for the sound alone): a video without
+    /// the language is saved without them.
+    pub subs: mdm_tools::video::Subs,
+    /// The Subtitles choice to remember for the next video or list (settings.video_subs).
+    pub remember: Option<mdm_tools::video::Subs>,
     /// The file each video is saved in (#2667): MKV only for a video quality with ffmpeg.
     pub container: mdm_tools::video::Container,
 }
@@ -357,7 +362,8 @@ impl PlaylistView {
         let text = crate::i18n::fmt(
             // i18n: under a playlist's file name template: the name the first video will be saved under; {name} is a file name
             crate::i18n::t("First file: {name}"),
-            &[("name", &crate::i18n::isolate(&name))],
+            // Its extension after it, as the window reads (#2685).
+            &[("name", &crate::i18n::file_name(&name))],
         );
         let rc = winui::fit(
             ui,
@@ -850,6 +856,8 @@ impl PlaylistView {
             category,
             start_now,
             context: context.clone(),
+            subs: Default::default(),
+            remember: None,
             container,
         }
     }

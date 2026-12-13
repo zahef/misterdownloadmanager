@@ -1,0 +1,3 @@
+### Fixed
+
+- **Download video opens at the size you left it, and an Arabic file name keeps its extension after it** ([#2848](https://github.com/anefzaoui/misterdownloadmanager/issues/2848), [#2685](https://github.com/anefzaoui/misterdownloadmanager/issues/2685)): the window you made larger (for a long error or a long list) opens that large the next time, as Link grabber and the Scheduler do. A right-to-left file name in the File name box reads with its `.mp4` after it in an English window, on its right, where it stood at its left before the name; a playlist's "First file" line does the same in every language.

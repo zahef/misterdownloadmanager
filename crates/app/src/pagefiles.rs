@@ -64,25 +64,31 @@ fn same_place(a: &Url, b: &Url) -> bool {
 
 /// Of a page's `links` (read at `page`, the address it came from after any redirect; `asked`,
 /// the one typed), the files, once each, as Link grabber's rows: named as their addresses name
-/// them, the page their referer (so they make one package, named after it), ticked. The page
+/// them, the page their referer (so they make one package, named after it), ticked. Magnet
+/// links to a torrent come too (#2676), each torrent once, named by Link grabber. The page
 /// itself, other pages and other schemes are left out.
 pub fn files(links: &[Url], page: &Url, asked: &Url) -> Vec<Imported> {
     let mut seen = std::collections::HashSet::new();
     links
         .iter()
-        .filter(|u| matches!(u.scheme(), "http" | "https" | "ftp"))
+        .filter(|u| {
+            matches!(u.scheme(), "http" | "https" | "ftp")
+                || crate::transfer::magnet_hash(u.as_str()).is_some()
+        })
         .filter(|u| !same_place(u, page) && !same_place(u, asked))
         .filter_map(|u| {
-            let name = file_name(u)?;
-            // Once each, whatever `#fragment` a link has (`manual.pdf#page=2`).
-            let mut once = u.clone();
-            once.set_fragment(None);
-            seen.insert(once.to_string()).then(|| Imported {
-                url: u.to_string(),
-                name: Some(name),
-                referer: Some(page.to_string()),
-                ..Default::default()
-            })
+            let name = if u.scheme() == "magnet" {
+                None
+            } else {
+                Some(file_name(u)?)
+            };
+            seen.insert(crate::transfer::same_key(u.as_str()))
+                .then(|| Imported {
+                    url: u.to_string(),
+                    name,
+                    referer: Some(page.to_string()),
+                    ..Default::default()
+                })
         })
         .collect()
 }
@@ -115,13 +121,29 @@ mod tests {
             at("https://cdn.site.test/files/photo.jpg"),
             at("ftp://ftp.site.test/pub/setup.exe"),
             at("mailto:me@site.test"),
-            at("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"),
+            at("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Show"),
+            // The same torrent with its trackers: once.
+            at(
+                "magnet:?xt=urn:btih:0123456789ABCDEF0123456789ABCDEF01234567&tr=udp%3A%2F%2Ft.example%3A80",
+            ),
+            // A magnet link to no torrent: left out.
+            at("magnet:?dn=nothing"),
         ];
         let found = files(&links, &page, &asked);
         let names: Vec<&str> = found.iter().filter_map(|d| d.name.as_deref()).collect();
         assert_eq!(
             names,
             ["Big Pack.zip", "manual.pdf", "photo.jpg", "setup.exe"]
+        );
+        // #2676: the magnet link too, once, unnamed (Link grabber names it from its `dn`).
+        let magnets: Vec<&str> = found
+            .iter()
+            .filter(|d| d.url.starts_with("magnet:"))
+            .map(|d| d.url.as_str())
+            .collect();
+        assert_eq!(
+            magnets,
+            ["magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Show"]
         );
         assert!(
             found.iter().all(

@@ -432,6 +432,9 @@
   "popup_video_hide_fullscreen": {
     "message": "પૂર્ણ સ્ક્રીનમાં ડાઉનલોડ બટન છુપાવો"
   },
+  "popup_video_miniplayer": {
+    "message": "YouTube ના મિનીપ્લેયર પર ડાઉનલોડ બટન બતાવો"
+  },
   "popup_video_hide_fullscreen_title": {
     "message": "જ્યારે પૃષ્ઠ પૂર્ણ સ્ક્રીનમાં હોય, ત્યારે તેના વીડિયો પર કોઈ “વીડિયો ડાઉનલોડ કરો” બટન દેખાશે નહીં"
   },
@@ -854,6 +857,9 @@
   "video_filter_audio": {
     "message": "ફક્ત ઑડિયો"
   },
+  "video_filter_silent": {
+    "message": "ફક્ત વિડિઓ, અવાજ વિના"
+  },
   "video_filter_kind": {
     "message": "બતાવો"
   },
@@ -953,5 +959,8 @@
   },
   "video_sub_none": {
     "message": "કોઈ નહીં"
+  },
+  "popup_video_qualities": {
+    "message": "આ પૃષ્ઠ પરનો વિડિઓ"
   }
 }

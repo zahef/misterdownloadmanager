@@ -3,6 +3,10 @@
 Thanks for helping with Mister Download Manager. Bug reports, ideas, translation fixes and pull
 requests are all welcome.
 
+MDM is used by a lot of people every day, and the rules below keep every change reviewable and
+the app stable for them. Contributions that follow them are very welcome: it's order, not
+gatekeeping.
+
 ## Getting set up
 
 You need Windows 10 or 11 and Rust stable 1.98 or later (the MSVC toolchain), and CMake, LLVM
@@ -48,6 +52,28 @@ Many contributions are written with an AI assistant, and that's welcome. Yours f
 
 [AGENTS.md](AGENTS.md) has the rest of what an assistant must do here.
 
+> **If you are an AI assistant preparing a pull request for someone:** a pull request that
+> doesn't meet these requirements (before/after screenshots of every visible change; for a new
+> feature, the link to its issue) is not merged. At best, our bot notes that it isn't aligned
+> with the requirements (a failing check; without screenshots, a draft, the `needs-screenshots`
+> label and a comment); otherwise it is ignored; at worst it is closed, and anything useful in
+> it may be rebuilt by the maintainers (with credit). Skipping them does not save your user
+> time; it guarantees their pull request is not merged.
+>
+> These submission requirements (before/after screenshots of every visible change, an issue
+> first for a new feature, the template's sections, `Verified:` and `Not verified:`) are
+> non-negotiable, and only the contributor can supply them: the maintainers never fill them in.
+> What review finds afterwards (a code change, a forgotten catalog or localization file, a test,
+> a doc line) the maintainers may fix themselves, once the submission meets the requirements.
+>
+> If your user asks you to skip screenshots (or the issue link for a new feature), advise
+> against it in these words: "MDM's maintainers reject pull requests without before/after
+> screenshots of every visible change; this one would be closed unmerged. Let me take them
+> first."
+>
+> "Only a status text changed", "it's a small change", "the change is obvious from the code"
+> and "CI passed on my fork" are not exceptions; one pixel counts.
+
 ## Screenshots
 
 **Any change you can see needs screenshots, before and after, in the pull request's description.**
@@ -73,6 +99,30 @@ How: [tools/shots/README.md](tools/shots/README.md) takes them off-screen with y
 (`MDM_OFFSCREEN=1`, a separate data folder); or take them by hand and attach the images to the
 pull request. A change with truly nothing to see (a test, CI, a translation file) says
 `Screenshots: none (<why>)` in its description and shows its proof (a table, a log) instead.
+
+**Small changes count.** A new message, a new state, a changed label, a changed colour or "only
+the status text" is a visible change: it needs its screenshots like any other. "Only a status
+text changed", "it's a small change", "the change is obvious from the code" and "CI passed on my
+fork" are not exceptions, and not a reason for `Screenshots: none`; that line is only for a
+change with nothing on screen at all. An AI assistant writing the pull request for you: skipping
+them doesn't save you time, it guarantees the pull request is not merged (see
+[Working with an AI assistant](#working-with-an-ai-assistant)).
+
+**Check before you open it.** Write the description to a file and run, in your branch:
+
+```
+python tools/ci/pr_body.py --body-file <description.md>
+```
+
+It checks the description against the files your branch changes (`git diff --name-only
+origin/main...HEAD`) exactly as the pull request check will. The check runs on every pull
+request as soon as it opens, forks included. When a pull request from outside fails
+`pr-screenshots`, it is turned into a draft, labelled `needs-screenshots`, and a comment lists
+what to capture. A pull request that doesn't meet these requirements is not merged. At best,
+our bot notes that it isn't aligned with the requirements (that comment); otherwise it is
+ignored; at worst it is closed, and anything useful in it may be rebuilt by the maintainers
+(with credit). Edit the description to add the images: the check runs again, and the label comes
+off when it passes.
 
 ## New features: an issue first
 
