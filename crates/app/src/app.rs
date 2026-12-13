@@ -19886,7 +19886,7 @@ impl App {
                     category,
                     String::new(),
                     size,
-                    login,
+                    d.login.as_ref().map(crate::transfer::Login::pair).or(login),
                     context,
                     crate::i18n::mark("by Link grabber"),
                 );
@@ -19981,8 +19981,14 @@ impl App {
                 user_agent: d.user_agent.clone(),
                 ..Default::default()
             };
-            let login = self.grab_logins.get(url.as_str());
-            let parts = self.request_parts(&url, login, &context, false);
+            // Batch download's login (#2676), or the sign-in typed in Add URL for a web page's
+            // files (pagefiles.rs).
+            let login = d
+                .login
+                .as_ref()
+                .map(crate::transfer::Login::pair)
+                .or_else(|| self.grab_logins.get(url.as_str()).cloned());
+            let parts = self.request_parts(&url, login.as_ref(), &context, false);
             let slot: std::sync::Arc<std::sync::Mutex<Option<_>>> = Default::default();
             let (out, ctx) = (slot.clone(), ctx.clone());
             self.rt.spawn(async move {
