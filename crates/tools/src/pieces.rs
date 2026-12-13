@@ -1419,6 +1419,33 @@ fn short_without_length(body: &[u8], encrypted: bool) -> bool {
     }
 }
 
+/// A video piece some sites send behind a small picture, a whole PNG before the MPEG-TS (or MP4),
+/// so it passes as an image (#3146): the picture cut off, and a piece that is only the picture
+/// left empty. Anything else as it came.
+fn without_picture(mut b: Vec<u8>) -> Vec<u8> {
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
+    if !b.starts_with(PNG) {
+        return b;
+    }
+    // Chunk by chunk (length, type, data, CRC) to the last, IEND.
+    let mut at = PNG.len();
+    while let Some(head) = b.get(at..at.saturating_add(8)) {
+        let len = u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize;
+        let last = &head[4..] == b"IEND";
+        at = at.saturating_add(12).saturating_add(len);
+        if last {
+            let video = b
+                .get(at..)
+                .is_some_and(|rest| rest.is_empty() || Container::sniff(rest).is_some());
+            if video {
+                b.drain(..at);
+            }
+            return b;
+        }
+    }
+    b
+}
+
 /// Piece `i` on connection `c`: downloaded under the limits, decrypted, saved whole. `last_try`:
 /// a piece without a length that looks short is taken as it is ([`short_without_length`]: it
 /// may be a server's odd one).
@@ -1544,6 +1571,12 @@ async fn fetch_piece(
                 .ok_or_else(|| PieceError::Dead("the piece can't be decrypted".into()))?
         }
         None => body,
+    };
+    // A gallery's files are pictures: only a video's pieces lose one put before them.
+    let data = if run.files.is_none() {
+        without_picture(data)
+    } else {
+        data
     };
     let file = run.file(i);
     let part = {
@@ -2354,6 +2387,31 @@ mod tests {
         std::fs::write(&path, b"remade").unwrap();
         assert_eq!(std::fs::read(&part).unwrap(), piece);
         drop(player);
+    }
+
+    /// #3146: a picture put before a piece is cut off; a picture alone, or before what isn't a
+    /// video, isn't taken for one.
+    #[test]
+    fn a_picture_before_a_piece_is_cut_off() {
+        let png = [
+            b"\x89PNG\r\n\x1a\n".as_slice(),
+            &[0, 0, 0, 13],
+            b"IHDR",
+            &[0; 13 + 4],
+            &[0, 0, 0, 0],
+            b"IEND",
+            &[0xae, 0x42, 0x60, 0x82],
+        ]
+        .concat();
+        let mut ts = vec![0u8; 376];
+        ts[0] = 0x47;
+        ts[188] = 0x47;
+        assert_eq!(without_picture([png.as_slice(), &ts].concat()), ts);
+        assert_eq!(without_picture(png.clone()), Vec::<u8>::new());
+        let not_video = [png.as_slice(), b"a picture's own trailing bytes"].concat();
+        assert_eq!(without_picture(not_video.clone()), not_video);
+        assert_eq!(without_picture(png[..20].to_vec()), png[..20].to_vec());
+        assert_eq!(without_picture(ts.clone()), ts);
     }
 
     /// #2541: what the joined pieces hold, from their first bytes.
