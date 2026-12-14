@@ -782,7 +782,6 @@ enum SearchEvent {
     Found(String, Result<Vec<crate::search::Hit>, String>),
 }
 
-
 /// What an RSS fetch or look-up sends back to the app (`App::rss_tick`).
 enum RssEvent {
     Fetched(u64, Result<crate::rss::Parsed, String>),
@@ -11610,7 +11609,6 @@ impl App {
         }
     }
 
-
     /// A rule took an article: what its torrent holds is looked up (a magnet asks the swarm, a
     /// .torrent's address is fetched), then `rss_add` adds it.
     fn rss_look_up(&mut self, rule: u64, feed: u64, article: crate::rss::Article) {
@@ -16370,7 +16368,7 @@ impl App {
                     MenuEntry::Item("Open &torrent file...", Cmd::OpenTorrentFile, true, false),
                     MenuEntry::Item("Add &magnet link...", Cmd::AddMagnet, true, false),
                     MenuEntry::Item("&RSS feeds...", Cmd::RssFeeds(false), true, false),
-                        MenuEntry::Item("Torrent &search...", Cmd::TorrentSearch, true, false),
+                    MenuEntry::Item("Torrent &search...", Cmd::TorrentSearch, true, false),
                     MenuEntry::Sep,
                     MenuEntry::Item("Torrent setti&ngs...", Cmd::TorrentSettings, true, false),
                 ],

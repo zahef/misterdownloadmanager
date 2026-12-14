@@ -92,7 +92,7 @@ impl SearchWindow {
                 winui::text(
                     &p,
                     o.x + 12.0,
-                    o.y + 31.0,
+                    o.y + 32.0,
                     crate::i18n::t("Search for:"),
                     colors.text,
                 );
