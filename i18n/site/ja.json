@@ -858,6 +858,10 @@
    "source": "Some sites want a proxy and the rest don't. Some turn away anything that isn't a browser. Some allow only a few connections. Site rules let you say what to do for each site once, so you stop changing settings back and forth.",
    "text": "特定のサイトだけにプロキシが必要な場合や、ブラウザー以外を遮断するサイト、同時接続数を厳しく制限するサイトがあります。「サイト ルール」を設定しておけば、ダウンロードのたびに設定を切り替える必要がなくなります。"
   },
+  "0872183f3db19c6f": {
+   "source": "<g1>Windows 7 SP1</g1>, 64-bit and 32-bit, from version 0.6.0: a build of its own, tried on Windows 7 virtual machines, not yet on a real Windows 7 PC. See <g2>Windows 7</g2> for what it needs and what differs there.",
+   "text": "<g1>Windows 7 SP1</g1> (64 ビットおよび 32 ビット、バージョン 0.6.0 以降): 専用ビルドを用意しており、Windows 7 仮想マシンでテスト済みですが、実機の Windows 7 PC では未検証です。必要な環境や相違点については <g2>Windows 7</g2> をご覧ください。"
+  },
   "08728edcdb0eec03": {
    "source": "They go into a video (MP4, MKV, WebM) and into the sound as the site has it (<g1>Audio only, original</g1>), not into an MP3, Opus or FLAC file, nor into a live stream's recording.",
    "text": "これらは動画 (MP4、MKV、WebM) とサイトにある音声 (<g1>Audio only, original</g1>) に埋め込まれ、MP3、Opus、FLAC ファイル、またはライブ ストリームの録画には埋め込まれません。"
@@ -3029,6 +3033,10 @@
   "1c0101659f1e2203": {
    "source": "<g1>Feeds</g1>: the feeds it watches; none ticked, all of them.",
    "text": "<g1>フィード</g1>: 監視するフィード。何もチェックされていない場合、すべてのフィード。"
+  },
+  "1c05fd07f7c0710e": {
+   "source": "The macOS builds are fresh: I haven't tried them on a Mac myself yet, so you'd be among the first. Please <g1>tell me how it went</g1>, good or bad.",
+   "text": "macOS 向けビルドは公開されたばかりです。開発者自身がまだ実機の Mac で試せていないため、最初のテスターのひとりとなります。結果の良し悪しにかかわらず、ぜひ<g1>フィードバックをお寄せください</g1>。"
   },
   "1c1b92458c396a47": {
    "source": "<g1>A folder's files</g1> form a package for each folder, named after it, whose <g2>Save to</g2> keeps the folder's tree (see <g3>Folders</g3>).",
@@ -5218,6 +5226,10 @@
    "source": "<g1><x2/> users</g1><g3><x4/> out of 5, from <x5/> ratings</g3>",
    "text": "<g1><x2/> 人のユーザー</g1><g3><x5/> 件の評価で 5 段階中 <x4/></g3>"
   },
+  "31cc9250c966b250": {
+   "source": "<g1><g2>Windows 7</g2></g1> — the build for Windows 7 SP1: its files, what it needs and what differs there.",
+   "text": "<g1><g2>Windows 7</g2></g1> — Windows 7 SP1 向けビルドのファイル、動作に必要な環境、通常版との違い。"
+  },
   "31cd6fb308737763": {
    "source": "<g1>With WinGet</g1>, Windows' package manager: in a terminal, the first line installs MDM and the second updates it.",
    "text": "<g1>WinGet</g1> (Windows のパッケージ マネージャー) を使用する場合: ターミナルで、最初の行で MDM をインストールし、2 行目で更新します。"
@@ -7386,6 +7398,10 @@
    "source": "Videos keep to the <g1>Speed Limiter</g1>: the limit for one file, a video's own limit (the <g2>Speed Limiter</g2> tab of its progress window), and the limit for all downloads together, which they share with every other download. MDM's own downloader brings them in, so a change applies at once, as for a file.",
    "text": "動画は <g1>速度制限</g1> に従います。1 つのファイルの制限、動画自体の制限 (進行状況ウィンドウの <g2>速度制限</g2> タブ)、および他のすべてのダウンロードと共有される、すべてのダウンロードの合計制限です。MDM 独自のダウンローダーがそれらを取り込むため、ファイルと同様に、変更はすぐに適用されます。"
   },
+  "49735720a0cc2787": {
+   "source": "<g1>On macOS</g1>, the main window gets the theme's title bar and frame the same way, in place of macOS's own: macOS's title and its three coloured buttons are hidden, and MDM draws the theme's bar, buttons and frame across the whole window. The window still moves by its bar and resizes from its edges as any Mac window does, and keeps macOS's shadow; a double-click on the bar does what System Settings → Desktop &amp; Dock says for title bars (zoom, minimize or nothing), and a right-click opens MDM's window menu. macOS rounds every window's corners itself (about 10 points), so a theme's corners can be rounder there but not squarer: a square corner, such as Metro's red Close tile, shows macOS's rounding. The dialogs keep macOS's title bar for now, and Classic, Native and High contrast keep it everywhere.",
+   "text": "<g1>macOS では</g1>、macOS 標準のものの代わりに、メイン ウィンドウにテーマ固有のタイトル バーと枠線が同様に適用されます。macOS のタイトルと 3 つのカラー ボタンは非表示になり、MDM がウィンドウ全体にテーマのバー、ボタン、枠線を描画します。通常の Mac ウィンドウと同様にタイトル バーをドラッグして移動したり、端をドラッグしてサイズを変更したりでき、macOS のシャドウも維持されます。バーをダブルクリックすると、「システム設定」→「デスクトップと Dock」のタイトル バーの設定に応じた動作 (拡大/縮小、しまう、または何もしない) が行われ、右クリックすると MDM のウィンドウ メニューが開きます。macOS 自体がすべてのウィンドウの角を丸める (約 10 ポイント) ため、テーマの角をそれ以上に丸くすることはできても、より四角くすることはできません。Metro の赤い［閉じる］タイルのような四角い角でも、macOS による角丸が表示されます。現在のところダイアログには macOS のタイトル バーがそのまま使用され、「クラシック」、「ネイティブ」、「ハイ コントラスト」ではすべての場所で macOS のタイトル バーが維持されます。"
+  },
   "4979f4438a0093f1": {
    "source": "Help → Keyboard shortcuts shows the Mac's keys on a Mac.",
    "text": "ヘルプ → キーボード ショートカットは、MacではMacのキーを表示します。"
@@ -8557,6 +8573,10 @@
   "555a4d3bfe9da623": {
    "source": "Click <g1>Yes</g1> to delete, or <g2>No</g2> to keep everything.",
    "text": "<g1>はい</g1>をクリックして削除するか、<g2>いいえ</g2>をクリックしてすべてを保持します。"
+  },
+  "556c4d3a8ee69dd8": {
+   "source": "On macOS, MDM can wait in the Mac's menu bar, where a right-click lists downloads with their percentage, and the Dock shows their progress. Linux docks that can draw progress show it too. We haven't tried the macOS builds on a real Mac.",
+   "text": "macOS では、MDM をメニュー バーに常駐させることができます。右クリックで進捗率とともにダウンロード一覧を表示でき、Dock にも進捗状況が反映されます。進捗表示に対応した Linux のドックでも同様に表示されます。なお、macOS 向けビルドは実機の Mac ではまだテストしていません。"
   },
   "557accf0aacea5ac": {
    "source": "Link grabber listing the links of a page in packages, with their names, sizes and whether they are online",
@@ -10902,6 +10922,10 @@
    "source": "100 MiB, 2 MB/s per connection",
    "text": "100 MiB、接続あたり2 MB/秒"
   },
+  "6deb13230172ffe3": {
+   "source": "Up to version 0.5.2, their names end in <x1/>.",
+   "text": "バージョン 0.5.2 までは、ファイル名の末尾が <x1/> となっています。"
+  },
   "6df0c703b2568fa2": {
    "source": "MDM is used by a lot of people every day, and the rules below keep every change reviewable and the app stable for them. Contributions that follow them are very welcome: it's order, not gatekeeping.",
    "text": "MDM は日々多くの人に使われており、以下のルールはすべての変更をレビュー可能にし、アプリの安定性を維持するためのものです。ルールに沿った貢献は大歓迎です。門前払いではなく、秩序を保つためのものです。"
@@ -11505,6 +11529,10 @@
   "73017561887d4ea2": {
    "source": "<g1><x2/><x3/></g1><g4>5 stars:</g4><g5><g6></g6></g5><g7><x8/></g7><g9>Yours</g9>",
    "text": "<g1><x2/><x3/></g1><g4>5 つ星:</g4><g5><g6></g6></g5><g7><x8/></g7><g9>あなたの評価</g9>"
+  },
+  "7309994b2c24f94b": {
+   "source": "MDM runs on Windows 10 and Windows 11 (x64, ARM64 and 32-bit), and on 64-bit Linux (x86-64 and ARM64): see <g1>On Linux</g1>. Builds for macOS are new: see <g2>On a Mac</g2>.",
+   "text": "MDM は Windows 10 および Windows 11 (x64、ARM64、32 ビット)、ならびに 64 ビット Linux (x86-64、ARM64) で動作します。<g1>Linux の場合</g1>をご覧ください。macOS 向けビルドは新しく追加されました。<g2>Mac の場合</g2>をご覧ください。"
   },
   "730e5c154fbc775c": {
    "source": "Select it and click <g1>Resume</g1>.",
@@ -17274,6 +17302,10 @@
    "source": ", <x1/>, <x2/>, <x3/>, <x4/> and <x5/> exit with code 1 when the app answers with an error (the API is off, an unknown action), as they do when the app isn't running.",
    "text": "、<x1/>、<x2/>、<x3/>、<x4/>、<x5/>は、アプリが実行されていない場合と同様に、アプリがエラー（APIがオフ、不明なアクション）で応答するとコード1で終了します。"
   },
+  "ac231484c63c229a": {
+   "source": "While the app is not notarized by Apple (MDM's builds aren't yet), Safari lists the extension only with unsigned extensions allowed: <g1>Settings → Advanced</g1> → <g2>Show features for web developers</g2>, then <g3>Settings → Developer</g3> → <g4>Allow unsigned extensions</g4>. Safari forgets that setting each time it quits.",
+   "text": "アプリが Apple による公証を受けていない間 (MDM のビルドは現在未公証です)、Safari で拡張機能を表示するには未署名の拡張機能を許可する必要があります: <g1>設定 → 詳細</g1> → <g2>Web デベロッパ用の機能を表示</g2>、その後に <g3>設定 → デベロッパ</g3> → <g4>未署名の拡張機能を許可</g4>。Safari を終了するたびに、この設定は無効になります。"
+  },
   "ac2834343b1c4801": {
    "source": "<g1>Exact cut</g1>: starts and ends where you said. It is encoded again, so it takes longer.",
    "text": "<g1>正確な切り出し</g1>: 指定した位置で正確に開始および終了します。再エンコードを行うため、時間がかかります。"
@@ -17301,6 +17333,10 @@
   "ac85d17c17b64879": {
    "source": "The download manager you already know. Rebuilt to be faster.",
    "text": "使い慣れたダウンロードマネージャーを、より速く再構築。"
+  },
+  "ac98cc4af0645118": {
+   "source": "Mister Download Manager (MDM) is a free download manager for Windows, Linux, macOS and Android. It is laid out the way Internet Download Manager users…",
+   "text": "Mister Download Manager (MDM) は、Windows、Linux、macOS、Android 向けの無料のダウンロードマネージャーです。Internet Download Manager のユーザーが使い慣れたレイアウトに…"
   },
   "acac626778255068": {
    "source": "<g1>Audio-only support:</g1> download just a video's sound, as MP3, Opus or FLAC.",
@@ -17689,6 +17725,10 @@
   "b064cf9d46e0dfec": {
    "source": "<g1>Links a site packed</g1> (Click'n'Load) keep the site's packages and names, with their archive password when the site gave one.",
    "text": "<g1>サイトがパックしたリンク</g1> (Click'n'Load) は、サイトのパッケージと名前を保持し、サイトが提供した場合はアーカイブ パスワードも保持します。"
+  },
+  "b069bcacaac1f744": {
+   "source": "MDM runs on Windows 10 and Windows 11 (x64, ARM64 and 32-bit), and on 64-bit Linux (x86-64 and ARM64): see On Linux. Builds for macOS are new: see On a Mac.",
+   "text": "MDM は Windows 10 および Windows 11 (x64、ARM64、32 ビット)、ならびに 64 ビット Linux (x86-64、ARM64) で動作します。「Linux の場合」をご覧ください。macOS 向けビルドは新しく追加されました。「Mac の場合」をご覧ください。"
   },
   "b08e516b19471d83": {
    "source": "<g1>All files and checksums</g1><g2>Version 0.5.2 on GitHub Releases, with SHA256SUMS.txt</g2>",
@@ -19902,6 +19942,10 @@
    "source": "How the pictures come down",
    "text": "画像のダウンロード方法"
   },
+  "c5b4d4ee4f277bbf": {
+   "source": "MDM has a build of its own for Windows 7 SP1, 64-bit and 32-bit, from version 0.6.0: version 0.5.2 and the releases before it have no Windows 7 files. It…",
+   "text": "MDM にはバージョン 0.6.0 から、64 ビットおよび 32 ビットの Windows 7 SP1 向け専用ビルドが用意されています (バージョン 0.5.2 以前のリリースには Windows 7 用ファイルはありません)。動作状況…"
+  },
   "c5ccdbe0fe1e70d0": {
    "source": "checked by its SHA-256 and placed: the list's answer (<x1/>); <x2/> <x3/>, <x4/> <x5/> (sent again from the start)",
    "text": "SHA-256 で検証され、配置されます: リストの応答 (<x1/>); <x2/> <x3/>、<x4/> <x5/> (最初から再送信)"
@@ -20369,6 +20413,10 @@
   "ca67cb26c4c8dabb": {
    "source": "View → Theme changes how MDM looks at once and keeps everything where it was. Pick one of the built-in looks, each with a light and a dark side, or make your own in a text file.",
    "text": "［表示］→［テーマ］で MDM の見た目をすぐに変更でき、すべての要素は元の場所に保たれます。組み込みのテーマから選択するか、テキスト ファイルで独自のテーマを作成できます。各テーマにはライトとダークのモードがあります。"
+  },
+  "ca75488f6a942720": {
+   "source": "Mister Download Manager (MDM) is a free download manager for Windows, Linux, macOS and Android. It is laid out the way Internet Download Manager users expect: a toolbar, categories on the left, one list of downloads and a browser extension that hands downloads to it.",
+   "text": "Mister Download Manager (MDM) は、Windows、Linux、macOS、Android 向けの無料のダウンロードマネージャーです。ツールバー、左側のカテゴリ、1 つのダウンロード一覧、ダウンロードを引き渡すブラウザー拡張機能など、Internet Download Manager のユーザーが使い慣れたレイアウトになっています。"
   },
   "ca7a6b77fb1e5a3c": {
    "source": "strengthens every edge and text colour on top.",
@@ -22901,6 +22949,10 @@
   "e4547be4a1683062": {
    "source": "A menu's separators",
    "text": "メニューの区切り線"
+  },
+  "e4562d348fd3d6c7": {
+   "source": "MDM has a build of its own for <g1>Windows 7 SP1</g1>, 64-bit and 32-bit, <g2>from version 0.6.0</g2>: version 0.5.2 and the releases before it have no Windows 7 files. It was tried on Windows 7 SP1 virtual machines (64-bit in English, 32-bit in French: the window, the notification-area icon, Options, HTTPS downloads, torrents, pause and resume, setup and its uninstaller), not yet on real PCs with their own graphics drivers. If you run Windows 7, you can help: tell me how it went in an <g3>issue</g3>.",
+   "text": "MDM には <g2>バージョン 0.6.0 から</g2>、64 ビット版および 32 ビット版の <g1>Windows 7 SP1</g1> 向け専用ビルドが用意されています (バージョン 0.5.2 以前のリリースには Windows 7 用ファイルはありません)。Windows 7 SP1 の仮想マシン (64 ビット英語版、32 ビットフランス語版: ウィンドウ、通知領域アイコン、「オプション」、HTTPS ダウンロード、トレント、一時停止と再開、セットアップおよびそのアンインストーラー) で動作確認を行っていますが、専用のグラフィック ドライバーを搭載した実機 PC ではまだテストされていません。Windows 7 をお使いの場合は、動作状況を <g3>issue</g3> でお知らせいただけると助かります。"
   },
   "e46980dd87da0c62": {
    "source": "If MDM is running, the command goes to it; if not, MDM starts and carries it out. On macOS and Linux the program has the same name, without <x1/>.",

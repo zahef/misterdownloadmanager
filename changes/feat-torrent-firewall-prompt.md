@@ -1,3 +1,0 @@
-### Added
-
-- **Torrents: MDM asks about Windows Firewall** ([#1663](https://github.com/anefzaoui/misterdownloadmanager/issues/1663)): the first time a torrent starts with incoming connections on, MDM asks whether other peers may connect. **Allow** adds a Windows Firewall rule for MDM's own program only (incoming, TCP and UDP, named "Mister Download Manager") after one administrator prompt; a portable copy's rule names its own path. **Not now** is remembered. **Torrent settings** shows whether the rule is there, with **Allow...** or **Remove rule**, and uninstalling MDM removes it. Windows only.

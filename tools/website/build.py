@@ -179,12 +179,15 @@ def published(tail: str) -> bool:
 
 
 def mac_file(arch: str) -> str:
-    """The .dmg for a Mac with `arch` (arm64, x86_64): one per processor (#25), or the one
-    universal .dmg of a release from before."""
-    universal = f"MisterDownloadManager-{VERSION}-macos-universal-experimental.dmg"
-    if any(a.get("name") == universal for a in LATEST.get("assets", [])):
-        return f"{RELEASE}-macos-universal-experimental.dmg"
-    return f"{RELEASE}-macos-{arch}-experimental.dmg"
+    """The .dmg for a Mac with `arch` (arm64, x86_64): one per processor (#25), named without
+    "-experimental" from version 0.6.0 (tools/installer/build-macos.sh), with it in a release from
+    before, or the one universal .dmg of a release from before that."""
+    names = {a.get("name") for a in LATEST.get("assets", [])}
+    for tail in (f"macos-{arch}.dmg", f"macos-{arch}-experimental.dmg", "macos-universal-experimental.dmg"):
+        if f"MisterDownloadManager-{VERSION}-{tail}" in names:
+            return f"{RELEASE}-{tail}"
+    # The release's list isn't known (offline): the name its version had.
+    return f"{RELEASE}-macos-{arch}" + ("-experimental" if contributors.vparts(VERSION) < contributors.vparts("0.6.0") else "") + ".dmg"
 
 
 def linux_file(ext: str) -> str:
@@ -408,13 +411,32 @@ def crew_lead() -> str:
             f'<svg aria-hidden="true"><use href="#i-github"/></svg><span class="sr-only">{esc(lead["name"])} on GitHub</span></a></p></div>')
 
 
+def platforms_strip() -> str:
+    """The systems MDM runs on, above the maker on the home page: the README's strip
+    (docs/images/platforms.svg, the one source for both), straight on the board in one row, each
+    logo in board text (styles.css .runs-on) with its name under it; on a phone the names are the
+    hover title and screen-reader text. A field: "Runs on" over the row. The names are the
+    systems' own, never translated."""
+    svg = (ROOT / "docs" / "images" / "platforms.svg").read_text(encoding="utf-8")
+    items = re.findall(r'<g transform="translate\([\d.]+,[\d.]+\) scale\([\d.]+\)">(.*?)</g>'
+                       r'<text[^>]*>([^<]+)</text>', svg, re.S)
+    if not items:
+        sys.exit("error: docs/images/platforms.svg: no logo and name pairs found")
+    li = "".join(f'<li title="{esc(name)}"><svg viewBox="0 0 24 24" aria-hidden="true">{paths}</svg>'
+                 f'<span>{esc(name)}</span></li>' for paths, name in items)
+    # translate="no" on the list, a block: sitei18n skips inline elements' (an Arabic "Android"
+    # came through on the name's own span) and their title attributes.
+    return (f'<dl class="runs-on"><div><dt>Runs on</dt>'
+            f'<dd><ul class="runs-on-list" role="list" translate="no">{li}</ul></dd></div></dl>')
+
+
 def crew_pile() -> str:
     """The home page's thanks, on the board beside the hero's label (under the window; after the
     label on a phone): "Made possible by these amazing humans", a row of round photos, overlapping,
     and "+N" for the ones the row has no room for; then the tallies (what they made)."""
     if not CREW:
         board = tallies_board()
-        return f'<div class="parcel-crew">\n          {crew_lead()}\n          {board}\n        </div>'
+        return f'<div class="parcel-crew">\n          {platforms_strip()}\n          {crew_lead()}\n          {board}\n        </div>'
     n = len(CREW)
     shown = max(cap for _, cap in PILE_TIERS)
     # "+N" for each width where the row is full: its count there, and only there.
@@ -423,6 +445,7 @@ def crew_pile() -> str:
                f'<span class="sr-only">Everyone who helped</span></a></li>' if more else "")
     full = " ".join(f"pile-full-{cap}" for _, cap in PILE_TIERS if n > cap)
     return f"""<div class="parcel-crew">
+          {platforms_strip()}
           {crew_lead()}
           <p class="crew-title" id="crew-title">Made possible by these amazing humans</p>
           <ul class="faces pile {full}" style="--face: 44px" role="list" aria-labelledby="crew-title">{"".join(face(p, 44, "/contributors.html") for p in CREW[:shown])}{more_li}</ul>
@@ -1888,6 +1911,10 @@ def build_news() -> None:
         if ver.lower() == "unreleased" or (re.fullmatch(r"[\d.]+", ver) and vparts(ver) > vparts(VERSION)):
             continue
         body = re.sub(r"\]\((docs/[^)]+)\)", lambda x: "](" + doc_link(x.group(1).split("/", 1)[1], ROOT / "docs" / "x.md") + ")", body)
+        # Every other link to a file of the repository (CONTRIBUTING.md, android/README.md...)
+        # goes to its page here when it has one, else to the file on GitHub: the changelog's
+        # relative links have no page of their own on the site.
+        body = re.sub(r"\]\((?![a-z]+:|#|/)([^)\s]+)\)", lambda x: "](" + doc_link(x.group(1), ROOT / "CHANGELOG.md") + ")", body)
         releases.append((ver, date, body))
     trail = [("Home", "/"), ("News", "/news.html")]
     parts = []

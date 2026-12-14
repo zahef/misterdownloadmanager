@@ -647,7 +647,7 @@ fn safari_extension_loads(version: Option<&str>) -> bool {
 }
 
 /// The steps that turn Safari's extension on. It is in the app, but an app Apple has not
-/// notarized (a build of our own, the experimental downloads) has Safari list its extension only
+/// notarized (a build of our own, the release downloads) has Safari list its extension only
 /// while it allows unsigned ones, which it forgets each time it quits.
 pub struct SafariSteps;
 

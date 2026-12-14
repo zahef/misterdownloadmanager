@@ -3,11 +3,11 @@
 [← Back to docs index](README.md)
 
 MDM has a build of its own for **Windows 7 SP1**, 64-bit and 32-bit, **from version 0.6.0**:
-version 0.5.2 and the releases before it have no Windows 7 files. It is **experimental**: it was
+version 0.5.2 and the releases before it have no Windows 7 files. It was
 tried on Windows 7 SP1 virtual machines (64-bit in English, 32-bit in French: the window, the
 notification-area icon, Options, HTTPS downloads, torrents, pause and resume, setup and its
 uninstaller), not yet on real PCs with their own graphics drivers. If you run Windows 7, you can
-help: tell us how it went in an [issue](https://github.com/anefzaoui/misterdownloadmanager/issues).
+help: tell me how it went in an [issue](https://github.com/anefzaoui/misterdownloadmanager/issues).
 
 ## Choose a download
 

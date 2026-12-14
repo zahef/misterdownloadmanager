@@ -250,7 +250,31 @@ begin
   Result := ExpandConstant('{param:relaunch|0}') = '1';
 end;
 
-{ Ask a running MDM to save and quit, and wait up to 15 s for it. }
+{ Whether a process runs Exe. MDM's crash monitor is a second process from the same exe
+  (crash.rs) and holds no mutex, so the main app can be gone while it still runs the file. }
+function ExeRunning(Exe: String): Boolean;
+var
+  Locator, Services, Processes: Variant;
+  Path: String;
+begin
+  Result := False;
+  Path := Exe;
+  { WQL takes a backslash and a quote doubled. }
+  StringChangeEx(Path, '\', '\\', True);
+  StringChangeEx(Path, '''', '''''', True);
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Services := Locator.ConnectServer('.', 'root\cimv2');
+    Processes := Services.ExecQuery(
+      'SELECT ExecutablePath FROM Win32_Process WHERE ExecutablePath = ''' + Path + '''');
+    Result := Processes.Count > 0;
+  except
+    Log(Format('ExeRunning: %s: %s', [Exe, GetExceptionMessage]));
+  end;
+end;
+
+{ Ask a running MDM to save and quit and wait up to 15 s for it (by its mutex); then up to 15 s
+  more for any process still running the exe, its crash monitor included. }
 procedure ExitRunningApp(Exe: String);
 var
   Code, Waited: Integer;
@@ -264,6 +288,13 @@ begin
       Sleep(250);
       Waited := Waited + 250;
     end;
+  end;
+  { The crash monitor leaves up to about 10 s after the app (crashui.rs): its own 15 s. }
+  Waited := 0;
+  while FileExists(Exe) and (Waited < 15000) and ExeRunning(Exe) do
+  begin
+    Sleep(250);
+    Waited := Waited + 250;
   end;
 end;
 

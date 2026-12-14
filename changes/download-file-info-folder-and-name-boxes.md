@@ -1,3 +1,0 @@
-### Changed
-
-- **Download File Info: the folder and the file name in two boxes, and a window that keeps its size** ([#2488](https://github.com/anefzaoui/misterdownloadmanager/issues/2488), in [#2739](https://github.com/anefzaoui/misterdownloadmanager/issues/2739)): **Save to** holds the folder, with the folders saved to before and **...**, and **File name** under it holds the name; a whole path typed in **File name** still works. The window can now be made taller as well as wider, its buttons staying at its bottom, and the next one opens at the size it was left at, for each display scale, never larger than the screen.

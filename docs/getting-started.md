@@ -3,7 +3,7 @@
 [← Back to docs index](README.md)
 
 MDM runs on Windows 10 and Windows 11 (x64, ARM64 and 32-bit), and on 64-bit Linux (x86-64 and
-ARM64): see [On Linux](#on-linux). Builds for macOS are new and still experimental: see
+ARM64): see [On Linux](#on-linux). Builds for macOS are new: see
 [On a Mac](#on-a-mac).
 
 ## Choose a download
@@ -23,7 +23,7 @@ version 0.6.0, each comes for two more kinds of PC too, with the processor in it
 |---|---|
 | `...-setup-arm64.exe`, `...-portable-arm64.zip`, `...-arm64.zip` | **Windows on ARM** (PCs with a Snapdragon or another ARM processor). On Windows 11 the x64 files run there too, translated by Windows, more slowly. The ARM64 setup installed over the x64 one replaces it; your list and settings stay, as they are kept in your profile, not with the program. |
 | `...-setup-x86.exe`, `...-portable-x86.zip`, `...-x86.zip` | **32-bit Windows 10.** Not sure which you have? **Settings → System → About → System type** says it. MDM's own ffmpeg comes with it there too, as on 64-bit Windows ([Video](video.md#yt-dlp-and-ffmpeg)). |
-| `...-setup-win7-x64.exe`, `...-setup-win7-x86.exe` and their zips | **Windows 7 SP1**, 64-bit and 32-bit, from version 0.6.0 (none in 0.5.2): an experimental build of its own, not yet tried on a real Windows 7 PC. See [Windows 7](windows-7.md) for what it needs and what differs there. |
+| `...-setup-win7-x64.exe`, `...-setup-win7-x86.exe` and their zips | **Windows 7 SP1**, 64-bit and 32-bit, from version 0.6.0 (none in 0.5.2): a build of its own, tried on Windows 7 virtual machines, not yet on a real Windows 7 PC. See [Windows 7](windows-7.md) for what it needs and what differs there. |
 
 **Help → Check for updates** updates each copy to the files for its own processor.
 
@@ -131,14 +131,16 @@ find ~/.mozilla ~/.librewolf ~/.config -name com.misterdownloadmanager.host.json
 
 ### On a Mac
 
-The macOS builds are fresh and still experimental: we haven't tried them on a Mac ourselves yet,
+The macOS builds are fresh: I haven't tried them on a Mac myself yet,
 so you'd be among the first. Please
-[tell us how it went](https://github.com/anefzaoui/misterdownloadmanager/issues/new/choose), good or bad.
+[tell me how it went](https://github.com/anefzaoui/misterdownloadmanager/issues/new/choose), good or bad.
 
 | File | What it is |
 |---|---|
-| `...-macos-arm64-experimental.dmg` | For a Mac with Apple Silicon (M1 or later: **Apple menu → About This Mac** shows a *Chip*). Open it and drag Mister Download Manager to Applications. macOS asks before its first start, because the app isn't notarized by Apple: right-click it and choose **Open** (on macOS 15 and later: **System Settings → Privacy & Security → Open Anyway**). |
-| `...-macos-x86_64-experimental.dmg` | The same, for a Mac with an Intel processor (About This Mac shows a *Processor*). |
+| `...-macos-arm64.dmg` | For a Mac with Apple Silicon (M1 or later: **Apple menu → About This Mac** shows a *Chip*). Open it and drag Mister Download Manager to Applications. macOS asks before its first start, because the app isn't notarized by Apple: right-click it and choose **Open** (on macOS 15 and later: **System Settings → Privacy & Security → Open Anyway**). |
+| `...-macos-x86_64.dmg` | The same, for a Mac with an Intel processor (About This Mac shows a *Processor*). |
+
+Up to version 0.5.2, their names end in `-experimental`.
 
 Browser integration is set up by MDM itself at each start (the browsers installed then are found); add the extension as in [Browser integration](browser-integration.md).
 

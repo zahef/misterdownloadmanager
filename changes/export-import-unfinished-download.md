@@ -1,3 +1,0 @@
-### Added
-
-- **Take an unfinished download to another computer** ([#2698](https://github.com/anefzaoui/misterdownloadmanager/issues/2698)): right-click a stopped download → **Export unfinished download...** (or **Tasks → Export → Unfinished download...**) saves its data so far, its address, referrer and file name in one `.mdmpart` file, and **Tasks → Import → Unfinished download...** on another computer saves it into the folder you pick and goes on from the same percentage. Request headers and cookies hold sign-ins, so they go only if you tick them in the export window. A file that changed on the server since starts again from the beginning, said in a message, and a damaged or wrong file is refused with the reason, leaving nothing behind.

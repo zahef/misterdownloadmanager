@@ -926,6 +926,10 @@
    "source": "Some sites want a proxy and the rest don't. Some turn away anything that isn't a browser. Some allow only a few connections. Site rules let you say what to do for each site once, so you stop changing settings back and forth.",
    "text": "تتطلب بعض المواقع وكيلا بينما لا يحتاجه الباقي. ويرفض بعضها أي برنامج ليس مستعرضا. ويسمح بعضها بعدد قليل من الاتصالات فقط. تتيح لك قواعد المواقع تحديد ما يجب فعله لكل موقع مرة واحدة، لتتوقف عن تغيير الإعدادات ذهابا وإيابا."
   },
+  "0872183f3db19c6f": {
+   "source": "<g1>Windows 7 SP1</g1>, 64-bit and 32-bit, from version 0.6.0: a build of its own, tried on Windows 7 virtual machines, not yet on a real Windows 7 PC. See <g2>Windows 7</g2> for what it needs and what differs there.",
+   "text": "<g1>Windows 7 SP1</g1>، إصدارا 64 بت و32 بت، بدءا من الإصدار 0.6.0: نسخة مخصصة، جربت على أجهزة وهمية بنظام Windows 7، ولم تجرب بعد على كمبيوتر حقيقي يعمل بنظام Windows 7. انظر <g2>Windows 7</g2> لمعرفة متطلباته والاختلافات فيه."
+  },
   "08728edcdb0eec03": {
    "source": "They go into a video (MP4, MKV, WebM) and into the sound as the site has it (<g1>Audio only, original</g1>), not into an MP3, Opus or FLAC file, nor into a live stream's recording.",
    "text": "تذهب إلى الفيديو (MP4، MKV، WebM) وإلى الصوت كما هو موجود في الموقع (<g1>صوت فقط، أصلي</g1>)، وليس إلى ملف MP3 أو Opus أو FLAC، ولا إلى تسجيل بث مباشر."
@@ -3233,6 +3237,10 @@
   "1c0101659f1e2203": {
    "source": "<g1>Feeds</g1>: the feeds it watches; none ticked, all of them.",
    "text": "<g1>الموجزات</g1>: الموجزات التي تتابعها القاعدة؛ إذا لم تحدد أي موجز، فستتابعها كلها."
+  },
+  "1c05fd07f7c0710e": {
+   "source": "The macOS builds are fresh: I haven't tried them on a Mac myself yet, so you'd be among the first. Please <g1>tell me how it went</g1>, good or bad.",
+   "text": "نسخ macOS حديثة: لم أجربها بنفسي على جهاز Mac بعد، لذا ستكون من الأوائل. يرجى <g1>إخباري كيف سارت التجربة</g1>، سواء كانت جيدة أم سيئة."
   },
   "1c0bc732aabbe530": {
    "source": "Select the download and press <g1>Shift+Delete</g1> (or right-click it and choose <g2>Remove with files</g2>): MDM asks first, with <g3>Also delete the file from disk</g3> ticked. Click <g4>Yes</g4>. A finished file goes to the Recycle Bin (the Trash on macOS and Linux), so you can still restore it. A plain <g5>Delete</g5> takes the download off the list and keeps the file unless you tick that box.",
@@ -5633,6 +5641,10 @@
   "31cb0ccc424fdf1d": {
    "source": "<g1><x2/> users</g1><g3><x4/> out of 5, from <x5/> ratings</g3>",
    "text": "<g1><x2/> مستخدم</g1><g3><x4/> من 5، من <x5/> تقييم</g3>"
+  },
+  "31cc9250c966b250": {
+   "source": "<g1><g2>Windows 7</g2></g1> — the build for Windows 7 SP1: its files, what it needs and what differs there.",
+   "text": "<g1><g2>Windows 7</g2></g1> — إصدار نظام Windows 7 SP1: ملفاته، ومتطلباته، وما يختلف فيه."
   },
   "31cd6fb308737763": {
    "source": "<g1>With WinGet</g1>, Windows' package manager: in a terminal, the first line installs MDM and the second updates it.",
@@ -8054,6 +8066,10 @@
    "source": "Videos keep to the <g1>Speed Limiter</g1>: the limit for one file, a video's own limit (the <g2>Speed Limiter</g2> tab of its progress window), and the limit for all downloads together, which they share with every other download. MDM's own downloader brings them in, so a change applies at once, as for a file.",
    "text": "تلتزم مقاطع الفيديو بـ<g1>محدد السرعة</g1>: الحد لملف واحد، والحد الخاص بالفيديو (علامة تبويب <g2>محدد السرعة</g2> في نافذة تقدمه)، والحد لجميع التنزيلات معا، والذي تشاركه مع كل تنزيل آخر. يجلبها برنامج تنزيل MDM الخاص به، لذلك يطبق أي تغيير على الفور، كما هو الحال بالنسبة للملف."
   },
+  "49735720a0cc2787": {
+   "source": "<g1>On macOS</g1>, the main window gets the theme's title bar and frame the same way, in place of macOS's own: macOS's title and its three coloured buttons are hidden, and MDM draws the theme's bar, buttons and frame across the whole window. The window still moves by its bar and resizes from its edges as any Mac window does, and keeps macOS's shadow; a double-click on the bar does what System Settings → Desktop &amp; Dock says for title bars (zoom, minimize or nothing), and a right-click opens MDM's window menu. macOS rounds every window's corners itself (about 10 points), so a theme's corners can be rounder there but not squarer: a square corner, such as Metro's red Close tile, shows macOS's rounding. The dialogs keep macOS's title bar for now, and Classic, Native and High contrast keep it everywhere.",
+   "text": "<g1>على macOS</g1>، تأخذ النافذة الرئيسية شريط العنوان وإطار السمة بالطريقة نفسها، بدلا من شريط وإطار macOS الخاصين به: يختفي عنوان macOS وأزراره الملونة الثلاثة، ويرسم MDM شريط السمة وأزرارها وإطارها على النافذة بأكملها. ومع ذلك، لا تزال النافذة تتحرك عبر شريطها ويتغير حجمها من حوافها مثل أي نافذة Mac، ويبقى ظل macOS كما هو؛ ويؤدي النقر المزدوج على الشريط ما يحدد في إعدادات النظام ← سطح المكتب ومبدل التطبيقات لأشرطة العناوين (تكبير، تصغير أو لا شيء)، ويفتح النقر بزر الفأرة الأيمن قائمة نافذة MDM. يدور macOS زوايا كل نافذة بنفسه (نحو 10 نقاط تقريبا)، لذا يمكن لزوايا السمة أن تكون أكثر استدارة هناك ولكن ليس أكثر حدة: فالزاوية المربعة، مثل مربع «إغلاق» الأحمر في Metro، يظهر فيها تدوير macOS. تحتفظ مربعات الحوار بشريط عنوان macOS في الوقت الحالي، كما تحتفظ به سمات «كلاسيكي» و«أصلي» و«تباين عال» في كل مكان."
+  },
   "4979f4438a0093f1": {
    "source": "Help → Keyboard shortcuts shows the Mac's keys on a Mac.",
    "text": "تعليمات → اختصارات لوحة المفاتيح يعرض مفاتيح Mac على أجهزة Mac."
@@ -9309,6 +9325,10 @@
   "555a4d3bfe9da623": {
    "source": "Click <g1>Yes</g1> to delete, or <g2>No</g2> to keep everything.",
    "text": "انقر على <g1>نعم</g1> للحذف، أو <g2>لا</g2> للاحتفاظ بكل شيء."
+  },
+  "556c4d3a8ee69dd8": {
+   "source": "On macOS, MDM can wait in the Mac's menu bar, where a right-click lists downloads with their percentage, and the Dock shows their progress. Linux docks that can draw progress show it too. We haven't tried the macOS builds on a real Mac.",
+   "text": "على نظام macOS، يمكن لـ MDM البقاء في شريط قوائم Mac، حيث يعرض النقر بزر الفأرة الأيمن قائمة بالتنزيلات مع نسبتها المئوية، كما يظهر Dock تقدمها. وتظهر أيضا أشرطة مهام Linux التي تدعم رسم نسبة التقدم ذلك. لم نجرب إصدارات macOS على جهاز Mac حقيقي بعد."
   },
   "557accf0aacea5ac": {
    "source": "Link grabber listing the links of a page in packages, with their names, sizes and whether they are online",
@@ -11874,6 +11894,10 @@
    "source": "100 MiB, 2 MB/s per connection",
    "text": "100 ميبيبايت، 2 ميغابايت/ثانية لكل اتصال"
   },
+  "6deb13230172ffe3": {
+   "source": "Up to version 0.5.2, their names end in <x1/>.",
+   "text": "حتى الإصدار 0.5.2، تنتهي أسماؤها بـ <x1/>."
+  },
   "6df0c703b2568fa2": {
    "source": "MDM is used by a lot of people every day, and the rules below keep every change reviewable and the app stable for them. Contributions that follow them are very welcome: it's order, not gatekeeping.",
    "text": "يستخدم MDM الكثير من الأشخاص يوميا، والقواعد أدناه تبقي كل تغيير قابلا للمراجعة والتطبيق مستقرا لهم. نرحب جدا بالمساهمات التي تتبعها: فالهدف هو النظام، وليس وضع العراقيل."
@@ -12517,6 +12541,10 @@
   "73017561887d4ea2": {
    "source": "<g1><x2/><x3/></g1><g4>5 stars:</g4><g5><g6></g6></g5><g7><x8/></g7><g9>Yours</g9>",
    "text": "<g1><x2/><x3/></g1><g4>5 نجوم:</g4><g5><g6></g6></g5><g7><x8/></g7><g9>تقييمك</g9>"
+  },
+  "7309994b2c24f94b": {
+   "source": "MDM runs on Windows 10 and Windows 11 (x64, ARM64 and 32-bit), and on 64-bit Linux (x86-64 and ARM64): see <g1>On Linux</g1>. Builds for macOS are new: see <g2>On a Mac</g2>.",
+   "text": "يعمل MDM على Windows 10 وWindows 11 (بإصدارات x64 وARM64 و32 بت)، وعلى Linux بإصدار 64 بت (x86-64 وARM64): انظر <g1>على Linux</g1>. نسخ macOS حديثة: انظر <g2>على أجهزة Mac</g2>."
   },
   "730e5c154fbc775c": {
    "source": "Select it and click <g1>Resume</g1>.",
@@ -18766,6 +18794,10 @@
    "source": ", <x1/>, <x2/>, <x3/>, <x4/> and <x5/> exit with code 1 when the app answers with an error (the API is off, an unknown action), as they do when the app isn't running.",
    "text": "، <x1/>، <x2/>، <x3/>، <x4/> و<x5/> تنتهي برمز الخروج 1 عندما يرد التطبيق بخطأ (API متوقف، أو إجراء غير معروف)، كما يحدث عندما لا يكون التطبيق قيد التشغيل."
   },
+  "ac231484c63c229a": {
+   "source": "While the app is not notarized by Apple (MDM's builds aren't yet), Safari lists the extension only with unsigned extensions allowed: <g1>Settings → Advanced</g1> → <g2>Show features for web developers</g2>, then <g3>Settings → Developer</g3> → <g4>Allow unsigned extensions</g4>. Safari forgets that setting each time it quits.",
+   "text": "طالما لم توثق Apple التطبيق (لم توثق إصدارات MDM بعد)، فلن يعرض Safari الإضافة إلا عند السماح بالإضافة غير الموقعة: <g1>الإعدادات → خيارات متقدمة</g1> ← <g2>إظهار ميزات لمطوري الويب</g2>، ثم <g3>الإعدادات → المطور</g3> ← <g4>السماح بالإضافات غير الموقعة</g4>. يلغي Safari هذا الإعداد في كل مرة يغلق فيها."
+  },
   "ac2834343b1c4801": {
    "source": "<g1>Exact cut</g1>: starts and ends where you said. It is encoded again, so it takes longer.",
    "text": "<g1>قص دقيق</g1>: يبدأ وينتهي في المكان الذي حددته بالضبط. يعاد ترميزه، لذا يستغرق وقتا أطول."
@@ -18801,6 +18833,10 @@
   "ac85d17c17b64879": {
    "source": "The download manager you already know. Rebuilt to be faster.",
    "text": "مدير التنزيلات الذي تعرفه بالفعل. أعيد بناؤه ليكون أسرع."
+  },
+  "ac98cc4af0645118": {
+   "source": "Mister Download Manager (MDM) is a free download manager for Windows, Linux, macOS and Android. It is laid out the way Internet Download Manager users…",
+   "text": "برنامج Mister Download Manager (MDM) هو مدير تنزيل مجاني لأنظمة Windows وLinux وmacOS وAndroid. صمم تصميمه بالشكل الذي يتوقعه مستخدمو Internet Download Manager…"
   },
   "acac626778255068": {
    "source": "<g1>Audio-only support:</g1> download just a video's sound, as MP3, Opus or FLAC.",
@@ -19217,6 +19253,10 @@
   "b064cf9d46e0dfec": {
    "source": "<g1>Links a site packed</g1> (Click'n'Load) keep the site's packages and names, with their archive password when the site gave one.",
    "text": "تحافظ <g1>الروابط التي حزمها موقع</g1> (Click'n'Load) على حزم الموقع وأسمائه، مع كلمة مرور الأرشيف الخاصة بها إذا قدمها الموقع."
+  },
+  "b069bcacaac1f744": {
+   "source": "MDM runs on Windows 10 and Windows 11 (x64, ARM64 and 32-bit), and on 64-bit Linux (x86-64 and ARM64): see On Linux. Builds for macOS are new: see On a Mac.",
+   "text": "يعمل MDM على Windows 10 وWindows 11 (بإصدارات x64 وARM64 و32 بت)، وعلى Linux بإصدار 64 بت (x86-64 وARM64): انظر على Linux. نسخ macOS حديثة: انظر على أجهزة Mac."
   },
   "b08e516b19471d83": {
    "source": "<g1>All files and checksums</g1><g2>Version 0.5.2 on GitHub Releases, with SHA256SUMS.txt</g2>",
@@ -21638,6 +21678,10 @@
    "source": "How the pictures come down",
    "text": "كيفية تنزيل الصور"
   },
+  "c5b4d4ee4f277bbf": {
+   "source": "MDM has a build of its own for Windows 7 SP1, 64-bit and 32-bit, from version 0.6.0: version 0.5.2 and the releases before it have no Windows 7 files. It…",
+   "text": "يوفر MDM إصدارا خاصا لنظام Windows 7 SP1، بنواتي 64 بت و32 بت، بدءا من الإصدار 0.6.0: فالإصدار 0.5.2 والإصدارات التي سبقته لا تتضمن ملفات لنظام Windows 7. جرب…"
+  },
   "c5c8bcd83d19e3d2": {
    "source": "Clash, v2rayN and similar programs",
    "text": "Clash وv2rayN والبرامج المماثلة"
@@ -22165,6 +22209,10 @@
   "ca67cb26c4c8dabb": {
    "source": "View → Theme changes how MDM looks at once and keeps everything where it was. Pick one of the built-in looks, each with a light and a dark side, or make your own in a text file.",
    "text": "يغير خيار «عرض» ← «السمة» مظهر MDM فورا، مع الحفاظ على كل شيء في مكانه. اختر أحد المظاهر المدمجة، لكل منها جانب فاتح وآخر داكن، أو أنشئ مظهرك الخاص في ملف نصي."
+  },
+  "ca75488f6a942720": {
+   "source": "Mister Download Manager (MDM) is a free download manager for Windows, Linux, macOS and Android. It is laid out the way Internet Download Manager users expect: a toolbar, categories on the left, one list of downloads and a browser extension that hands downloads to it.",
+   "text": "برنامج Mister Download Manager (MDM) هو مدير تنزيل مجاني لأنظمة Windows وLinux وmacOS وAndroid. صمم تصميمه بالشكل الذي يتوقعه مستخدمو Internet Download Manager: شريط أدوات، وتصنيفات على اليسار، وقائمة تنزيلات واحدة، وملحق للمستعرض يرسل التنزيلات إليه."
   },
   "ca7a6b77fb1e5a3c": {
    "source": "strengthens every edge and text colour on top.",
@@ -24929,6 +24977,10 @@
   "e4547be4a1683062": {
    "source": "A menu's separators",
    "text": "فواصل القائمة"
+  },
+  "e4562d348fd3d6c7": {
+   "source": "MDM has a build of its own for <g1>Windows 7 SP1</g1>, 64-bit and 32-bit, <g2>from version 0.6.0</g2>: version 0.5.2 and the releases before it have no Windows 7 files. It was tried on Windows 7 SP1 virtual machines (64-bit in English, 32-bit in French: the window, the notification-area icon, Options, HTTPS downloads, torrents, pause and resume, setup and its uninstaller), not yet on real PCs with their own graphics drivers. If you run Windows 7, you can help: tell me how it went in an <g3>issue</g3>.",
+   "text": "يوفر MDM إصدارا خاصا لنظام <g1>Windows 7 SP1</g1>، بنواتي 64 بت و32 بت، <g2>بدءا من الإصدار 0.6.0</g2>: فالإصدار 0.5.2 والإصدارات التي سبقته لا تتضمن ملفات لنظام Windows 7. جرب البرنامج على أجهزة وهمية تعمل بنظام Windows 7 SP1 (إصدار 64 بت بالإنجليزية و32 بت بالفرنسية: النافذة، وأيقونة منطقة الإشعارات، و«الخيارات»، وتنزيلات HTTPS، والتورنت، والإيقاف المؤقت والمتابعة، والتثبيت وأداة إزالة التثبيت)، ولم يجرب بعد على أجهزة حقيقية ببرامج تشغيل الرسوميات الخاصة بها. إذا كنت تستخدم Windows 7، فيمكنك المساعدة: أخبرني بتجربتك عبر فتح <g3>issue</g3>."
   },
   "e458a60394441f50": {
    "source": "To keep them inside the file, tick <g1>Put them into the video</g1>. Left unticked, they are saved beside it.",

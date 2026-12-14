@@ -926,6 +926,10 @@
    "source": "Some sites want a proxy and the rest don't. Some turn away anything that isn't a browser. Some allow only a few connections. Site rules let you say what to do for each site once, so you stop changing settings back and forth.",
    "text": "Alguns sites exigem um proxy e os restantes não. Alguns recusam tudo o que não seja um navegador. Outros permitem apenas algumas ligações. As regras de site permitem definir o que fazer para cada site de uma só vez, evitando alternar constantemente entre definições."
   },
+  "0872183f3db19c6f": {
+   "source": "<g1>Windows 7 SP1</g1>, 64-bit and 32-bit, from version 0.6.0: a build of its own, tried on Windows 7 virtual machines, not yet on a real Windows 7 PC. See <g2>Windows 7</g2> for what it needs and what differs there.",
+   "text": "<g1>Windows 7 SP1</g1>, 64 bits e 32 bits, a partir da versão 0.6.0: uma versão própria, testada em máquinas virtuais com Windows 7, mas ainda não num PC real com Windows 7. Consulte <g2>Windows 7</g2> para saber os requisitos e o que muda."
+  },
   "08728edcdb0eec03": {
    "source": "They go into a video (MP4, MKV, WebM) and into the sound as the site has it (<g1>Audio only, original</g1>), not into an MP3, Opus or FLAC file, nor into a live stream's recording.",
    "text": "Vão para um vídeo (MP4, MKV, WebM) e para o som como o site o tem (<g1>Só áudio, original</g1>), não para um ficheiro MP3, Opus ou FLAC, nem para a gravação de uma transmissão em direto."
@@ -3233,6 +3237,10 @@
   "1c0101659f1e2203": {
    "source": "<g1>Feeds</g1>: the feeds it watches; none ticked, all of them.",
    "text": "<g1>Feeds</g1>: os feeds que monitoriza; se nenhum estiver selecionado, todos eles."
+  },
+  "1c05fd07f7c0710e": {
+   "source": "The macOS builds are fresh: I haven't tried them on a Mac myself yet, so you'd be among the first. Please <g1>tell me how it went</g1>, good or bad.",
+   "text": "As versões para macOS são recentes: ainda não as testei pessoalmente num Mac, por isso será dos primeiros a fazê-lo. Por favor, <g1>diga-me como correu</g1>, quer tenha corrido bem ou mal."
   },
   "1c0bc732aabbe530": {
    "source": "Select the download and press <g1>Shift+Delete</g1> (or right-click it and choose <g2>Remove with files</g2>): MDM asks first, with <g3>Also delete the file from disk</g3> ticked. Click <g4>Yes</g4>. A finished file goes to the Recycle Bin (the Trash on macOS and Linux), so you can still restore it. A plain <g5>Delete</g5> takes the download off the list and keeps the file unless you tick that box.",
@@ -5633,6 +5641,10 @@
   "31cb0ccc424fdf1d": {
    "source": "<g1><x2/> users</g1><g3><x4/> out of 5, from <x5/> ratings</g3>",
    "text": "<g1><x2/> utilizadores</g1><g3><x4/> em 5, de <x5/> classificações</g3>"
+  },
+  "31cc9250c966b250": {
+   "source": "<g1><g2>Windows 7</g2></g1> — the build for Windows 7 SP1: its files, what it needs and what differs there.",
+   "text": "<g1><g2>Windows 7</g2></g1> — a versão para o Windows 7 SP1: os respetivos ficheiros, os requisitos e as diferenças existentes."
   },
   "31cd6fb308737763": {
    "source": "<g1>With WinGet</g1>, Windows' package manager: in a terminal, the first line installs MDM and the second updates it.",
@@ -8054,6 +8066,10 @@
    "source": "Videos keep to the <g1>Speed Limiter</g1>: the limit for one file, a video's own limit (the <g2>Speed Limiter</g2> tab of its progress window), and the limit for all downloads together, which they share with every other download. MDM's own downloader brings them in, so a change applies at once, as for a file.",
    "text": "Os vídeos respeitam o <g1>Limitador de Velocidade</g1>: o limite para um ficheiro, o limite próprio de um vídeo (o separador <g2>Limitador de Velocidade</g2> da sua janela de progresso) e o limite para todas as transferências em conjunto, que partilham com todas as outras transferências. O próprio gestor de transferências do MDM encarrega-se de as transferir, por isso uma alteração é aplicada de imediato, como para um ficheiro."
   },
+  "49735720a0cc2787": {
+   "source": "<g1>On macOS</g1>, the main window gets the theme's title bar and frame the same way, in place of macOS's own: macOS's title and its three coloured buttons are hidden, and MDM draws the theme's bar, buttons and frame across the whole window. The window still moves by its bar and resizes from its edges as any Mac window does, and keeps macOS's shadow; a double-click on the bar does what System Settings → Desktop &amp; Dock says for title bars (zoom, minimize or nothing), and a right-click opens MDM's window menu. macOS rounds every window's corners itself (about 10 points), so a theme's corners can be rounder there but not squarer: a square corner, such as Metro's red Close tile, shows macOS's rounding. The dialogs keep macOS's title bar for now, and Classic, Native and High contrast keep it everywhere.",
+   "text": "<g1>No macOS</g1>, a janela principal recebe a barra de título e a moldura do tema da mesma forma, substituindo as do próprio macOS: o título do macOS e os respetivos três botões coloridos são ocultados, e o MDM desenha a barra, os botões e a moldura do tema em toda a janela. A janela continua a mover-se pela barra e a redimensionar-se pelas margens como qualquer janela do Mac, mantendo a sombra do macOS; um duplo clique na barra executa a ação definida em Definições do Sistema → Secretária e Dock para barras de título (ampliar, minimizar ou nada), e um clique com o botão direito do rato abre o menu de janela do MDM. O próprio macOS arredonda os cantos de todas as janelas (cerca de 10 pontos), pelo que os cantos de um tema podem ser mais arredondados, mas não mais retos: um canto reto, como o mosaico vermelho Fechar do tema Metro, apresenta o arredondamento do macOS. As caixas de diálogo mantêm a barra de título do macOS por agora, e os temas Clássico, Nativo e Alto contraste mantêm-na em todo o lado."
+  },
   "4979f4438a0093f1": {
    "source": "Help → Keyboard shortcuts shows the Mac's keys on a Mac.",
    "text": "Ajuda → Atalhos de teclado mostra as teclas do Mac num Mac."
@@ -9309,6 +9325,10 @@
   "555a4d3bfe9da623": {
    "source": "Click <g1>Yes</g1> to delete, or <g2>No</g2> to keep everything.",
    "text": "Clique em <g1>Sim</g1> para eliminar, ou <g2>Não</g2> para manter tudo."
+  },
+  "556c4d3a8ee69dd8": {
+   "source": "On macOS, MDM can wait in the Mac's menu bar, where a right-click lists downloads with their percentage, and the Dock shows their progress. Linux docks that can draw progress show it too. We haven't tried the macOS builds on a real Mac.",
+   "text": "No macOS, o MDM pode ficar na barra de menus do Mac, onde um clique com o botão direito lista as transferências com a respetiva percentagem, e a Dock mostra o progresso. As docas de Linux que suportam a apresentação de progresso também o mostram. Ainda não experimentámos as compilações para macOS num Mac real."
   },
   "557accf0aacea5ac": {
    "source": "Link grabber listing the links of a page in packages, with their names, sizes and whether they are online",
@@ -11878,6 +11898,10 @@
    "source": "100 MiB, 2 MB/s per connection",
    "text": "100 MiB, 2 MB/s por ligação"
   },
+  "6deb13230172ffe3": {
+   "source": "Up to version 0.5.2, their names end in <x1/>.",
+   "text": "Até à versão 0.5.2, os respetivos nomes terminam em <x1/>."
+  },
   "6df0c703b2568fa2": {
    "source": "MDM is used by a lot of people every day, and the rules below keep every change reviewable and the app stable for them. Contributions that follow them are very welcome: it's order, not gatekeeping.",
    "text": "O MDM é utilizado diariamente por muitas pessoas, e as regras abaixo garantem que cada alteração possa ser revista e que a aplicação se mantenha estável para todos. As contribuições que as seguem são muito bem-vindas: trata-se de organização, não de exclusão."
@@ -12521,6 +12545,10 @@
   "73017561887d4ea2": {
    "source": "<g1><x2/><x3/></g1><g4>5 stars:</g4><g5><g6></g6></g5><g7><x8/></g7><g9>Yours</g9>",
    "text": "<g1><x2/><x3/></g1><g4>5 estrelas:</g4><g5><g6></g6></g5><g7><x8/></g7><g9>A sua</g9>"
+  },
+  "7309994b2c24f94b": {
+   "source": "MDM runs on Windows 10 and Windows 11 (x64, ARM64 and 32-bit), and on 64-bit Linux (x86-64 and ARM64): see <g1>On Linux</g1>. Builds for macOS are new: see <g2>On a Mac</g2>.",
+   "text": "O MDM funciona no Windows 10 e Windows 11 (x64, ARM64 e 32 bits), e em Linux de 64 bits (x86-64 e ARM64): consulte <g1>Em Linux</g1>. As versões para macOS são recentes: consulte <g2>Num Mac</g2>."
   },
   "730e5c154fbc775c": {
    "source": "Select it and click <g1>Resume</g1>.",
@@ -18770,6 +18798,10 @@
    "source": ", <x1/>, <x2/>, <x3/>, <x4/> and <x5/> exit with code 1 when the app answers with an error (the API is off, an unknown action), as they do when the app isn't running.",
    "text": ", <x1/>, <x2/>, <x3/>, <x4/> e <x5/> terminam com o código 1 quando a aplicação responde com um erro (a API está desligada ou a ação é desconhecida), tal como acontece quando a aplicação não está em execução."
   },
+  "ac231484c63c229a": {
+   "source": "While the app is not notarized by Apple (MDM's builds aren't yet), Safari lists the extension only with unsigned extensions allowed: <g1>Settings → Advanced</g1> → <g2>Show features for web developers</g2>, then <g3>Settings → Developer</g3> → <g4>Allow unsigned extensions</g4>. Safari forgets that setting each time it quits.",
+   "text": "Enquanto a aplicação não for autenticada pela Apple (as compilações do MDM ainda não o são), o Safari só apresenta a extensão se as extensões não assinadas forem permitidas: <g1>Definições → Avançadas</g1> → <g2>Mostrar funcionalidades para programadores web</g2> e, em seguida, <g3>Definições → Programador</g3> → <g4>Permitir extensões não assinadas</g4>. O Safari repõe esta definição sempre que é fechado."
+  },
   "ac2834343b1c4801": {
    "source": "<g1>Exact cut</g1>: starts and ends where you said. It is encoded again, so it takes longer.",
    "text": "<g1>Corte exato</g1>: começa e termina exatamente onde indicou. Como o vídeo é recodificado, demora mais tempo."
@@ -18805,6 +18837,10 @@
   "ac85d17c17b64879": {
    "source": "The download manager you already know. Rebuilt to be faster.",
    "text": "O gestor de transferências que já conhece. Reconstruído para ser mais rápido."
+  },
+  "ac98cc4af0645118": {
+   "source": "Mister Download Manager (MDM) is a free download manager for Windows, Linux, macOS and Android. It is laid out the way Internet Download Manager users…",
+   "text": "O Mister Download Manager (MDM) é um gestor de transferências gratuito para Windows, Linux, macOS e Android. Tem a organização que os utilizadores do Internet Download Manager…"
   },
   "acac626778255068": {
    "source": "<g1>Audio-only support:</g1> download just a video's sound, as MP3, Opus or FLAC.",
@@ -19221,6 +19257,10 @@
   "b064cf9d46e0dfec": {
    "source": "<g1>Links a site packed</g1> (Click'n'Load) keep the site's packages and names, with their archive password when the site gave one.",
    "text": "As <g1>ligações que um site empacotou</g1> (Click'n'Load) mantêm os pacotes e nomes do site, com a respetiva palavra-passe do arquivo, se o site a forneceu."
+  },
+  "b069bcacaac1f744": {
+   "source": "MDM runs on Windows 10 and Windows 11 (x64, ARM64 and 32-bit), and on 64-bit Linux (x86-64 and ARM64): see On Linux. Builds for macOS are new: see On a Mac.",
+   "text": "O MDM funciona no Windows 10 e Windows 11 (x64, ARM64 e 32 bits), e em Linux de 64 bits (x86-64 e ARM64): consulte Em Linux. As versões para macOS são recentes: consulte Num Mac."
   },
   "b08e516b19471d83": {
    "source": "<g1>All files and checksums</g1><g2>Version 0.5.2 on GitHub Releases, with SHA256SUMS.txt</g2>",
@@ -21642,6 +21682,10 @@
    "source": "How the pictures come down",
    "text": "Como as imagens são transferidas"
   },
+  "c5b4d4ee4f277bbf": {
+   "source": "MDM has a build of its own for Windows 7 SP1, 64-bit and 32-bit, from version 0.6.0: version 0.5.2 and the releases before it have no Windows 7 files. It…",
+   "text": "O MDM tem uma versão própria para o Windows 7 SP1, de 64 bits e 32 bits, a partir da versão 0.6.0: a versão 0.5.2 e os lançamentos anteriores não têm ficheiros para o Windows 7. Foi…"
+  },
   "c5c8bcd83d19e3d2": {
    "source": "Clash, v2rayN and similar programs",
    "text": "Clash, v2rayN e programas semelhantes"
@@ -22169,6 +22213,10 @@
   "ca67cb26c4c8dabb": {
    "source": "View → Theme changes how MDM looks at once and keeps everything where it was. Pick one of the built-in looks, each with a light and a dark side, or make your own in a text file.",
    "text": "Ver → Tema muda o aspeto do MDM de imediato e mantém tudo no mesmo sítio. Escolha um dos visuais incorporados, cada um com um lado claro e um escuro, ou crie o seu próprio num ficheiro de texto."
+  },
+  "ca75488f6a942720": {
+   "source": "Mister Download Manager (MDM) is a free download manager for Windows, Linux, macOS and Android. It is laid out the way Internet Download Manager users expect: a toolbar, categories on the left, one list of downloads and a browser extension that hands downloads to it.",
+   "text": "O Mister Download Manager (MDM) é um gestor de transferências gratuito para Windows, Linux, macOS e Android. Tem a organização que os utilizadores do Internet Download Manager esperam: uma barra de ferramentas, categorias à esquerda, uma lista de transferências e uma extensão de navegador que lhe envia as transferências."
   },
   "ca7a6b77fb1e5a3c": {
    "source": "strengthens every edge and text colour on top.",
@@ -24933,6 +24981,10 @@
   "e4547be4a1683062": {
    "source": "A menu's separators",
    "text": "Os separadores de um menu"
+  },
+  "e4562d348fd3d6c7": {
+   "source": "MDM has a build of its own for <g1>Windows 7 SP1</g1>, 64-bit and 32-bit, <g2>from version 0.6.0</g2>: version 0.5.2 and the releases before it have no Windows 7 files. It was tried on Windows 7 SP1 virtual machines (64-bit in English, 32-bit in French: the window, the notification-area icon, Options, HTTPS downloads, torrents, pause and resume, setup and its uninstaller), not yet on real PCs with their own graphics drivers. If you run Windows 7, you can help: tell me how it went in an <g3>issue</g3>.",
+   "text": "O MDM tem uma versão própria para o <g1>Windows 7 SP1</g1>, de 64 bits e 32 bits, <g2>a partir da versão 0.6.0</g2>: a versão 0.5.2 e os lançamentos anteriores não têm ficheiros para o Windows 7. Foi testado em máquinas virtuais com o Windows 7 SP1 (64 bits em inglês, 32 bits em francês: a janela, o ícone da área de notificação, Opções, transferências HTTPS, torrents, pausa e retoma, o instalador e o respetivo desinstalador), mas ainda não em computadores reais com os seus próprios controladores gráficos. Se utiliza o Windows 7, pode ajudar: conte-me como correu num <g3>relatório de problema</g3>."
   },
   "e458a60394441f50": {
    "source": "To keep them inside the file, tick <g1>Put them into the video</g1>. Left unticked, they are saved beside it.",

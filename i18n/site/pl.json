@@ -858,6 +858,10 @@
    "source": "Some sites want a proxy and the rest don't. Some turn away anything that isn't a browser. Some allow only a few connections. Site rules let you say what to do for each site once, so you stop changing settings back and forth.",
    "text": "Niektóre witryny wymagają serwera proxy, a inne nie. Część odrzuca wszystko, co nie jest przeglądarką. Inne zezwalają tylko na kilka połączeń. Reguły witryn pozwalają określić działanie dla każdej witryny raz, bez ciągłego zmieniania ustawień."
   },
+  "0872183f3db19c6f": {
+   "source": "<g1>Windows 7 SP1</g1>, 64-bit and 32-bit, from version 0.6.0: a build of its own, tried on Windows 7 virtual machines, not yet on a real Windows 7 PC. See <g2>Windows 7</g2> for what it needs and what differs there.",
+   "text": "<g1>Windows 7 SP1</g1>, 64-bitowy i 32-bitowy, od wersji 0.6.0: osobna kompilacja, przetestowana na maszynach wirtualnych z Windows 7, ale jeszcze nie na fizycznym komputerze z Windows 7. Zobacz sekcję <g2>Windows 7</g2>, aby sprawdzić wymagania i różnice."
+  },
   "08728edcdb0eec03": {
    "source": "They go into a video (MP4, MKV, WebM) and into the sound as the site has it (<g1>Audio only, original</g1>), not into an MP3, Opus or FLAC file, nor into a live stream's recording.",
    "text": "Trafiają do wideo (MP4, MKV, WebM) i do dźwięku w takiej formie, w jakiej ma je witryna (<g1>Tylko dźwięk, oryginał</g1>), a nie do pliku MP3, Opus lub FLAC, ani do nagrania transmisji na żywo."
@@ -3025,6 +3029,10 @@
   "1c0101659f1e2203": {
    "source": "<g1>Feeds</g1>: the feeds it watches; none ticked, all of them.",
    "text": "<g1>Kanały</g1>: kanały, które reguła monitoruje. Jeśli żaden nie jest zaznaczony, monitorowane są wszystkie."
+  },
+  "1c05fd07f7c0710e": {
+   "source": "The macOS builds are fresh: I haven't tried them on a Mac myself yet, so you'd be among the first. Please <g1>tell me how it went</g1>, good or bad.",
+   "text": "Kompilacje dla systemu macOS są nowe: sam nie testowałem ich jeszcze na komputerze Mac, więc będziesz wśród pierwszych użytkowników. <g1>Daj mi znać, jak poszło</g1> – bez względu na to, czy dobrze, czy źle."
   },
   "1c1b92458c396a47": {
    "source": "<g1>A folder's files</g1> form a package for each folder, named after it, whose <g2>Save to</g2> keeps the folder's tree (see <g3>Folders</g3>).",
@@ -5213,6 +5221,10 @@
   "31cb0ccc424fdf1d": {
    "source": "<g1><x2/> users</g1><g3><x4/> out of 5, from <x5/> ratings</g3>",
    "text": "<g1><x2/> użytkowników</g1><g3><x4/> na 5, z <x5/> ocen</g3>"
+  },
+  "31cc9250c966b250": {
+   "source": "<g1><g2>Windows 7</g2></g1> — the build for Windows 7 SP1: its files, what it needs and what differs there.",
+   "text": "<g1><g2>Windows 7</g2></g1> — wersja dla Windows 7 SP1: pliki, wymagania i różnice."
   },
   "31cd6fb308737763": {
    "source": "<g1>With WinGet</g1>, Windows' package manager: in a terminal, the first line installs MDM and the second updates it.",
@@ -8558,6 +8570,10 @@
    "source": "Click <g1>Yes</g1> to delete, or <g2>No</g2> to keep everything.",
    "text": "Kliknij <g1>Tak</g1>, aby usunąć, lub <g2>Nie</g2>, aby zachować wszystko."
   },
+  "556c4d3a8ee69dd8": {
+   "source": "On macOS, MDM can wait in the Mac's menu bar, where a right-click lists downloads with their percentage, and the Dock shows their progress. Linux docks that can draw progress show it too. We haven't tried the macOS builds on a real Mac.",
+   "text": "W systemie macOS MDM może czekać na pasku menu, gdzie kliknięcie prawym przyciskiem myszy wyświetla listę pobrań wraz z procentem ukończenia, a Dock pokazuje ich postęp. Doki w systemie Linux obsługujące wyświetlanie postępu również go pokazują. Nie testowaliśmy jeszcze wersji dla systemu macOS na prawdziwym Macu."
+  },
   "557accf0aacea5ac": {
    "source": "Link grabber listing the links of a page in packages, with their names, sizes and whether they are online",
    "text": "Link grabber wyświetlający listę linków ze strony w pakietach, z ich nazwami, rozmiarami i informacją, czy są dostępne online"
@@ -10902,6 +10918,10 @@
    "source": "100 MiB, 2 MB/s per connection",
    "text": "100 MiB, 2 MB/s na połączenie"
   },
+  "6deb13230172ffe3": {
+   "source": "Up to version 0.5.2, their names end in <x1/>.",
+   "text": "Do wersji 0.5.2 włącznie ich nazwy kończą się na <x1/>."
+  },
   "6df0c703b2568fa2": {
    "source": "MDM is used by a lot of people every day, and the rules below keep every change reviewable and the app stable for them. Contributions that follow them are very welcome: it's order, not gatekeeping.",
    "text": "Z programu MDM korzysta codziennie wielu użytkowników, a poniższe zasady pozwalają przejrzeć każdą zmianę i dbają o stabilność aplikacji. Zgłoszenia, które się do nich stosują, są bardzo mile widziane: chodzi o porządek, a nie o utrudnianie współpracy."
@@ -11505,6 +11525,10 @@
   "73017561887d4ea2": {
    "source": "<g1><x2/><x3/></g1><g4>5 stars:</g4><g5><g6></g6></g5><g7><x8/></g7><g9>Yours</g9>",
    "text": "<g1><x2/><x3/></g1><g4>5 gwiazdek:</g4><g5><g6></g6></g5><g7><x8/></g7><g9>Twoja</g9>"
+  },
+  "7309994b2c24f94b": {
+   "source": "MDM runs on Windows 10 and Windows 11 (x64, ARM64 and 32-bit), and on 64-bit Linux (x86-64 and ARM64): see <g1>On Linux</g1>. Builds for macOS are new: see <g2>On a Mac</g2>.",
+   "text": "MDM działa w systemach Windows 10 i Windows 11 (x64, ARM64 i 32-bitowym) oraz w 64-bitowym systemie Linux (x86-64 i ARM64): zobacz <g1>W systemie Linux</g1>. Wersje dla systemu macOS są nowością: zobacz <g2>Na komputerze Mac</g2>."
   },
   "730e5c154fbc775c": {
    "source": "Select it and click <g1>Resume</g1>.",
@@ -17274,6 +17298,10 @@
    "source": ", <x1/>, <x2/>, <x3/>, <x4/> and <x5/> exit with code 1 when the app answers with an error (the API is off, an unknown action), as they do when the app isn't running.",
    "text": ", <x1/>, <x2/>, <x3/>, <x4/> i <x5/> kończą działanie z kodem 1, gdy aplikacja odpowiada błędem (API jest wyłączone, nieznana akcja), tak jak wtedy, gdy aplikacja nie jest uruchomiona."
   },
+  "ac231484c63c229a": {
+   "source": "While the app is not notarized by Apple (MDM's builds aren't yet), Safari lists the extension only with unsigned extensions allowed: <g1>Settings → Advanced</g1> → <g2>Show features for web developers</g2>, then <g3>Settings → Developer</g3> → <g4>Allow unsigned extensions</g4>. Safari forgets that setting each time it quits.",
+   "text": "Dopóki aplikacja nie jest poświadczona notarialnie przez Apple (kompilacje MDM jeszcze nie są), Safari wyświetla rozszerzenie tylko wtedy, gdy włączone są niepodpisane rozszerzenia: <g1>Ustawienia → Zaawansowane</g1> → <g2>Pokazuj funkcje dla programistów stron internetowych</g2>, a następnie <g3>Ustawienia → Programista</g3> → <g4>Pozwalaj na niepodpisane rozszerzenia</g4>. Safari resetuje to ustawienie po każdym zamknięciu przeglądarki."
+  },
   "ac2834343b1c4801": {
    "source": "<g1>Exact cut</g1>: starts and ends where you said. It is encoded again, so it takes longer.",
    "text": "<g1>Dokładne cięcie</g1>: zaczyna się i kończy dokładnie tam, gdzie wskażesz. Wymaga ponownego kodowania, więc trwa dłużej."
@@ -17301,6 +17329,10 @@
   "ac85d17c17b64879": {
    "source": "The download manager you already know. Rebuilt to be faster.",
    "text": "Menedżer pobierania, który już znasz. Stworzony od nowa, by działać szybciej."
+  },
+  "ac98cc4af0645118": {
+   "source": "Mister Download Manager (MDM) is a free download manager for Windows, Linux, macOS and Android. It is laid out the way Internet Download Manager users…",
+   "text": "Mister Download Manager (MDM) to darmowy menedżer pobierania dla systemów Windows, Linux, macOS i Android. Ma układ znany użytkownikom Internet Download Manager…"
   },
   "acac626778255068": {
    "source": "<g1>Audio-only support:</g1> download just a video's sound, as MP3, Opus or FLAC.",
@@ -17689,6 +17721,10 @@
   "b064cf9d46e0dfec": {
    "source": "<g1>Links a site packed</g1> (Click'n'Load) keep the site's packages and names, with their archive password when the site gave one.",
    "text": "<g1>Linki spakowane przez witrynę</g1> (Click'n'Load) zachowują pakiety i nazwy witryny, wraz z hasłem do archiwum, jeśli witryna je podała."
+  },
+  "b069bcacaac1f744": {
+   "source": "MDM runs on Windows 10 and Windows 11 (x64, ARM64 and 32-bit), and on 64-bit Linux (x86-64 and ARM64): see On Linux. Builds for macOS are new: see On a Mac.",
+   "text": "MDM działa w systemach Windows 10 i Windows 11 (x64, ARM64 i 32-bitowym) oraz w 64-bitowym systemie Linux (x86-64 i ARM64): zobacz W systemie Linux. Wersje dla systemu macOS są nowością: zobacz Na komputerze Mac."
   },
   "b08e516b19471d83": {
    "source": "<g1>All files and checksums</g1><g2>Version 0.5.2 on GitHub Releases, with SHA256SUMS.txt</g2>",
@@ -19906,6 +19942,10 @@
    "source": "How the pictures come down",
    "text": "Jak pobierane są zdjęcia"
   },
+  "c5b4d4ee4f277bbf": {
+   "source": "MDM has a build of its own for Windows 7 SP1, 64-bit and 32-bit, from version 0.6.0: version 0.5.2 and the releases before it have no Windows 7 files. It…",
+   "text": "MDM ma osobną kompilację dla systemu Windows 7 SP1, w wersji 64-bitowej i 32-bitowej, począwszy od wersji 0.6.0: wersja 0.5.2 i wcześniejsze wydania nie zawierają plików dla Windows 7. Przetestowano…"
+  },
   "c5ccdbe0fe1e70d0": {
    "source": "checked by its SHA-256 and placed: the list's answer (<x1/>); <x2/> <x3/>, <x4/> <x5/> (sent again from the start)",
    "text": "sprawdzony przez SHA-256 i umieszczony: odpowiedź z listy (<x1/>); <x2/> <x3/>, <x4/> <x5/> (wysłano ponownie od początku)"
@@ -20373,6 +20413,10 @@
   "ca67cb26c4c8dabb": {
    "source": "View → Theme changes how MDM looks at once and keeps everything where it was. Pick one of the built-in looks, each with a light and a dark side, or make your own in a text file.",
    "text": "Opcja Widok → Motyw natychmiast zmienia wygląd MDM, zachowując układ elementów. Wybierz jeden z wbudowanych motywów, każdy z jasną i ciemną wersją, lub stwórz własny w pliku tekstowym."
+  },
+  "ca75488f6a942720": {
+   "source": "Mister Download Manager (MDM) is a free download manager for Windows, Linux, macOS and Android. It is laid out the way Internet Download Manager users expect: a toolbar, categories on the left, one list of downloads and a browser extension that hands downloads to it.",
+   "text": "Mister Download Manager (MDM) to darmowy menedżer pobierania dla systemów Windows, Linux, macOS i Android. Ma układ znany użytkownikom Internet Download Manager: pasek narzędzi, kategorie po lewej stronie, jedną listę pobierania oraz rozszerzenie przeglądarki, które przekazuje mu pobierane pliki."
   },
   "ca7a6b77fb1e5a3c": {
    "source": "strengthens every edge and text colour on top.",
@@ -22905,6 +22949,10 @@
   "e4547be4a1683062": {
    "source": "A menu's separators",
    "text": "Separatory menu"
+  },
+  "e4562d348fd3d6c7": {
+   "source": "MDM has a build of its own for <g1>Windows 7 SP1</g1>, 64-bit and 32-bit, <g2>from version 0.6.0</g2>: version 0.5.2 and the releases before it have no Windows 7 files. It was tried on Windows 7 SP1 virtual machines (64-bit in English, 32-bit in French: the window, the notification-area icon, Options, HTTPS downloads, torrents, pause and resume, setup and its uninstaller), not yet on real PCs with their own graphics drivers. If you run Windows 7, you can help: tell me how it went in an <g3>issue</g3>.",
+   "text": "MDM ma osobną kompilację dla systemu <g1>Windows 7 SP1</g1>, w wersji 64-bitowej i 32-bitowej, <g2>począwszy od wersji 0.6.0</g2>: wersja 0.5.2 i wcześniejsze wydania nie zawierają plików dla Windows 7. Przetestowano ją na maszynach wirtualnych z Windows 7 SP1 (64-bitowej po angielsku, 32-bitowej po francusku: okno, ikona w obszarze powiadomień, Opcje, pobieranie przez HTTPS, torrenty, wstrzymywanie i wznawianie, instalator i deinstalator), lecz jeszcze nie na fizycznych komputerach z ich własnymi sterownikami graficznymi. Jeśli korzystasz z Windows 7, możesz pomóc: opisz swoje wrażenia w <g3>zgłoszeniu (issue)</g3>."
   },
   "e46980dd87da0c62": {
    "source": "If MDM is running, the command goes to it; if not, MDM starts and carries it out. On macOS and Linux the program has the same name, without <x1/>.",

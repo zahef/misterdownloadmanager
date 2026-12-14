@@ -1,3 +1,0 @@
-### Added
-
-- **Mini mode: a small window of the running downloads** ([#2741](https://github.com/anefzaoui/misterdownloadmanager/issues/2741)): **View → Mini mode** or **Mini mode** in the tray icon's menu opens a small window that lists each running download with its progress bar, its share, its speed and the time left, with **Pause** (then **Resume**) and **Cancel**, and stays open while the main window is hidden in the notification area. It opens again where you left it, at its size; it stays on top of other windows unless you untick **Stay on top** in its menu. The tray icon's panel shows each download's share too. See [Mini mode](docs/getting-started.md#mini-mode).

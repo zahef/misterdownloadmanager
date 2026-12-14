@@ -1,4 +1,4 @@
-//! Linux and macOS counterparts of what `win32` does through Windows (macOS's build experimental):
+//! Linux and macOS counterparts of what `win32` does through Windows:
 //! starting with the session, the browsers' host registration, sounds, showing a file in its
 //! folder, and the torrent link handler. Each runs the system's own tool, so nothing here needs
 //! a library; the exceptions are the desktop's dark mode on Linux (D-Bus through zbus, the
@@ -9869,8 +9869,8 @@ pub fn frame_apply(window: crate::chromeapply::Window, f: &crate::chromeapply::F
 
 // ---- The window's frame on macOS (theme API step 9 builds it here) -----------------------------
 
-/// What a macOS window can do with a drawn look's frame (`crate::chromeapply`, theme API step 9,
-/// experimental as the macOS build is): MDM draws the title bar (AppKit's is hidden: no frame of
+/// What a macOS window can do with a drawn look's frame (`crate::chromeapply`, theme API step 9):
+/// MDM draws the title bar (AppKit's is hidden: no frame of
 /// its own to draw), AppKit keeps the window titled, so it still resizes it from its edges, rounds
 /// and shadows it ([`frame_apply`]); the window isn't opaque, so the painter leaves its corners'
 /// outside transparent, and AppKit's shadow follows the window's alpha. A double-click on the bar

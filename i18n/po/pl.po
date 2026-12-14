@@ -653,6 +653,16 @@ msgstr[0] ""
 msgstr[1] ""
 msgstr[2] ""
 
+#. count in searchdlg.rs
+#. torrent search: how many results a source gave ("Internet Archive: 12 results")
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} result"
+msgid_plural "{n} results"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
 #. count in phoneoptions.rs
 #. the phone's Settings → Connection: how many site rules there are
 #. {n} = a number (keep the braces as they are)
@@ -1423,6 +1433,12 @@ msgstr "Dodaj hasło"
 #. the phone's Settings → Site rules: a row that adds a rule for a site
 msgid "Add a rule"
 msgstr "Dodaj regułę"
+
+#. button in searchdlg.rs
+#. torrent search: shows the folder a provider file goes in
+#. the trailing ... means it opens a window: keep it
+msgid "Add a source..."
+msgstr ""
 
 #. message or event log entry in the main window
 #. title of the file dialog of View → Theme → Add a theme file
@@ -2228,6 +2244,11 @@ msgstr "Ponownie poproszono trackery o listę peerów"
 #. the trailing ... means it is still going on: keep it
 msgid "Asking the service..."
 msgstr "Łączenie z usługą..."
+
+#. text in searchdlg.rs
+#. torrent search: the sources are still being asked
+msgid "Asking the sources"
+msgstr ""
 
 #. text in the Options window
 #. Options → Proxy / Socks: Test is running
@@ -3128,12 +3149,13 @@ msgstr "Schowek"
 msgid "Clock:"
 msgstr "Zegar:"
 
-#. text in archtest.rs; text in the Checksum window; text in the main window (menus, toolbar, Categories pane); text in crashui.rs; button in a dialog box; text in a dialog box; button in extension.rs; button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in helpers.rs; button in the download list; text in minimode.rs; button in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in rssdlg.rs; button in setup.rs; button in statswin.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
+#. text in archtest.rs; text in the Checksum window; text in the main window (menus, toolbar, Categories pane); text in crashui.rs; button in a dialog box; text in a dialog box; button in extension.rs; button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in helpers.rs; button in the download list; text in minimode.rs; button in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in rssdlg.rs; button in searchdlg.rs; button in setup.rs; button in statswin.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
 #. both verbs: Verify = check the file now; Close = close the window
 #. tooltip of the × that closes the Categories pane
 #. verb: closes this window
 #. verb: closes the filter box
 #. the phone's browser: a button, close the find bar or a sheet
+#. the dialog's Close button
 #. button that closes the torrent file list window
 #. a window's title-bar button: closes the window
 msgid "Close"
@@ -3955,9 +3977,10 @@ msgstr "Gotowe"
 msgid "Down"
 msgstr "W dół"
 
-#. button in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phonebrowser.rs; text in phonesystem.rs; button in softgl.rs; text in the Download video window
+#. button in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phonebrowser.rs; text in phonesystem.rs; button in searchdlg.rs; button in softgl.rs; text in the Download video window
 #. the phone's browser: the download sheet: a button, download with MDM
 #. the phone's Updates page: open the new version's page to download it
+#. torrent search: opens Add torrent on the chosen result
 msgid "Download"
 msgstr "Pobierz"
 
@@ -7359,6 +7382,13 @@ msgstr "Program Mister Download Manager nie może otworzyć swoich okien: w syst
 msgid "Mister Download Manager can't open its windows: on Windows 7 it needs a graphics driver with OpenGL 2.1 or later, and this computer's has none. Install your graphics card's driver (from its maker or Windows Update), then start Mister Download Manager again.\n\n{details}"
 msgstr "Program Mister Download Manager nie może otworzyć swoich okien: w systemie Windows 7 dostępny jest tylko standard OpenGL, a sterownik graficzny tego komputera nie obsługuje wersji OpenGL 2.1 ani nowszej. Zainstaluj sterownik karty graficznej (ze strony producenta lub za pośrednictwem Windows Update), a następnie uruchom program Mister Download Manager ponownie.\n\n{details}"
 
+#. text in softgl.rs
+#. 32-bit Windows 10 and 11: a system message box (Yes / No) when Mister Download Manager can't draw its windows: no graphics driver it can draw with (a PC without its graphics card's driver, a virtual machine, Remote Desktop), and on 32-bit Windows, Windows' own software renderer can't draw them either; Mesa's software renderer (llvmpipe, keep the name) can draw them instead; {size} = its download's size (e.g. 66.3 MB); {details} = the system's error, in English
+#. {size} = a file size such as "4.2 MB" (keep the braces as they are)
+#. \\n starts a new line: break lines where they fit the translation
+msgid "Mister Download Manager can't open its windows: this computer has no graphics driver it can draw them with, and on 32-bit Windows, Windows' own software renderer can't draw them either.\n\nMesa's software renderer (llvmpipe) can draw them without one. Download it now ({size}, from Mesa's builds on GitHub)? Mister Download Manager then starts again and draws with it.\n\nOr choose No, install your graphics card's driver (from its maker or Windows Update), and start Mister Download Manager again.\n\n{details}"
+msgstr ""
+
 #. text in crashui.rs
 #. crash report window heading: MDM crashed and is gone
 msgid "Mister Download Manager closed unexpectedly"
@@ -7666,9 +7696,10 @@ msgstr "Mjanma"
 msgid "N."
 msgstr "Nr"
 
-#. message or event log entry in the main window; text in filetreeview.rs; text in the Link grabber window; text in phonesystem.rs; text in a download's Properties window; text in settingsnames.rs; text in torrentfiles.rs
+#. message or event log entry in the main window; text in filetreeview.rs; text in the Link grabber window; text in phonesystem.rs; text in a download's Properties window; text in searchdlg.rs; text in settingsnames.rs; text in torrentfiles.rs
 #. the phone's dialog: a queue's name
 #. a request header's name (X-Token), in its form on a phone
+#. torrent search: the results list's columns
 msgid "Name"
 msgstr "Nazwa"
 
@@ -10364,6 +10395,11 @@ msgstr "Harmonogram"
 msgid "Script address"
 msgstr "Adres skryptu"
 
+#. button in searchdlg.rs
+#. torrent search: the button that asks the sources
+msgid "Search"
+msgstr ""
+
 #. text in phone.rs
 #. the hint in the phone's search field
 msgid "Search downloads"
@@ -10374,6 +10410,10 @@ msgstr "Szukaj pobrań"
 #. the phone's browser's settings: the search engine
 msgid "Search engine"
 msgstr "Wyszukiwarka"
+
+#. text in searchdlg.rs
+msgid "Search for:"
+msgstr ""
 
 #. text in phonebrowser.rs
 #. the phone's browser: the address bar's hint
@@ -11115,7 +11155,7 @@ msgstr "Witryny bez przycisku pobierania"
 msgid "Sites:"
 msgstr "Witryny:"
 
-#. text in filetreeview.rs; text in the Link grabber window; text in a download's progress window; text in the Scheduler window
+#. text in filetreeview.rs; text in the Link grabber window; text in a download's progress window; text in the Scheduler window; text in searchdlg.rs
 #. column title: file size
 #. column title: the file's size
 msgid "Size"
@@ -11252,6 +11292,10 @@ msgstr "Ustawienia dźwięku"
 #. tab title: sound settings
 msgid "Sounds"
 msgstr "Dźwięki"
+
+#. text in searchdlg.rs
+msgid "Source"
+msgstr ""
 
 #. link (opens a web page) in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phoneoptions.rs
 msgid "Source code"
@@ -11992,6 +12036,10 @@ msgstr "Adres musi być adresem http(s) lub ftp(s)"
 #. the phone's first start: under "Copy a link, tap Add link"
 msgid "The address you copied is filled in for you."
 msgstr "Skopiowany adres został już wprowadzony."
+
+#. text in search.rs
+msgid "the answer has no results where the provider says"
+msgstr ""
 
 #. text in extracting archives (a download's log, the Archive password window)
 msgid "The archive could not be moved to the Recycle Bin: it was kept"
@@ -13666,6 +13714,11 @@ msgstr "Jutro o {time}"
 msgid "Tonga"
 msgstr "Tonga"
 
+#. message or event log entry in the main window
+#. torrent search: an answer too large to read
+msgid "too large an answer to read"
+msgstr ""
+
 #. text in errors.rs
 msgid "too many redirects"
 msgstr "za dużo przekierowań"
@@ -13718,6 +13771,11 @@ msgstr "Nie można odczytać plików torrent."
 #. Import settings: Torrent settings: the port torrents listen on
 msgid "Torrent port"
 msgstr "Port torrenta"
+
+#. window title in searchdlg.rs
+#. torrent search window: its title
+msgid "Torrent search"
+msgstr ""
 
 #. message or event log entry in the main window; text in phonesettings.rs; window title in the Add torrent window; text in the Add torrent window
 msgid "Torrent settings"
@@ -14014,6 +14072,11 @@ msgstr "Wpisz ten kod na stronie {page} i zezwól MDM; czekam na Ciebie (kod wyg
 #. tooltip of the greyed Find button
 msgid "Type what to find, and tick at least one place to look"
 msgstr "Wpisz, co chcesz znaleźć, i zaznacz co najmniej jedno miejsce do wyszukania"
+
+#. text in searchdlg.rs
+#. torrent search: what to do before anything is searched
+msgid "Type what you are looking for and press Search."
+msgstr ""
 
 #. text in a download's Properties window
 msgid "Type:"
@@ -18934,6 +18997,13 @@ msgstr "Pasek narzędzi"
 msgctxt "menu"
 msgid "Torrent"
 msgstr "Torrent"
+
+#. menu command in the main window
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "Torrent &search..."
+msgstr ""
 
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation

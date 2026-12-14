@@ -922,6 +922,10 @@
    "source": "Some sites want a proxy and the rest don't. Some turn away anything that isn't a browser. Some allow only a few connections. Site rules let you say what to do for each site once, so you stop changing settings back and forth.",
    "text": "有些站点需要代理，其余的则不需要；有些站点拒绝浏览器以外的一切连接；有些站点仅允许极少数连接。站点规则让您可以为每个站点单独配置一次，无需来回更改设置。"
   },
+  "0872183f3db19c6f": {
+   "source": "<g1>Windows 7 SP1</g1>, 64-bit and 32-bit, from version 0.6.0: a build of its own, tried on Windows 7 virtual machines, not yet on a real Windows 7 PC. See <g2>Windows 7</g2> for what it needs and what differs there.",
+   "text": "<g1>Windows 7 SP1</g1>，64 位与 32 位，从 0.6.0 版本起提供独立构建版本；已在 Windows 7 虚拟机上测试，尚未在真实的 Windows 7 电脑上测试。运行需求和差异请参见 <g2>Windows 7</g2>。"
+  },
   "08728edcdb0eec03": {
    "source": "They go into a video (MP4, MKV, WebM) and into the sound as the site has it (<g1>Audio only, original</g1>), not into an MP3, Opus or FLAC file, nor into a live stream's recording.",
    "text": "它们会嵌入到视频（MP4、MKV、WebM）和网站提供的音频（<g1>仅音频，原始</g1>）中，但不会嵌入到 MP3、Opus 或 FLAC 文件中，也不会嵌入到直播录制中。"
@@ -3225,6 +3229,10 @@
   "1c0101659f1e2203": {
    "source": "<g1>Feeds</g1>: the feeds it watches; none ticked, all of them.",
    "text": "<g1>源</g1>：规则适用的源；如果没有勾选任何源，则适用于所有源。"
+  },
+  "1c05fd07f7c0710e": {
+   "source": "The macOS builds are fresh: I haven't tried them on a Mac myself yet, so you'd be among the first. Please <g1>tell me how it went</g1>, good or bad.",
+   "text": "macOS 版本刚刚推出：我本人尚未在 Mac 实体机上进行过测试，因此您将成为首批体验者之一。无论体验好坏，都欢迎<g1>向我反馈使用情况</g1>。"
   },
   "1c0bc732aabbe530": {
    "source": "Select the download and press <g1>Shift+Delete</g1> (or right-click it and choose <g2>Remove with files</g2>): MDM asks first, with <g3>Also delete the file from disk</g3> ticked. Click <g4>Yes</g4>. A finished file goes to the Recycle Bin (the Trash on macOS and Linux), so you can still restore it. A plain <g5>Delete</g5> takes the download off the list and keeps the file unless you tick that box.",
@@ -5613,6 +5621,10 @@
   "31cb0ccc424fdf1d": {
    "source": "<g1><x2/> users</g1><g3><x4/> out of 5, from <x5/> ratings</g3>",
    "text": "<g1><x2/> 用户</g1><g3><x4/>（满分 5 分），来自 <x5/> 条评分</g3>"
+  },
+  "31cc9250c966b250": {
+   "source": "<g1><g2>Windows 7</g2></g1> — the build for Windows 7 SP1: its files, what it needs and what differs there.",
+   "text": "<g1><g2>Windows 7</g2></g1> — 适用于 Windows 7 SP1 的版本：包含的文件、所需组件以及差异说明。"
   },
   "31cd6fb308737763": {
    "source": "<g1>With WinGet</g1>, Windows' package manager: in a terminal, the first line installs MDM and the second updates it.",
@@ -8010,6 +8022,10 @@
    "source": "Videos keep to the <g1>Speed Limiter</g1>: the limit for one file, a video's own limit (the <g2>Speed Limiter</g2> tab of its progress window), and the limit for all downloads together, which they share with every other download. MDM's own downloader brings them in, so a change applies at once, as for a file.",
    "text": "视频会遵守<g1>速度限制器</g1>：单个文件的限制、视频本身的限制（其进度窗口的<g2>速度限制器</g2>选项卡），以及所有下载任务的总限制，它们与其他所有下载任务共享此限制。MDM 自己的下载器会下载它们，因此更改会立即生效，就像对文件一样。"
   },
+  "49735720a0cc2787": {
+   "source": "<g1>On macOS</g1>, the main window gets the theme's title bar and frame the same way, in place of macOS's own: macOS's title and its three coloured buttons are hidden, and MDM draws the theme's bar, buttons and frame across the whole window. The window still moves by its bar and resizes from its edges as any Mac window does, and keeps macOS's shadow; a double-click on the bar does what System Settings → Desktop &amp; Dock says for title bars (zoom, minimize or nothing), and a right-click opens MDM's window menu. macOS rounds every window's corners itself (about 10 points), so a theme's corners can be rounder there but not squarer: a square corner, such as Metro's red Close tile, shows macOS's rounding. The dialogs keep macOS's title bar for now, and Classic, Native and High contrast keep it everywhere.",
+   "text": "<g1>在 macOS 上</g1>，主窗口同样会采用主题的标题栏和边框，以取代 macOS 自带的样式：macOS 的标题及三个彩色按钮会被隐藏，MDM 会在整个窗口上绘制该主题的标题栏、按钮和边框。窗口仍可像普通 Mac 窗口一样通过标题栏拖动并在边缘调整大小，同时保留 macOS 的窗口阴影；双击标题栏会执行“系统设置”→“桌面与程序坞”中针对标题栏设定的操作（缩放、最小化或无操作），右键单击则会打开 MDM 的窗口菜单。macOS 本身会对所有窗口做圆角处理（约 10 点），因此主题的圆角在该系统上可以更圆，但无法更方：方形边角（例如 Metro 的红色“关闭”磁贴）会显出 macOS 的圆角效果。对话框目前仍保留 macOS 的标题栏，而“经典”、“原生”和“高对比度”主题在所有位置均保留原生标题栏。"
+  },
   "4979f4438a0093f1": {
    "source": "Help → Keyboard shortcuts shows the Mac's keys on a Mac.",
    "text": "帮助 → 键盘快捷方式在 Mac 上显示 Mac 的快捷键。"
@@ -9257,6 +9273,10 @@
   "555a4d3bfe9da623": {
    "source": "Click <g1>Yes</g1> to delete, or <g2>No</g2> to keep everything.",
    "text": "单击<g1>是</g1>删除，或<g2>否</g2>保留所有。"
+  },
+  "556c4d3a8ee69dd8": {
+   "source": "On macOS, MDM can wait in the Mac's menu bar, where a right-click lists downloads with their percentage, and the Dock shows their progress. Linux docks that can draw progress show it too. We haven't tried the macOS builds on a real Mac.",
+   "text": "在 macOS 上，MDM 可常驻在 Mac 菜单栏中，右键点击即可列出下载任务及其进度百分比，Dock 栏也会显示下载进度。支持绘制进度的 Linux 停靠栏同样会显示该进度。我们尚未在真实的 Mac 上测试过 macOS 构建版本。"
   },
   "557accf0aacea5ac": {
    "source": "Link grabber listing the links of a page in packages, with their names, sizes and whether they are online",
@@ -11822,6 +11842,10 @@
    "source": "100 MiB, 2 MB/s per connection",
    "text": "100 MiB，每个连接 2 MB/秒"
   },
+  "6deb13230172ffe3": {
+   "source": "Up to version 0.5.2, their names end in <x1/>.",
+   "text": "在 0.5.2 及更早版本中，其名称均以 <x1/> 结尾。"
+  },
   "6df0c703b2568fa2": {
    "source": "MDM is used by a lot of people every day, and the rules below keep every change reviewable and the app stable for them. Contributions that follow them are very welcome: it's order, not gatekeeping.",
    "text": "每天都有许多人在使用 MDM。以下规则可确保每项更改都便于审查，并保证软件运行稳定。非常欢迎遵循这些规则的贡献：这是为了维护秩序，而非设立门槛。"
@@ -12461,6 +12485,10 @@
   "73017561887d4ea2": {
    "source": "<g1><x2/><x3/></g1><g4>5 stars:</g4><g5><g6></g6></g5><g7><x8/></g7><g9>Yours</g9>",
    "text": "<g1><x2/><x3/></g1><g4>5 星：</g4><g5><g6></g6></g5><g7><x8/></g7><g9>您的评分</g9>"
+  },
+  "7309994b2c24f94b": {
+   "source": "MDM runs on Windows 10 and Windows 11 (x64, ARM64 and 32-bit), and on 64-bit Linux (x86-64 and ARM64): see <g1>On Linux</g1>. Builds for macOS are new: see <g2>On a Mac</g2>.",
+   "text": "MDM 可在 Windows 10 和 Windows 11（x64、ARM64 及 32 位）以及 64 位 Linux（x86-64 和 ARM64）上运行：参见<g1>在 Linux 上</g1>。macOS 版本为新增支持：参见<g2>在 Mac 上</g2>。"
   },
   "730e5c154fbc775c": {
    "source": "Select it and click <g1>Resume</g1>.",
@@ -18686,6 +18714,10 @@
    "source": ", <x1/>, <x2/>, <x3/>, <x4/> and <x5/> exit with code 1 when the app answers with an error (the API is off, an unknown action), as they do when the app isn't running.",
    "text": "当应用响应错误（API 已关闭，未知操作）时，<x1/>、<x2/>、<x3/>、<x4/> 和 <x5/> 会以代码 1 退出，就像应用未运行时一样。"
   },
+  "ac231484c63c229a": {
+   "source": "While the app is not notarized by Apple (MDM's builds aren't yet), Safari lists the extension only with unsigned extensions allowed: <g1>Settings → Advanced</g1> → <g2>Show features for web developers</g2>, then <g3>Settings → Developer</g3> → <g4>Allow unsigned extensions</g4>. Safari forgets that setting each time it quits.",
+   "text": "在该应用尚未获得 Apple 公证之前（MDM 的安装包目前尚未公证），Safari 仅在允许未签名扩展时才会列出该扩展：前往 <g1>设置 → 高级</g1> → <g2>显示面向网页开发者的功能</g2>，然后前往 <g3>设置 → 开发者</g3> → <g4>允许未签名的扩展</g4>。Safari 每次退出后都会重置该设置。"
+  },
   "ac2834343b1c4801": {
    "source": "<g1>Exact cut</g1>: starts and ends where you said. It is encoded again, so it takes longer.",
    "text": "<g1>精确截取</g1>：严格按照指定时间起止。由于需要重新编码，耗时会更长。"
@@ -18721,6 +18753,10 @@
   "ac85d17c17b64879": {
    "source": "The download manager you already know. Rebuilt to be faster.",
    "text": "您熟悉的下载管理器，重新打造，速度更快。"
+  },
+  "ac98cc4af0645118": {
+   "source": "Mister Download Manager (MDM) is a free download manager for Windows, Linux, macOS and Android. It is laid out the way Internet Download Manager users…",
+   "text": "Mister Download Manager (MDM) 是一款适用于 Windows、Linux、macOS 和 Android 的免费下载管理器。其布局符合 Internet Download Manager 用户的…"
   },
   "acac626778255068": {
    "source": "<g1>Audio-only support:</g1> download just a video's sound, as MP3, Opus or FLAC.",
@@ -19137,6 +19173,10 @@
   "b064cf9d46e0dfec": {
    "source": "<g1>Links a site packed</g1> (Click'n'Load) keep the site's packages and names, with their archive password when the site gave one.",
    "text": "<g1>网站打包的链接</g1>（Click'n'Load）会保留网站的包和名称，以及网站提供的压缩包密码。"
+  },
+  "b069bcacaac1f744": {
+   "source": "MDM runs on Windows 10 and Windows 11 (x64, ARM64 and 32-bit), and on 64-bit Linux (x86-64 and ARM64): see On Linux. Builds for macOS are new: see On a Mac.",
+   "text": "MDM 可在 Windows 10 和 Windows 11（x64、ARM64 及 32 位）以及 64 位 Linux（x86-64 和 ARM64）上运行：参见“在 Linux 上”。macOS 版本为新增支持：参见“在 Mac 上”。"
   },
   "b08e516b19471d83": {
    "source": "<g1>All files and checksums</g1><g2>Version 0.5.2 on GitHub Releases, with SHA256SUMS.txt</g2>",
@@ -21542,6 +21582,10 @@
    "source": "How the pictures come down",
    "text": "图片下载方式"
   },
+  "c5b4d4ee4f277bbf": {
+   "source": "MDM has a build of its own for Windows 7 SP1, 64-bit and 32-bit, from version 0.6.0: version 0.5.2 and the releases before it have no Windows 7 files. It…",
+   "text": "MDM 从 0.6.0 版本起为 Windows 7 SP1（64 位和 32 位）提供了专用版本：0.5.2 及更早版本不含适用于 Windows 7 的文件。该版本…"
+  },
   "c5c8bcd83d19e3d2": {
    "source": "Clash, v2rayN and similar programs",
    "text": "Clash、v2rayN 及类似程序"
@@ -22065,6 +22109,10 @@
   "ca67cb26c4c8dabb": {
    "source": "View → Theme changes how MDM looks at once and keeps everything where it was. Pick one of the built-in looks, each with a light and a dark side, or make your own in a text file.",
    "text": "“视图”→“主题”可立即改变 MDM 的外观，同时保持所有元素的原有位置。您可以选择内置外观之一，每个都有浅色和深色模式，也可以在文本文件中自行创建。"
+  },
+  "ca75488f6a942720": {
+   "source": "Mister Download Manager (MDM) is a free download manager for Windows, Linux, macOS and Android. It is laid out the way Internet Download Manager users expect: a toolbar, categories on the left, one list of downloads and a browser extension that hands downloads to it.",
+   "text": "Mister Download Manager (MDM) 是一款适用于 Windows、Linux、macOS 和 Android 的免费下载管理器。其布局符合 Internet Download Manager 用户的习惯：顶部工具栏、左侧分类、统一的下载列表，以及可将下载任务自动交由其处理的浏览器扩展。"
   },
   "ca7a6b77fb1e5a3c": {
    "source": "strengthens every edge and text colour on top.",
@@ -24821,6 +24869,10 @@
   "e4547be4a1683062": {
    "source": "A menu's separators",
    "text": "菜单的分隔线"
+  },
+  "e4562d348fd3d6c7": {
+   "source": "MDM has a build of its own for <g1>Windows 7 SP1</g1>, 64-bit and 32-bit, <g2>from version 0.6.0</g2>: version 0.5.2 and the releases before it have no Windows 7 files. It was tried on Windows 7 SP1 virtual machines (64-bit in English, 32-bit in French: the window, the notification-area icon, Options, HTTPS downloads, torrents, pause and resume, setup and its uninstaller), not yet on real PCs with their own graphics drivers. If you run Windows 7, you can help: tell me how it went in an <g3>issue</g3>.",
+   "text": "MDM <g2>从 0.6.0 版本起</g2>为 <g1>Windows 7 SP1</g1>（64 位和 32 位）提供了专用版本：0.5.2 及更早版本不含适用于 Windows 7 的文件。该版本已在 Windows 7 SP1 虚拟机上完成测试（包括 64 位英文版与 32 位法文版：测试了主窗口、通知区域图标、选项、HTTPS 下载、BT 种子、暂停与恢复、安装程序及卸载程序），但尚未在安装了独立显卡驱动的物理机上进行测试。如果您正在使用 Windows 7，欢迎在 <g3>issue</g3> 中反馈使用体验以提供帮助。"
   },
   "e458a60394441f50": {
    "source": "To keep them inside the file, tick <g1>Put them into the video</g1>. Left unticked, they are saved beside it.",

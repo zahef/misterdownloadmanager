@@ -1,3 +1,0 @@
-### Added
-
-- **A playlist's file names from a template** ([#2653](https://github.com/anefzaoui/misterdownloadmanager/issues/2653)): **File names** in the playlist window of **Download video from a page** names each video from fields you put together: its number in the list (`01`, `02`… with as many digits as the list needs, so the files sort in order), its title, channel, upload date and id, with any text between them, such as `{number} - {title}`. **Add a field** adds one, and the line under it shows the first file's name. A field the site doesn't list for a video (YouTube's lists don't give dates) is left out with the text that joins it. The last template is remembered; the title alone stays the default. The command line's `playlist-get` takes it as `--name-template`.

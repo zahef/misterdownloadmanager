@@ -1,3 +1,0 @@
-### Added
-
-- **Browser add-on: Pause on this site** ([#2741](https://github.com/anefzaoui/misterdownloadmanager/issues/2741)): a switch at the top of the toolbar button's popup, **Pause on** the current site, leaves that site's downloads to the browser's own download manager straight away, without reloading the page, for a site that only lets a browser download (a bot check, a one-time link). Its subdomains and the files its pages start elsewhere are paused with it, and the toolbar button shows **II** on that site's tabs. Another click resumes; closing the browser ends the pause too, and the site never goes on MDM's excluded sites.

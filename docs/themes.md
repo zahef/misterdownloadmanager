@@ -260,7 +260,7 @@ does depends on what the session offers, never on the desktop's or the distribut
   change and puts it back once the window manager has settled it, since window managers differ in
   what they keep when a frame or a shadow's margin comes or goes.
 
-**On macOS** (experimental, as the macOS build is), the main window gets the theme's title bar and
+**On macOS**, the main window gets the theme's title bar and
 frame the same way, in place of macOS's own: macOS's title and its three coloured buttons are
 hidden, and MDM draws the theme's bar, buttons and frame across the whole window. The window still
 moves by its bar and resizes from its edges as any Mac window does, and keeps macOS's shadow; a

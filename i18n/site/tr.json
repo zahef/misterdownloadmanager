@@ -858,6 +858,10 @@
    "source": "Some sites want a proxy and the rest don't. Some turn away anything that isn't a browser. Some allow only a few connections. Site rules let you say what to do for each site once, so you stop changing settings back and forth.",
    "text": "Bazı siteler proxy ister, diğerleri istemez. Bazıları tarayıcı dışındaki her şeyi geri çevirir. Bazıları ise yalnızca birkaç bağlantıya izin verir. Site kuralları, her site için ne yapılacağını bir kez belirlemenizi sağlar; böylece ayarları durmadan değiştirmek zorunda kalmazsınız."
   },
+  "0872183f3db19c6f": {
+   "source": "<g1>Windows 7 SP1</g1>, 64-bit and 32-bit, from version 0.6.0: a build of its own, tried on Windows 7 virtual machines, not yet on a real Windows 7 PC. See <g2>Windows 7</g2> for what it needs and what differs there.",
+   "text": "Sürüm 0.6.0'dan itibaren 64-bit ve 32-bit <g1>Windows 7 SP1</g1>: Windows 7 sanal makinelerinde denenmiş, henüz gerçek bir Windows 7 bilgisayarda denenmemiş ayrı bir sürüm. Gereksinimler ve farklılıklar için <g2>Windows 7</g2> bölümüne bakın."
+  },
   "08728edcdb0eec03": {
    "source": "They go into a video (MP4, MKV, WebM) and into the sound as the site has it (<g1>Audio only, original</g1>), not into an MP3, Opus or FLAC file, nor into a live stream's recording.",
    "text": "Bunlar bir videoya (MP4, MKV, WebM) ve sitenin sahip olduğu sese (<g1>Yalnızca ses, orijinal</g1>) gider, ancak bir MP3, Opus veya FLAC dosyasına ya da canlı yayının kaydına gitmez."
@@ -3025,6 +3029,10 @@
   "1c0101659f1e2203": {
    "source": "<g1>Feeds</g1>: the feeds it watches; none ticked, all of them.",
    "text": "<g1>Akışlar</g1>: İzlenecek akışlar. Hiçbiri işaretlenmezse tüm akışlar izlenir."
+  },
+  "1c05fd07f7c0710e": {
+   "source": "The macOS builds are fresh: I haven't tried them on a Mac myself yet, so you'd be among the first. Please <g1>tell me how it went</g1>, good or bad.",
+   "text": "macOS sürümleri henüz yenidir: Kendim henüz bir Mac'te denemedim, bu yüzden ilk deneyenlerden biri siz olacaksınız. İyi veya kötü, lütfen <g1>nasıl çalıştığını bildirin</g1>."
   },
   "1c1b92458c396a47": {
    "source": "<g1>A folder's files</g1> form a package for each folder, named after it, whose <g2>Save to</g2> keeps the folder's tree (see <g3>Folders</g3>).",
@@ -5214,6 +5222,10 @@
    "source": "<g1><x2/> users</g1><g3><x4/> out of 5, from <x5/> ratings</g3>",
    "text": "<g1><x2/> kullanıcı</g1><g3><x5/> değerlendirmeden <x4/> üzerinden 5</g3>"
   },
+  "31cc9250c966b250": {
+   "source": "<g1><g2>Windows 7</g2></g1> — the build for Windows 7 SP1: its files, what it needs and what differs there.",
+   "text": "<g1><g2>Windows 7</g2></g1> — Windows 7 SP1 sürümü: dosyaları, gereksinimleri ve buradaki farklılıklar."
+  },
   "31cd6fb308737763": {
    "source": "<g1>With WinGet</g1>, Windows' package manager: in a terminal, the first line installs MDM and the second updates it.",
    "text": "<g1>WinGet</g1>, Windows' paket yöneticisi ile: bir terminalde, ilk satır MDM'yi kurar ve ikinci satır günceller."
@@ -7386,6 +7398,10 @@
    "source": "Videos keep to the <g1>Speed Limiter</g1>: the limit for one file, a video's own limit (the <g2>Speed Limiter</g2> tab of its progress window), and the limit for all downloads together, which they share with every other download. MDM's own downloader brings them in, so a change applies at once, as for a file.",
    "text": "Videolar <g1>Hız Sınırlayıcı</g1>'ya uyar: tek bir dosya için limit, bir videonun kendi limiti (ilerleme penceresinin <g2>Hız Sınırlayıcı</g2> sekmesi) ve diğer tüm indirmelerle paylaştıkları tüm indirmeler için limit. MDM'nin kendi indiricisi bunları getirir, bu nedenle bir değişiklik, bir dosya için olduğu gibi, hemen uygulanır."
   },
+  "49735720a0cc2787": {
+   "source": "<g1>On macOS</g1>, the main window gets the theme's title bar and frame the same way, in place of macOS's own: macOS's title and its three coloured buttons are hidden, and MDM draws the theme's bar, buttons and frame across the whole window. The window still moves by its bar and resizes from its edges as any Mac window does, and keeps macOS's shadow; a double-click on the bar does what System Settings → Desktop &amp; Dock says for title bars (zoom, minimize or nothing), and a right-click opens MDM's window menu. macOS rounds every window's corners itself (about 10 points), so a theme's corners can be rounder there but not squarer: a square corner, such as Metro's red Close tile, shows macOS's rounding. The dialogs keep macOS's title bar for now, and Classic, Native and High contrast keep it everywhere.",
+   "text": "<g1>macOS'te</g1> ana pencere, macOS'in kendi başlık çubuğu ve çerçevesi yerine temanınkini aynı şekilde alır: macOS'in başlığı ile üç renkli düğmesi gizlenir; MDM ise temanın çubuğunu, düğmelerini ve çerçevesini tüm pencere boyunca çizer. Pencere, her Mac penceresinde olduğu gibi çubuğundan taşınmaya ve kenarlarından boyutlandırılmaya devam eder, ayrıca macOS'in gölgesini korur. Çubuğa çift tıklandığında Sistem Ayarları → Masaüstü ve Dock bölümünde başlık çubukları için belirtilen işlem (büyütme, simge durumuna küçültme veya hiçbir şey) yapılır; sağ tıklandığında ise MDM'nin pencere menüsü açılır. macOS tüm pencerelerin köşelerini kendisi yuvarladığından (yaklaşık 10 nokta), bir temanın köşeleri orada daha yuvarlak olabilir ancak daha köşeli olamaz: Metro temasının kırmızı Kapat kutucuğu gibi köşeli bir kenar, macOS'in yuvarlamasını gösterir. İletişim kutuları şimdilik macOS'in başlık çubuğunu korur; Klasik, Sistem ve Yüksek karşıtlık temaları ise bu çubuğu her yerde korur."
+  },
   "4979f4438a0093f1": {
    "source": "Help → Keyboard shortcuts shows the Mac's keys on a Mac.",
    "text": "Yardım → Klavye kısayolları, Mac'te Mac'e özgü tuşları gösterir."
@@ -8557,6 +8573,10 @@
   "555a4d3bfe9da623": {
    "source": "Click <g1>Yes</g1> to delete, or <g2>No</g2> to keep everything.",
    "text": "Silmek için <g1>Evet</g1>'e, her şeyi korumak için <g2>Hayır</g2>'a tıklayın."
+  },
+  "556c4d3a8ee69dd8": {
+   "source": "On macOS, MDM can wait in the Mac's menu bar, where a right-click lists downloads with their percentage, and the Dock shows their progress. Linux docks that can draw progress show it too. We haven't tried the macOS builds on a real Mac.",
+   "text": "macOS'te MDM, Mac'in menü çubuğunda bekleyebilir; buraya sağ tıklandığında indirmeler yüzdeleriyle listelenir ve Dock bunların ilerleme durumunu gösterir. İlerlemeyi çizebilen Linux dock'ları da bunu gösterir. macOS sürümlerini gerçek bir Mac üzerinde henüz denemedik."
   },
   "557accf0aacea5ac": {
    "source": "Link grabber listing the links of a page in packages, with their names, sizes and whether they are online",
@@ -10902,6 +10922,10 @@
    "source": "100 MiB, 2 MB/s per connection",
    "text": "100 MiB, bağlantı başına 2 MB/s"
   },
+  "6deb13230172ffe3": {
+   "source": "Up to version 0.5.2, their names end in <x1/>.",
+   "text": "Sürüm 0.5.2'ye kadar adları <x1/> ile biter."
+  },
   "6df0c703b2568fa2": {
    "source": "MDM is used by a lot of people every day, and the rules below keep every change reviewable and the app stable for them. Contributions that follow them are very welcome: it's order, not gatekeeping.",
    "text": "MDM her gün birçok kişi tarafından kullanılıyor; aşağıdaki kurallar ise her değişikliğin incelenebilir kalmasını ve uygulamanın kullanıcılar için kararlı çalışmasını sağlıyor. Bu kurallara uyan katkıları memnuniyetle karşılıyoruz: Amaç zorluk çıkarmak değil, düzeni korumaktır."
@@ -11505,6 +11529,10 @@
   "73017561887d4ea2": {
    "source": "<g1><x2/><x3/></g1><g4>5 stars:</g4><g5><g6></g6></g5><g7><x8/></g7><g9>Yours</g9>",
    "text": "<g1><x2/><x3/></g1><g4>5 yıldız:</g4><g5><g6></g6></g5><g7><x8/></g7><g9>Sizin</g9>"
+  },
+  "7309994b2c24f94b": {
+   "source": "MDM runs on Windows 10 and Windows 11 (x64, ARM64 and 32-bit), and on 64-bit Linux (x86-64 and ARM64): see <g1>On Linux</g1>. Builds for macOS are new: see <g2>On a Mac</g2>.",
+   "text": "MDM; Windows 10 ve Windows 11 (x64, ARM64 ve 32-bit) ile 64-bit Linux (x86-64 ve ARM64) üzerinde çalışır: bkz. <g1>Linux'ta</g1>. macOS sürümleri yenidir: bkz. <g2>Mac'te</g2>."
   },
   "730e5c154fbc775c": {
    "source": "Select it and click <g1>Resume</g1>.",
@@ -17274,6 +17302,10 @@
    "source": ", <x1/>, <x2/>, <x3/>, <x4/> and <x5/> exit with code 1 when the app answers with an error (the API is off, an unknown action), as they do when the app isn't running.",
    "text": ", <x1/>, <x2/>, <x3/>, <x4/> ve <x5/>, uygulama hata yanıtı verdiğinde (API kapalı veya bilinmeyen bir eylem) ya da uygulama çalışmadığında 1 çıkış koduyla sonlanır."
   },
+  "ac231484c63c229a": {
+   "source": "While the app is not notarized by Apple (MDM's builds aren't yet), Safari lists the extension only with unsigned extensions allowed: <g1>Settings → Advanced</g1> → <g2>Show features for web developers</g2>, then <g3>Settings → Developer</g3> → <g4>Allow unsigned extensions</g4>. Safari forgets that setting each time it quits.",
+   "text": "Uygulama henüz Apple tarafından onaylanmadığı için (MDM sürümleri henüz onaylı değildir), Safari uzantıyı yalnızca imzasız uzantılara izin verildiğinde listeler: <g1>Ayarlar → İleri Düzey</g1> → <g2>Web geliştiricileri için özellikleri göster</g2>, ardından <g3>Ayarlar → Geliştirici</g3> → <g4>İmzasız uzantılara izin ver</g4>. Safari her kapatıldığında bu ayarı unutur."
+  },
   "ac2834343b1c4801": {
    "source": "<g1>Exact cut</g1>: starts and ends where you said. It is encoded again, so it takes longer.",
    "text": "<g1>Tam kesim</g1>: Belirttiğiniz noktada başlar ve biter. Yeniden kodlandığı için işlem daha uzun sürer."
@@ -17301,6 +17333,10 @@
   "ac85d17c17b64879": {
    "source": "The download manager you already know. Rebuilt to be faster.",
    "text": "Bildiğiniz indirme yöneticisi. Daha hızlı olacak şekilde yeniden geliştirildi."
+  },
+  "ac98cc4af0645118": {
+   "source": "Mister Download Manager (MDM) is a free download manager for Windows, Linux, macOS and Android. It is laid out the way Internet Download Manager users…",
+   "text": "Mister Download Manager (MDM); Windows, Linux, macOS ve Android için ücretsiz bir indirme yöneticisidir. Internet Download Manager kullanıcılarının alıştığı şekilde…"
   },
   "acac626778255068": {
    "source": "<g1>Audio-only support:</g1> download just a video's sound, as MP3, Opus or FLAC.",
@@ -17689,6 +17725,10 @@
   "b064cf9d46e0dfec": {
    "source": "<g1>Links a site packed</g1> (Click'n'Load) keep the site's packages and names, with their archive password when the site gave one.",
    "text": "<g1>Bir sitenin paketlediği bağlantılar</g1> (Click'n'Load), sitenin paketlerini ve adlarını, site bir parola verdiyse arşiv parolasıyla birlikte tutar."
+  },
+  "b069bcacaac1f744": {
+   "source": "MDM runs on Windows 10 and Windows 11 (x64, ARM64 and 32-bit), and on 64-bit Linux (x86-64 and ARM64): see On Linux. Builds for macOS are new: see On a Mac.",
+   "text": "MDM; Windows 10 ve Windows 11 (x64, ARM64 ve 32-bit) ile 64-bit Linux (x86-64 ve ARM64) üzerinde çalışır: bkz. Linux'ta. macOS sürümleri yenidir: bkz. Mac'te."
   },
   "b08e516b19471d83": {
    "source": "<g1>All files and checksums</g1><g2>Version 0.5.2 on GitHub Releases, with SHA256SUMS.txt</g2>",
@@ -19906,6 +19946,10 @@
    "source": "How the pictures come down",
    "text": "Resimler nasıl indirilir"
   },
+  "c5b4d4ee4f277bbf": {
+   "source": "MDM has a build of its own for Windows 7 SP1, 64-bit and 32-bit, from version 0.6.0: version 0.5.2 and the releases before it have no Windows 7 files. It…",
+   "text": "MDM, 0.6.0 sürümünden itibaren 64 bit ve 32 bit Windows 7 SP1 için ayrı bir yapıya sahiptir: 0.5.2 sürümünde ve önceki sürümlerde Windows 7 dosyaları bulunmaz. Sanal…"
+  },
   "c5ccdbe0fe1e70d0": {
    "source": "checked by its SHA-256 and placed: the list's answer (<x1/>); <x2/> <x3/>, <x4/> <x5/> (sent again from the start)",
    "text": "SHA-256 ile denetlenir ve yerleştirilir: listenin yanıtı (<x1/>); <x2/> <x3/>, <x4/> <x5/> (baştan tekrar gönderildi)"
@@ -20373,6 +20417,10 @@
   "ca67cb26c4c8dabb": {
    "source": "View → Theme changes how MDM looks at once and keeps everything where it was. Pick one of the built-in looks, each with a light and a dark side, or make your own in a text file.",
    "text": "Görünüm → Tema, MDM'nin görünümünü anında değiştirir ve her şeyi yerli yerinde tutar. Yerleşik görünümlerden birini seçin, her birinin açık ve koyu tarafı vardır veya kendi temanızı bir metin dosyasında oluşturun."
+  },
+  "ca75488f6a942720": {
+   "source": "Mister Download Manager (MDM) is a free download manager for Windows, Linux, macOS and Android. It is laid out the way Internet Download Manager users expect: a toolbar, categories on the left, one list of downloads and a browser extension that hands downloads to it.",
+   "text": "Mister Download Manager (MDM); Windows, Linux, macOS ve Android için ücretsiz bir indirme yöneticisidir. Internet Download Manager kullanıcılarının alıştığı şekilde düzenlenmiştir: bir araç çubuğu, solda kategoriler, tek bir indirme listesi ve indirmeleri programa aktaran bir tarayıcı uzantısı."
   },
   "ca7a6b77fb1e5a3c": {
    "source": "strengthens every edge and text colour on top.",
@@ -22905,6 +22953,10 @@
   "e4547be4a1683062": {
    "source": "A menu's separators",
    "text": "Bir menünün ayırıcıları"
+  },
+  "e4562d348fd3d6c7": {
+   "source": "MDM has a build of its own for <g1>Windows 7 SP1</g1>, 64-bit and 32-bit, <g2>from version 0.6.0</g2>: version 0.5.2 and the releases before it have no Windows 7 files. It was tried on Windows 7 SP1 virtual machines (64-bit in English, 32-bit in French: the window, the notification-area icon, Options, HTTPS downloads, torrents, pause and resume, setup and its uninstaller), not yet on real PCs with their own graphics drivers. If you run Windows 7, you can help: tell me how it went in an <g3>issue</g3>.",
+   "text": "MDM, <g2>0.6.0 sürümünden itibaren</g2> 64 bit ve 32 bit <g1>Windows 7 SP1</g1> için ayrı bir yapıya sahiptir: 0.5.2 sürümünde ve önceki sürümlerde Windows 7 dosyaları bulunmaz. Windows 7 SP1 sanal makinelerinde (İngilizce 64 bit, Fransızca 32 bit: pencere, bildirim alanı simgesi, Seçenekler, HTTPS indirmeleri, torrent'ler, duraklatma ve sürdürme, kurulum ve kaldırıcı) denendi; kendi grafik sürücülerine sahip gerçek bilgisayarlarda henüz test edilmedi. Windows 7 kullanıyorsanız yardımcı olabilirsiniz: bir <g3>sorun kaydı</g3> açarak nasıl çalıştığını bildirin."
   },
   "e46980dd87da0c62": {
    "source": "If MDM is running, the command goes to it; if not, MDM starts and carries it out. On macOS and Linux the program has the same name, without <x1/>.",

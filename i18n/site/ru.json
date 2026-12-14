@@ -926,6 +926,10 @@
    "source": "Some sites want a proxy and the rest don't. Some turn away anything that isn't a browser. Some allow only a few connections. Site rules let you say what to do for each site once, so you stop changing settings back and forth.",
    "text": "Некоторым сайтам нужен прокси, а другим нет. Некоторые отклоняют любые запросы не от браузеров. Некоторые разрешают лишь несколько подключений. Правила для сайтов позволяют настроить поведение для каждого сайта один раз, чтобы вам не приходилось постоянно менять параметры туда и обратно."
   },
+  "0872183f3db19c6f": {
+   "source": "<g1>Windows 7 SP1</g1>, 64-bit and 32-bit, from version 0.6.0: a build of its own, tried on Windows 7 virtual machines, not yet on a real Windows 7 PC. See <g2>Windows 7</g2> for what it needs and what differs there.",
+   "text": "<g1>Windows 7 SP1</g1>, 64- и 32-разрядная, начиная с версии 0.6.0: отдельная сборка, протестированная на виртуальных машинах с Windows 7, но пока не на реальном ПК с Windows 7. Требования и отличия описаны в разделе <g2>Windows 7</g2>."
+  },
   "08728edcdb0eec03": {
    "source": "They go into a video (MP4, MKV, WebM) and into the sound as the site has it (<g1>Audio only, original</g1>), not into an MP3, Opus or FLAC file, nor into a live stream's recording.",
    "text": "Они встраиваются в видео (MP4, MKV, WebM) и в звук в том виде, в каком он есть на сайте (<g1>Только аудио, оригинал</g1>), но не в файл MP3, Opus или FLAC, а также не в запись прямой трансляции."
@@ -3233,6 +3237,10 @@
   "1c0101659f1e2203": {
    "source": "<g1>Feeds</g1>: the feeds it watches; none ticked, all of them.",
    "text": "<g1>Ленты</g1>: отслеживаемые ленты; если ни одна не отмечена, то все."
+  },
+  "1c05fd07f7c0710e": {
+   "source": "The macOS builds are fresh: I haven't tried them on a Mac myself yet, so you'd be among the first. Please <g1>tell me how it went</g1>, good or bad.",
+   "text": "Сборки для macOS совсем новые: я сам ещё не тестировал их на Mac, поэтому вы будете в числе первых. Пожалуйста, <g1>напишите, как всё прошло</g1> — успешно или нет."
   },
   "1c0bc732aabbe530": {
    "source": "Select the download and press <g1>Shift+Delete</g1> (or right-click it and choose <g2>Remove with files</g2>): MDM asks first, with <g3>Also delete the file from disk</g3> ticked. Click <g4>Yes</g4>. A finished file goes to the Recycle Bin (the Trash on macOS and Linux), so you can still restore it. A plain <g5>Delete</g5> takes the download off the list and keeps the file unless you tick that box.",
@@ -5633,6 +5641,10 @@
   "31cb0ccc424fdf1d": {
    "source": "<g1><x2/> users</g1><g3><x4/> out of 5, from <x5/> ratings</g3>",
    "text": "<g1><x2/> пользователей</g1><g3><x4/> из 5, на основе <x5/> оценок</g3>"
+  },
+  "31cc9250c966b250": {
+   "source": "<g1><g2>Windows 7</g2></g1> — the build for Windows 7 SP1: its files, what it needs and what differs there.",
+   "text": "<g1><g2>Windows 7</g2></g1> — сборка для Windows 7 SP1: файлы, требования и отличия."
   },
   "31cd6fb308737763": {
    "source": "<g1>With WinGet</g1>, Windows' package manager: in a terminal, the first line installs MDM and the second updates it.",
@@ -8054,6 +8066,10 @@
    "source": "Videos keep to the <g1>Speed Limiter</g1>: the limit for one file, a video's own limit (the <g2>Speed Limiter</g2> tab of its progress window), and the limit for all downloads together, which they share with every other download. MDM's own downloader brings them in, so a change applies at once, as for a file.",
    "text": "Видео соблюдают <g1>Ограничитель скорости</g1>: ограничение для одного файла, собственное ограничение видео (вкладка <g2>Ограничитель скорости</g2> в окне хода выполнения) и общее ограничение для всех загрузок, которое они разделяют со всеми другими загрузками. Собственный загрузчик MDM скачивает их, поэтому изменение применяется немедленно, как для файла."
   },
+  "49735720a0cc2787": {
+   "source": "<g1>On macOS</g1>, the main window gets the theme's title bar and frame the same way, in place of macOS's own: macOS's title and its three coloured buttons are hidden, and MDM draws the theme's bar, buttons and frame across the whole window. The window still moves by its bar and resizes from its edges as any Mac window does, and keeps macOS's shadow; a double-click on the bar does what System Settings → Desktop &amp; Dock says for title bars (zoom, minimize or nothing), and a right-click opens MDM's window menu. macOS rounds every window's corners itself (about 10 points), so a theme's corners can be rounder there but not squarer: a square corner, such as Metro's red Close tile, shows macOS's rounding. The dialogs keep macOS's title bar for now, and Classic, Native and High contrast keep it everywhere.",
+   "text": "<g1>В macOS</g1> главное окно аналогичным образом получает заголовок и рамку темы вместо стандартных элементов macOS: заголовок macOS и три цветные кнопки скрываются, а MDM отрисовывает заголовок, кнопки и рамку темы по всей площади окна. Окно по-прежнему перемещается за заголовок и меняет размер за края, как любое окно Mac, сохраняя при этом тень macOS; двойной клик по заголовку выполняет действие, заданное в меню «Системные настройки» → «Рабочий стол и Dock» для заголовков (масштабирование, сворачивание или ничего), а правый клик открывает оконное меню MDM. macOS сама скругляет углы всех окон (примерно на 10 пунктов), поэтому в ней углы темы могут быть более круглыми, но не абсолютно прямыми: у прямых углов, таких как красная плитка «Закрыть» в теме Metro, будет видно скругление macOS. В диалоговых окнах заголовок macOS пока сохраняется, а темы «Классический», «Системная» и «Контрастная» используют его везде."
+  },
   "4979f4438a0093f1": {
    "source": "Help → Keyboard shortcuts shows the Mac's keys on a Mac.",
    "text": "Справка → Сочетания клавиш показывает сочетания клавиш для Mac на компьютерах Mac."
@@ -9309,6 +9325,10 @@
   "555a4d3bfe9da623": {
    "source": "Click <g1>Yes</g1> to delete, or <g2>No</g2> to keep everything.",
    "text": "Нажмите <g1>Да</g1>, чтобы удалить загрузки, или <g2>Нет</g2>, чтобы оставить их."
+  },
+  "556c4d3a8ee69dd8": {
+   "source": "On macOS, MDM can wait in the Mac's menu bar, where a right-click lists downloads with their percentage, and the Dock shows their progress. Linux docks that can draw progress show it too. We haven't tried the macOS builds on a real Mac.",
+   "text": "В macOS MDM может находиться в строке меню: правый клик открывает список загрузок с процентами выполнения, а значок в Dock показывает ход процесса. Доки Linux с поддержкой этой функции также отображают индикатор загрузки. Мы еще не проверяли сборки для macOS на настоящем Mac."
   },
   "557accf0aacea5ac": {
    "source": "Link grabber listing the links of a page in packages, with their names, sizes and whether they are online",
@@ -11878,6 +11898,10 @@
    "source": "100 MiB, 2 MB/s per connection",
    "text": "100 МиБ, 2 МБ/с на соединение"
   },
+  "6deb13230172ffe3": {
+   "source": "Up to version 0.5.2, their names end in <x1/>.",
+   "text": "Вплоть до версии 0.5.2 их имена заканчиваются на <x1/>."
+  },
   "6df0c703b2568fa2": {
    "source": "MDM is used by a lot of people every day, and the rules below keep every change reviewable and the app stable for them. Contributions that follow them are very welcome: it's order, not gatekeeping.",
    "text": "Программой MDM ежедневно пользуется множество людей. Приведённые ниже правила помогают проверять каждое изменение и сохранять стабильность приложения. Мы всегда рады вкладу, подготовленному по этим правилам: это порядок, а не барьеры."
@@ -12521,6 +12545,10 @@
   "73017561887d4ea2": {
    "source": "<g1><x2/><x3/></g1><g4>5 stars:</g4><g5><g6></g6></g5><g7><x8/></g7><g9>Yours</g9>",
    "text": "<g1><x2/><x3/></g1><g4>5 звёзд:</g4><g5><g6></g6></g5><g7><x8/></g7><g9>Ваша</g9>"
+  },
+  "7309994b2c24f94b": {
+   "source": "MDM runs on Windows 10 and Windows 11 (x64, ARM64 and 32-bit), and on 64-bit Linux (x86-64 and ARM64): see <g1>On Linux</g1>. Builds for macOS are new: see <g2>On a Mac</g2>.",
+   "text": "MDM работает в Windows 10 и Windows 11 (x64, ARM64 и 32-разрядных), а также в 64-разрядных версиях Linux (x86-64 и ARM64): см. раздел <g1>В Linux</g1>. Сборки для macOS появились недавно: см. раздел <g2>На Mac</g2>."
   },
   "730e5c154fbc775c": {
    "source": "Select it and click <g1>Resume</g1>.",
@@ -18770,6 +18798,10 @@
    "source": ", <x1/>, <x2/>, <x3/>, <x4/> and <x5/> exit with code 1 when the app answers with an error (the API is off, an unknown action), as they do when the app isn't running.",
    "text": ", <x1/>, <x2/>, <x3/>, <x4/> и <x5/> завершаются с кодом 1, когда приложение отвечает ошибкой (API отключён, неизвестное действие), как и в случае, когда приложение не запущено."
   },
+  "ac231484c63c229a": {
+   "source": "While the app is not notarized by Apple (MDM's builds aren't yet), Safari lists the extension only with unsigned extensions allowed: <g1>Settings → Advanced</g1> → <g2>Show features for web developers</g2>, then <g3>Settings → Developer</g3> → <g4>Allow unsigned extensions</g4>. Safari forgets that setting each time it quits.",
+   "text": "Пока приложение не нотариализовано Apple (сборки MDM пока не имеют нотаризации), Safari показывает расширение, только если разрешены неподписанные расширения: <g1>Настройки → Дополнения</g1> → <g2>Показать функции для веб-разработчиков</g2>, затем <g3>Настройки → Разработка</g3> → <g4>Разрешить неподписанные расширения</g4>. Safari сбрасывает этот параметр при каждом закрытии."
+  },
   "ac2834343b1c4801": {
    "source": "<g1>Exact cut</g1>: starts and ends where you said. It is encoded again, so it takes longer.",
    "text": "<g1>Точная нарезка</g1>: начинается и заканчивается точно в указанное время. Видео перекодируется заново, поэтому процесс занимает больше времени."
@@ -18805,6 +18837,10 @@
   "ac85d17c17b64879": {
    "source": "The download manager you already know. Rebuilt to be faster.",
    "text": "Менеджер загрузок, который вы уже знаете. Переработан, чтобы быть быстрее."
+  },
+  "ac98cc4af0645118": {
+   "source": "Mister Download Manager (MDM) is a free download manager for Windows, Linux, macOS and Android. It is laid out the way Internet Download Manager users…",
+   "text": "Mister Download Manager (MDM) — это бесплатный менеджер загрузок для Windows, Linux, macOS и Android. Его интерфейс привычен пользователям Internet Download Manager…"
   },
   "acac626778255068": {
    "source": "<g1>Audio-only support:</g1> download just a video's sound, as MP3, Opus or FLAC.",
@@ -19221,6 +19257,10 @@
   "b064cf9d46e0dfec": {
    "source": "<g1>Links a site packed</g1> (Click'n'Load) keep the site's packages and names, with their archive password when the site gave one.",
    "text": "<g1>Ссылки, упакованные сайтом</g1> (Click'n'Load), сохраняют пакеты и имена сайта, а также пароль архива, если сайт его предоставил."
+  },
+  "b069bcacaac1f744": {
+   "source": "MDM runs on Windows 10 and Windows 11 (x64, ARM64 and 32-bit), and on 64-bit Linux (x86-64 and ARM64): see On Linux. Builds for macOS are new: see On a Mac.",
+   "text": "MDM работает в Windows 10 и Windows 11 (x64, ARM64 и 32-разрядных), а также в 64-разрядных версиях Linux (x86-64 и ARM64): см. раздел «В Linux». Сборки для macOS появились недавно: см. раздел «На Mac»."
   },
   "b08e516b19471d83": {
    "source": "<g1>All files and checksums</g1><g2>Version 0.5.2 on GitHub Releases, with SHA256SUMS.txt</g2>",
@@ -21642,6 +21682,10 @@
    "source": "How the pictures come down",
    "text": "Как загружаются изображения"
   },
+  "c5b4d4ee4f277bbf": {
+   "source": "MDM has a build of its own for Windows 7 SP1, 64-bit and 32-bit, from version 0.6.0: version 0.5.2 and the releases before it have no Windows 7 files. It…",
+   "text": "Для Windows 7 SP1 (64- и 32-разрядных версий) у MDM есть отдельная сборка, начиная с версии 0.6.0: в версии 0.5.2 и более ранних выпусках файлов для Windows 7 нет. Программа…"
+  },
   "c5c8bcd83d19e3d2": {
    "source": "Clash, v2rayN and similar programs",
    "text": "Clash, v2rayN и аналогичные программы"
@@ -22169,6 +22213,10 @@
   "ca67cb26c4c8dabb": {
    "source": "View → Theme changes how MDM looks at once and keeps everything where it was. Pick one of the built-in looks, each with a light and a dark side, or make your own in a text file.",
    "text": "Пункт меню Вид → Тема мгновенно меняет внешний вид MDM, сохраняя при этом расположение всех элементов. Выберите один из встроенных стилей, каждый из которых имеет светлую и тёмную стороны, или создайте свой собственный в текстовом файле."
+  },
+  "ca75488f6a942720": {
+   "source": "Mister Download Manager (MDM) is a free download manager for Windows, Linux, macOS and Android. It is laid out the way Internet Download Manager users expect: a toolbar, categories on the left, one list of downloads and a browser extension that hands downloads to it.",
+   "text": "Mister Download Manager (MDM) — это бесплатный менеджер загрузок для Windows, Linux, macOS и Android. Его интерфейс привычен пользователям Internet Download Manager: панель инструментов, категории слева, единый список загрузок и расширение для браузера, передающее файлы в программу."
   },
   "ca7a6b77fb1e5a3c": {
    "source": "strengthens every edge and text colour on top.",
@@ -24929,6 +24977,10 @@
   "e4547be4a1683062": {
    "source": "A menu's separators",
    "text": "Разделители меню"
+  },
+  "e4562d348fd3d6c7": {
+   "source": "MDM has a build of its own for <g1>Windows 7 SP1</g1>, 64-bit and 32-bit, <g2>from version 0.6.0</g2>: version 0.5.2 and the releases before it have no Windows 7 files. It was tried on Windows 7 SP1 virtual machines (64-bit in English, 32-bit in French: the window, the notification-area icon, Options, HTTPS downloads, torrents, pause and resume, setup and its uninstaller), not yet on real PCs with their own graphics drivers. If you run Windows 7, you can help: tell me how it went in an <g3>issue</g3>.",
+   "text": "Для <g1>Windows 7 SP1</g1> (64- и 32-разрядных версий) у MDM есть отдельная сборка, <g2>начиная с версии 0.6.0</g2>: в версии 0.5.2 и более ранних выпусках файлов для Windows 7 нет. Программа тестировалась на виртуальных машинах с Windows 7 SP1 (64-разрядной на английском и 32-разрядной на французском языках: главное окно, значок в области уведомлений, «Параметры», HTTPS-загрузки, торренты, приостановка и возобновление, установка и удаление), но пока не проверялась на реальных компьютерах с графическими драйверами производителей. Если вы используете Windows 7, вы можете помочь проекту: расскажите о результатах в <g3>issue</g3>."
   },
   "e458a60394441f50": {
    "source": "To keep them inside the file, tick <g1>Put them into the video</g1>. Left unticked, they are saved beside it.",

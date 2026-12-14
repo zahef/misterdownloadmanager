@@ -1,3 +1,0 @@
-### Added
-
-- **Statistics: how much, how fast, from where and how reliably MDM downloaded** ([#2434](https://github.com/anefzaoui/misterdownloadmanager/issues/2434)): **Downloads → Statistics...** (and **Help → Statistics...**) shows, for today, the last 7 or 30 days, this year or all time, the data downloaded, the files finished, the time spent downloading and the average speed with a chart of the data per day; data by category, by kind and by site; and how many downloads finished, failed or were removed before finishing, the most common failure reasons and the records. MDM keeps its own record for it, so removing downloads from the list keeps their statistics; it stays on your computer.

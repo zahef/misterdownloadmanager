@@ -858,6 +858,10 @@
    "source": "Some sites want a proxy and the rest don't. Some turn away anything that isn't a browser. Some allow only a few connections. Site rules let you say what to do for each site once, so you stop changing settings back and forth.",
    "text": "어떤 사이트는 프록시가 필요하지만 다른 사이트는 그렇지 않습니다. 브라우저가 아닌 접속을 차단하는 사이트도 있고, 연결 수를 몇 개만 허용하는 사이트도 있습니다. 사이트 규칙을 사용하면 각 사이트에 맞게 한 번만 설정해 둘 수 있어 매번 설정을 바꿀 필요가 없습니다."
   },
+  "0872183f3db19c6f": {
+   "source": "<g1>Windows 7 SP1</g1>, 64-bit and 32-bit, from version 0.6.0: a build of its own, tried on Windows 7 virtual machines, not yet on a real Windows 7 PC. See <g2>Windows 7</g2> for what it needs and what differs there.",
+   "text": "<g1>Windows 7 SP1</g1>(64비트 및 32비트, 버전 0.6.0부터): 전용 빌드이며 Windows 7 가상 머신에서 테스트되었으나 실제 Windows 7 PC에서는 아직 확인되지 않았습니다. 필요한 구성 요소와 차이점은 <g2>Windows 7</g2> 항목을 확인하세요."
+  },
   "08728edcdb0eec03": {
    "source": "They go into a video (MP4, MKV, WebM) and into the sound as the site has it (<g1>Audio only, original</g1>), not into an MP3, Opus or FLAC file, nor into a live stream's recording.",
    "text": "챕터는 비디오(MP4, MKV, WebM)와 사이트에서 제공하는 오디오(<g1>오디오만 원본</g1>)에 포함되며, MP3, Opus 또는 FLAC 파일이나 라이브 스트림 녹화물에는 포함되지 않습니다."
@@ -3029,6 +3033,10 @@
   "1c0101659f1e2203": {
    "source": "<g1>Feeds</g1>: the feeds it watches; none ticked, all of them.",
    "text": "<g1>피드</g1>: 감시하는 피드입니다. 아무것도 선택하지 않으면 모든 피드입니다."
+  },
+  "1c05fd07f7c0710e": {
+   "source": "The macOS builds are fresh: I haven't tried them on a Mac myself yet, so you'd be among the first. Please <g1>tell me how it went</g1>, good or bad.",
+   "text": "macOS 빌드는 새로 제작되었습니다. 아직 Mac에서 직접 테스트해보지 못했으므로 초기 사용자에 해당합니다. 사용 결과를 좋든 나쁘든 <g1>알려주시기 바랍니다</g1>."
   },
   "1c1b92458c396a47": {
    "source": "<g1>A folder's files</g1> form a package for each folder, named after it, whose <g2>Save to</g2> keeps the folder's tree (see <g3>Folders</g3>).",
@@ -5218,6 +5226,10 @@
    "source": "<g1><x2/> users</g1><g3><x4/> out of 5, from <x5/> ratings</g3>",
    "text": "<g1><x2/>명 사용자</g1><g3><x5/>개 평점 중 5점 만점에 <x4/>점</g3>"
   },
+  "31cc9250c966b250": {
+   "source": "<g1><g2>Windows 7</g2></g1> — the build for Windows 7 SP1: its files, what it needs and what differs there.",
+   "text": "<g1><g2>Windows 7</g2></g1> — Windows 7 SP1용 빌드: 파일 구성, 요구 사항 및 차이점 안내."
+  },
   "31cd6fb308737763": {
    "source": "<g1>With WinGet</g1>, Windows' package manager: in a terminal, the first line installs MDM and the second updates it.",
    "text": "<g1>WinGet</g1>(Windows 패키지 관리자) 사용: 터미널에서 첫 줄은 MDM을 설치하고, 둘째 줄은 MDM을 업데이트합니다."
@@ -7390,6 +7402,10 @@
    "source": "Videos keep to the <g1>Speed Limiter</g1>: the limit for one file, a video's own limit (the <g2>Speed Limiter</g2> tab of its progress window), and the limit for all downloads together, which they share with every other download. MDM's own downloader brings them in, so a change applies at once, as for a file.",
    "text": "동영상은 <g1>속도 제한</g1>을 따릅니다. 즉, 단일 파일에 대한 제한, 동영상 자체의 제한(진행 창의 <g2>속도 제한</g2> 탭), 그리고 다른 모든 다운로드와 공유하는 모든 다운로드에 대한 전체 제한을 따릅니다. MDM 자체 다운로더가 이를 가져오므로, 파일과 마찬가지로 변경 사항이 즉시 적용됩니다."
   },
+  "49735720a0cc2787": {
+   "source": "<g1>On macOS</g1>, the main window gets the theme's title bar and frame the same way, in place of macOS's own: macOS's title and its three coloured buttons are hidden, and MDM draws the theme's bar, buttons and frame across the whole window. The window still moves by its bar and resizes from its edges as any Mac window does, and keeps macOS's shadow; a double-click on the bar does what System Settings → Desktop &amp; Dock says for title bars (zoom, minimize or nothing), and a right-click opens MDM's window menu. macOS rounds every window's corners itself (about 10 points), so a theme's corners can be rounder there but not squarer: a square corner, such as Metro's red Close tile, shows macOS's rounding. The dialogs keep macOS's title bar for now, and Classic, Native and High contrast keep it everywhere.",
+   "text": "<g1>macOS에서는</g1> 기본 제목 표시줄과 창 테두리 대신 메인 창에 테마의 제목 표시줄과 테두리가 적용됩니다. macOS의 제목과 세 가지 색상 버튼이 숨겨지고, MDM이 창 전체에 테마의 표시줄, 버튼, 테두리를 직접 그립니다. 다른 일반 Mac 창처럼 제목 표시줄을 드래그하여 창을 이동하거나 가장자리를 끌어 크기를 조절할 수 있으며, macOS 특유의 그림자 효과도 유지됩니다. 표시줄을 두 번 클릭하면 시스템 설정 → 데스크탑 및 Dock에서 제목 표시줄 동작으로 지정한 작업(확대/축소, 최소화 또는 안 함)이 실행되고, 마우스 오른쪽 버튼으로 클릭하면 MDM 창 메뉴가 열립니다. macOS는 자체적으로 모든 창 모서리를 둥글게 처리하므로(약 10포인트), 테마 모서리를 이보다 더 둥글게 만들 수는 있지만 완전히 각지게 만들 수는 없습니다. 예를 들어 Metro 테마의 붉은색 닫기 타일처럼 각진 모서리도 macOS에 의해 둥글게 표시됩니다. 대화 상자에는 당분간 macOS 기본 제목 표시줄이 유지되며, 클래식, 기본, 고대비 테마는 모든 위치에서 macOS 기본 제목 표시줄을 사용합니다."
+  },
   "4979f4438a0093f1": {
    "source": "Help → Keyboard shortcuts shows the Mac's keys on a Mac.",
    "text": "도움말 → 바로 가기 키에는 Mac에서 사용할 수 있는 바로 가기 키가 표시됩니다."
@@ -8561,6 +8577,10 @@
   "555a4d3bfe9da623": {
    "source": "Click <g1>Yes</g1> to delete, or <g2>No</g2> to keep everything.",
    "text": "삭제하려면 <g1>예</g1>를 클릭하고, 모든 것을 유지하려면 <g2>아니요</g2>를 클릭합니다."
+  },
+  "556c4d3a8ee69dd8": {
+   "source": "On macOS, MDM can wait in the Mac's menu bar, where a right-click lists downloads with their percentage, and the Dock shows their progress. Linux docks that can draw progress show it too. We haven't tried the macOS builds on a real Mac.",
+   "text": "macOS에서 MDM은 Mac의 메뉴 막대에 상주할 수 있으며, 오른쪽 클릭 시 다운로드 목록과 진행률이 표시되고 Dock에 진행 상태가 표시됩니다. 진행률 표시를 지원하는 Linux dock에서도 상태가 함께 표시됩니다. macOS 빌드는 실제 Mac에서 아직 직접 테스트해보지 않았습니다."
   },
   "557accf0aacea5ac": {
    "source": "Link grabber listing the links of a page in packages, with their names, sizes and whether they are online",
@@ -10906,6 +10926,10 @@
    "source": "100 MiB, 2 MB/s per connection",
    "text": "100 MiB, 연결당 2 MB/s"
   },
+  "6deb13230172ffe3": {
+   "source": "Up to version 0.5.2, their names end in <x1/>.",
+   "text": "버전 0.5.2까지는 파일 이름이 <x1/>(으)로 끝납니다."
+  },
   "6df0c703b2568fa2": {
    "source": "MDM is used by a lot of people every day, and the rules below keep every change reviewable and the app stable for them. Contributions that follow them are very welcome: it's order, not gatekeeping.",
    "text": "MDM은 매일 수많은 사용자가 이용하므로, 아래 규칙을 통해 모든 변경 사항을 검토 가능한 상태로 유지하고 앱의 안정성을 확보합니다. 이 규칙을 준수한 기여는 언제나 환영합니다. 이는 진입 장벽이 아니라 질서를 위한 것입니다."
@@ -11509,6 +11533,10 @@
   "73017561887d4ea2": {
    "source": "<g1><x2/><x3/></g1><g4>5 stars:</g4><g5><g6></g6></g5><g7><x8/></g7><g9>Yours</g9>",
    "text": "<g1><x2/><x3/></g1><g4>별 5개:</g4><g5><g6></g6></g5><g7><x8/></g7><g9>내 평점</g9>"
+  },
+  "7309994b2c24f94b": {
+   "source": "MDM runs on Windows 10 and Windows 11 (x64, ARM64 and 32-bit), and on 64-bit Linux (x86-64 and ARM64): see <g1>On Linux</g1>. Builds for macOS are new: see <g2>On a Mac</g2>.",
+   "text": "MDM은 Windows 10 및 Windows 11(x64, ARM64, 32비트)과 64비트 Linux(x86-64 및 ARM64)에서 실행됩니다. <g1>Linux</g1> 항목을 참고하세요. macOS용 빌드는 새로 추가되었습니다. <g2>Mac</g2> 항목을 참고하세요."
   },
   "730e5c154fbc775c": {
    "source": "Select it and click <g1>Resume</g1>.",
@@ -17278,6 +17306,10 @@
    "source": ", <x1/>, <x2/>, <x3/>, <x4/> and <x5/> exit with code 1 when the app answers with an error (the API is off, an unknown action), as they do when the app isn't running.",
    "text": ", <x1/>, <x2/>, <x3/>, <x4/>, <x5/>는 앱이 실행 중이지 않을 때뿐 아니라 앱이 오류(API가 꺼져 있음, 알 수 없는 작업)로 응답할 때도 코드 1로 종료됩니다."
   },
+  "ac231484c63c229a": {
+   "source": "While the app is not notarized by Apple (MDM's builds aren't yet), Safari lists the extension only with unsigned extensions allowed: <g1>Settings → Advanced</g1> → <g2>Show features for web developers</g2>, then <g3>Settings → Developer</g3> → <g4>Allow unsigned extensions</g4>. Safari forgets that setting each time it quits.",
+   "text": "앱이 Apple의 공증을 받지 않은 동안에는(MDM 빌드는 아직 공증되지 않음), 서명되지 않은 확장 프로그램을 허용해야만 Safari에 확장 프로그램이 표시됩니다. <g1>설정 → 고급</g1> → <g2>웹 개발자용 기능 표시</g2>를 선택한 다음, <g3>설정 → 개발자용</g3> → <g4>서명되지 않은 확장 프로그램 허용</g4>을 선택하세요. Safari를 종료할 때마다 이 설정은 초기화됩니다."
+  },
   "ac2834343b1c4801": {
    "source": "<g1>Exact cut</g1>: starts and ends where you said. It is encoded again, so it takes longer.",
    "text": "<g1>정밀 자르기</g1>: 지정한 위치에서 정확히 시작하고 끝납니다. 다시 인코딩하므로 시간이 더 걸립니다."
@@ -17305,6 +17337,10 @@
   "ac85d17c17b64879": {
    "source": "The download manager you already know. Rebuilt to be faster.",
    "text": "이미 알고 있는 다운로드 매니저. 더 빠르게 재탄생했습니다."
+  },
+  "ac98cc4af0645118": {
+   "source": "Mister Download Manager (MDM) is a free download manager for Windows, Linux, macOS and Android. It is laid out the way Internet Download Manager users…",
+   "text": "Mister Download Manager(MDM)는 Windows, Linux, macOS 및 Android용 무료 다운로드 관리자입니다. Internet Download Manager 사용자에게 익숙한 방식으로 구성되어…"
   },
   "acac626778255068": {
    "source": "<g1>Audio-only support:</g1> download just a video's sound, as MP3, Opus or FLAC.",
@@ -17693,6 +17729,10 @@
   "b064cf9d46e0dfec": {
    "source": "<g1>Links a site packed</g1> (Click'n'Load) keep the site's packages and names, with their archive password when the site gave one.",
    "text": "<g1>사이트에서 묶은 링크</g1>(Click'n'Load)는 사이트에서 제공한 압축 파일 암호와 함께 사이트의 패키지와 이름을 유지합니다."
+  },
+  "b069bcacaac1f744": {
+   "source": "MDM runs on Windows 10 and Windows 11 (x64, ARM64 and 32-bit), and on 64-bit Linux (x86-64 and ARM64): see On Linux. Builds for macOS are new: see On a Mac.",
+   "text": "MDM은 Windows 10 및 Windows 11(x64, ARM64, 32비트)과 64비트 Linux(x86-64 및 ARM64)에서 실행됩니다. Linux 항목을 참고하세요. macOS용 빌드는 새로 추가되었습니다. Mac 항목을 참고하세요."
   },
   "b08e516b19471d83": {
    "source": "<g1>All files and checksums</g1><g2>Version 0.5.2 on GitHub Releases, with SHA256SUMS.txt</g2>",
@@ -19910,6 +19950,10 @@
    "source": "How the pictures come down",
    "text": "사진 다운로드 방식"
   },
+  "c5b4d4ee4f277bbf": {
+   "source": "MDM has a build of its own for Windows 7 SP1, 64-bit and 32-bit, from version 0.6.0: version 0.5.2 and the releases before it have no Windows 7 files. It…",
+   "text": "MDM은 0.6.0 버전부터 64비트 및 32비트 Windows 7 SP1 전용 빌드를 제공합니다. 0.5.2 버전 및 그 이전 릴리스에는 Windows 7용 파일이 없습니다. 이 빌드는…"
+  },
   "c5ccdbe0fe1e70d0": {
    "source": "checked by its SHA-256 and placed: the list's answer (<x1/>); <x2/> <x3/>, <x4/> <x5/> (sent again from the start)",
    "text": "SHA-256으로 확인 후 배치: 목록의 응답(<x1/>); <x2/> <x3/>, <x4/> <x5/> (처음부터 다시 전송됨)"
@@ -20377,6 +20421,10 @@
   "ca67cb26c4c8dabb": {
    "source": "View → Theme changes how MDM looks at once and keeps everything where it was. Pick one of the built-in looks, each with a light and a dark side, or make your own in a text file.",
    "text": "보기 → 테마를 변경하면 MDM의 모양이 즉시 바뀌지만, 모든 요소는 원래 위치에 그대로 유지됩니다. 내장된 테마 중 하나를 선택하거나, 각 테마의 밝은 모드와 어두운 모드를 사용하거나, 텍스트 파일로 직접 만들 수 있습니다."
+  },
+  "ca75488f6a942720": {
+   "source": "Mister Download Manager (MDM) is a free download manager for Windows, Linux, macOS and Android. It is laid out the way Internet Download Manager users expect: a toolbar, categories on the left, one list of downloads and a browser extension that hands downloads to it.",
+   "text": "Mister Download Manager(MDM)는 Windows, Linux, macOS 및 Android용 무료 다운로드 관리자입니다. 툴바, 왼쪽의 카테고리, 단일 다운로드 목록, 다운로드를 프로그램으로 전달하는 브라우저 확장 프로그램 등 Internet Download Manager 사용자에게 익숙한 방식으로 구성되어 있습니다."
   },
   "ca7a6b77fb1e5a3c": {
    "source": "strengthens every edge and text colour on top.",
@@ -22909,6 +22957,10 @@
   "e4547be4a1683062": {
    "source": "A menu's separators",
    "text": "메뉴 구분선"
+  },
+  "e4562d348fd3d6c7": {
+   "source": "MDM has a build of its own for <g1>Windows 7 SP1</g1>, 64-bit and 32-bit, <g2>from version 0.6.0</g2>: version 0.5.2 and the releases before it have no Windows 7 files. It was tried on Windows 7 SP1 virtual machines (64-bit in English, 32-bit in French: the window, the notification-area icon, Options, HTTPS downloads, torrents, pause and resume, setup and its uninstaller), not yet on real PCs with their own graphics drivers. If you run Windows 7, you can help: tell me how it went in an <g3>issue</g3>.",
+   "text": "MDM은 <g2>0.6.0 버전부터</g2> 64비트 및 32비트 <g1>Windows 7 SP1</g1> 전용 빌드를 제공합니다. 0.5.2 버전 및 그 이전 릴리스에는 Windows 7용 파일이 없습니다. Windows 7 SP1 가상 머신(영어 64비트, 프랑스어 32비트: 창, 알림 영역 아이콘, 옵션, HTTPS 다운로드, 토렌트, 일시 정지 및 이어받기, 설치 프로그램 및 제거 프로그램)에서 테스트를 거쳤으나, 전용 그래픽 드라이버가 설치된 실제 PC에서는 아직 테스트되지 않았습니다. Windows 7을 사용 중이라면 <g3>이슈</g3>를 통해 작동 여부를 알려 도움을 주실 수 있습니다."
   },
   "e46980dd87da0c62": {
    "source": "If MDM is running, the command goes to it; if not, MDM starts and carries it out. On macOS and Linux the program has the same name, without <x1/>.",

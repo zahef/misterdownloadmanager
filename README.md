@@ -192,7 +192,8 @@ Up to version 0.2.4, the files' names end in `-experimental`.
 
 MDM runs on **macOS** 11 and later, on Apple Silicon and Intel: its `.dmg` files are on the same
 download page (up to version 0.5.2, named `-experimental`). The Mac app isn't notarized by Apple
-yet: the table says how to open it the first time.
+yet: the table says how to open it the first time. I haven't tried
+them on a Mac myself yet: [tell me how it went](https://github.com/anefzaoui/misterdownloadmanager/issues/new/choose).
 
 | File | For |
 | --- | --- |
