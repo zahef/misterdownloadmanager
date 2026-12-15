@@ -292,7 +292,7 @@ impl SearchWindow {
             p.text(
                 egui::pos2(area.right() - 190.0, middle),
                 Align2::LEFT_CENTER,
-                fit(&p, &hit.source, 178.0),
+                fit(&p, &hit.source, 178.0 - crate::scrollbar::THICK),
                 FontId::proportional(12.0),
                 if chosen {
                     colors.selection_muted
@@ -301,23 +301,29 @@ impl SearchWindow {
                 },
             );
         }
+        // The app's own scroll bar: drag its thumb, click its arrows or its track.
         if self.hits.len() > ROWS {
             let track = egui::Rect::from_min_max(
-                egui::pos2(area.right() - 8.0, area.top()),
-                egui::pos2(area.right() - 4.0, area.bottom()),
-            );
-            p.rect_filled(track, 0.0, colors.etch_shadow);
-            let frac = ROWS as f32 / self.hits.len() as f32;
-            let h = (track.height() * frac).max(20.0);
-            let at = (self.first as f32 / self.hits.len() as f32) * track.height();
-            p.rect_filled(
-                egui::Rect::from_min_size(
-                    egui::pos2(track.left(), track.top() + at),
-                    egui::vec2(track.width(), h),
+                egui::pos2(
+                    area.right() - 1.0 - crate::scrollbar::THICK,
+                    area.top() + 1.0,
                 ),
-                0.0,
-                colors.group_line,
+                egui::pos2(area.right() - 1.0, area.bottom() - 1.0),
             );
+            let mut pos = self.first as f32;
+            if crate::scrollbar::bar(
+                ui,
+                egui::Id::new("search-hits-bar"),
+                track,
+                true,
+                self.hits.len() as f32,
+                ROWS as f32,
+                1.0,
+                &mut pos,
+            ) {
+                self.first = (pos.round().max(0.0) as usize).min(self.hits.len() - ROWS);
+                ui.ctx().request_repaint();
+            }
         }
     }
 }

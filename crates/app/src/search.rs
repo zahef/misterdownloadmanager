@@ -204,7 +204,7 @@ pub fn builtins() -> Vec<Provider> {
             &format!(
                 r#"{{
                   "name": "{name}",
-                  "url": "https://archive.org/advancedsearch.php?q={{query}}+AND+mediatype%3A{media}&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=item_size&fl%5B%5D=publicdate&rows=50&page=1&output=json",
+                  "url": "https://archive.org/advancedsearch.php?q=title%3A%28{{query}}%29+AND+mediatype%3A{media}&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=item_size&fl%5B%5D=publicdate&rows=50&page=1&output=json",
                   "results": "response.docs",
                   "fields": {{
                     "name": "title",
@@ -218,6 +218,7 @@ pub fn builtins() -> Vec<Provider> {
         )
         .expect("a built-in provider parses")
     };
+    // Titles only: the whole record (descriptions, tags) matched unrelated items.
     vec![
         archive("internet-archive", "Internet Archive — films", "movies"),
         archive(
