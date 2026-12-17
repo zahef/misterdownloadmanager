@@ -313,7 +313,7 @@ impl SearchWindow {
             let mut pos = self.first as f32;
             if crate::scrollbar::bar(
                 ui,
-                egui::Id::new("search-hits-bar"),
+                egui::Id::unique("search-hits-bar"),
                 track,
                 true,
                 self.hits.len() as f32,
