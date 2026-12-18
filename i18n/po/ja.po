@@ -1263,7 +1263,7 @@ msgid "Add a rule"
 msgstr "ルールを追加"
 
 #. button in searchdlg.rs
-#. torrent search: shows the folder a provider file goes in
+#. torrent search: opens the form that adds a site to search
 #. the trailing ... means it opens a window: keep it
 msgid "Add a source..."
 msgstr ""
@@ -1469,6 +1469,11 @@ msgstr "{n} 個のダウンロードをリストに追加しますか? 各動画
 #. the trailing ... means it opens a window: keep it
 msgid "Add..."
 msgstr "追加..."
+
+#. text in searchdlg.rs
+#. torrent search: a source was added ("Example: added")
+msgid "added"
+msgstr ""
 
 #. message or event log entry in the main window
 #. event log entry: an RSS download rule added this torrent; {rule} is the rule's name, {feed} the feed's
@@ -2493,7 +2498,7 @@ msgstr "再開できません: 停止すると最初から開始されます"
 msgid "Canada"
 msgstr "カナダ"
 
-#. text in android/notices.rs; button in the Batch download window; text in batchphone.rs; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; text in the Link grabber window; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; text in phonesettings.rs; text in a download's progress window; button in the Refresh download address window; text in remote.rs; button in the Scheduler window; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; button in torrentfiles.rs; text in torrentphone.rs; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
+#. text in android/notices.rs; button in the Batch download window; text in batchphone.rs; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; text in the Link grabber window; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; text in phonesettings.rs; text in a download's progress window; button in the Refresh download address window; text in remote.rs; button in the Scheduler window; button in searchdlg.rs; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; button in torrentfiles.rs; text in torrentphone.rs; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
 #. button: stop downloading the update
 #. the phone's browser: a button, cancel
 msgid "Cancel"
@@ -5337,6 +5342,11 @@ msgstr "ガーナ"
 msgid "Gibraltar"
 msgstr "ジブラルタル"
 
+#. text in search.rs
+#. torrent search, adding a source: Save without a name
+msgid "Give the source a name."
+msgstr ""
+
 #. text in helpers.rs; text in helpersphone.rs
 #. Helpers: button: use the previous version of a helper again (if the new one misbehaves); {version} = that version
 #. {version} = a version number (keep the braces as they are)
@@ -7529,7 +7539,6 @@ msgstr "N."
 #. message or event log entry in the main window; text in filetreeview.rs; text in the Link grabber window; text in phonesystem.rs; text in a download's Properties window; text in searchdlg.rs; text in settingsnames.rs; text in torrentfiles.rs
 #. the phone's dialog: a queue's name
 #. a request header's name (X-Token), in its form on a phone
-#. torrent search: the results list's columns
 msgid "Name"
 msgstr "名前"
 
@@ -7553,7 +7562,7 @@ msgstr "! や - を付けずに、除外するファイル名を指定してく�
 msgid "Name, *.srt or /regex/"
 msgstr "名前、*.srt、/regex/"
 
-#. text in categories.rs; text in the Link grabber window; text in rssdlg.rs
+#. text in categories.rs; text in the Link grabber window; text in rssdlg.rs; text in searchdlg.rs
 #. Link grabber: the package's name (a label before its box)
 #. RSS feeds window, Download rules: the rule's name
 msgid "Name:"
@@ -10110,8 +10119,9 @@ msgstr "土曜日"
 msgid "Saudi Arabia"
 msgstr "サウジアラビア"
 
-#. text in categories.rs; text in phoneoptions.rs; text in a download's Properties window; text in the Add torrent window
+#. text in categories.rs; text in phoneoptions.rs; text in a download's Properties window; button in searchdlg.rs; text in the Add torrent window
 #. verb: a phone's form's main button: keep what was typed
+#. torrent search, adding a source: saves it
 msgid "Save"
 msgstr "保存"
 
@@ -10228,6 +10238,10 @@ msgstr "スクリプト アドレス"
 #. button in searchdlg.rs
 #. torrent search: the button that asks the sources
 msgid "Search"
+msgstr ""
+
+#. text in searchdlg.rs
+msgid "Search address:"
 msgstr ""
 
 #. text in phone.rs
@@ -10985,7 +10999,7 @@ msgstr "ダウンロード ボタンを表示しないサイト"
 msgid "Sites:"
 msgstr "サイト:"
 
-#. text in filetreeview.rs; text in the Link grabber window; text in a download's progress window; text in the Scheduler window; text in searchdlg.rs
+#. text in filetreeview.rs; text in the Link grabber window; text in a download's progress window; text in the Scheduler window
 #. column title: file size
 #. column title: the file's size
 msgid "Size"
@@ -11141,6 +11155,12 @@ msgstr "ソース ページ"
 #. {source} = how the download was added, e.g. "from the browser" (keep the braces as they are)
 msgid "Source: {source}"
 msgstr "ソース: {source}"
+
+#. button in searchdlg.rs
+#. torrent search, adding a source: shows the folder its file is saved in
+#. the trailing ... means it opens a window: keep it
+msgid "Sources folder..."
+msgstr ""
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -12525,6 +12545,11 @@ msgstr "保存された .torrent ファイルがこのダウンロードと一�
 msgid "The saved .torrent file is missing or unreadable. Add the torrent again to recover its metadata; keep its existing files."
 msgstr "保存された .torrent ファイルが見つからないか、読み取れません。メタデータを回復するには、トレントを再度追加し、既存のファイルを保持してください。"
 
+#. text in search.rs
+#. torrent search, adding a source: the address isn't usable; keep {query} as it is
+msgid "The search address must be a web address (http or https) with {query} in it."
+msgstr ""
+
 #. text in phonebrowser.rs
 #. the phone's browser's settings: home page: the search engine's own page
 msgid "The search engine's page"
@@ -13643,6 +13668,11 @@ msgstr "他のコンピューターからこのコンピューターに接続で
 msgid "Torrents through the proxy"
 msgstr "プロキシ経由の Torrent"
 
+#. checkbox in searchdlg.rs
+#. torrent search, adding a source: the kind of answer the site gives (unticked: an RSS feed)
+msgid "Torznab (Jackett, Prowlarr, and the sites they search)"
+msgstr ""
+
 #. text in preview.rs
 #. label in the preview pane: the size of the selected downloads added up
 msgid "Total size:"
@@ -13995,6 +14025,11 @@ msgstr "不明"
 #. where a download's server is: an address the location table doesn't place
 msgid "unknown"
 msgstr "不明"
+
+#. text in searchdlg.rs
+#. torrent search, adding a source: what an unticked Torznab box means
+msgid "Unticked: an RSS feed of torrents."
+msgstr ""
 
 #. text in phonesystem.rs
 #. the phone's queue page: a failed download is tried again with no limit
@@ -14888,6 +14923,11 @@ msgstr "単語: すべての単語; | で区切られた代替; * と ?. エピ�
 #. Options → Regional: group box title
 msgid "Write dates and times"
 msgstr "日付と時刻の書き方"
+
+#. text in searchdlg.rs
+#. torrent search, adding a source: how to write its address; keep {query} as it is
+msgid "Write {query} where the words you search for go. Jackett and Prowlarr give a Torznab address for each site they search."
+msgstr ""
 
 #. text in remote.rs
 #. remote control page (on a phone): pairing failed and the code is void now
