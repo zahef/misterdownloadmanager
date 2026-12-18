@@ -7658,6 +7658,11 @@ pub fn open_download_in_front(path: &Path, moved_away: bool) {
 /// other than the window's (Download complete asks it through `launch::Asked`: whether it
 /// failed decides whether the box stays open).
 pub fn open_download_now(path: &Path, moved_away: bool) -> bool {
+    // An archive extracted and then removed (#3391): the folder its files went to.
+    let extracted = (!path.exists())
+        .then(|| crate::extractq::extracted_to(path))
+        .flatten();
+    let path = extracted.as_deref().unwrap_or(path);
     hand_over(path, moved_away, |p| {
         open_file_platform(p).map_err(|e| e.to_string())
     })
