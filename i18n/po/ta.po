@@ -589,6 +589,15 @@ msgid_plural "{n} peers added"
 msgstr[0] "{n} peer சேர்க்கப்பட்டது"
 msgstr[1] "{n} peers சேர்க்கப்பட்டன"
 
+#. count in searchdlg.rs
+#. torrent search: how many results a source gave ("Internet Archive: 12 results")
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} result"
+msgid_plural "{n} results"
+msgstr[0] ""
+msgstr[1] ""
+
 #. count in phoneoptions.rs
 #. the phone's Settings → Connection: how many site rules there are
 #. {n} = a number (keep the braces as they are)
@@ -1338,6 +1347,12 @@ msgstr "கடவுச்சொல்லைச் சேர்க்கவு�
 #. the phone's Settings → Site rules: a row that adds a rule for a site
 msgid "Add a rule"
 msgstr "விதியைச் சேர்க்கவும்"
+
+#. button in searchdlg.rs
+#. torrent search: shows the folder a provider file goes in
+#. the trailing ... means it opens a window: keep it
+msgid "Add a source..."
+msgstr ""
 
 #. message or event log entry in the main window
 #. title of the file dialog of View → Theme → Add a theme file
@@ -2143,6 +2158,11 @@ msgstr "டிராக்கர்களிடம் மீண்டும் �
 #. the trailing ... means it is still going on: keep it
 msgid "Asking the service..."
 msgstr "சேவையைக் கேட்கிறது..."
+
+#. text in searchdlg.rs
+#. torrent search: the sources are still being asked
+msgid "Asking the sources"
+msgstr ""
 
 #. text in the Options window
 #. Options → Proxy / Socks: Test is running
@@ -3043,12 +3063,13 @@ msgstr "கிளிப்போர்டு"
 msgid "Clock:"
 msgstr "கடிகாரம்:"
 
-#. text in archtest.rs; text in the Checksum window; text in the main window (menus, toolbar, Categories pane); text in crashui.rs; button in a dialog box; text in a dialog box; button in extension.rs; button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in helpers.rs; button in the download list; text in minimode.rs; button in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in rssdlg.rs; button in setup.rs; button in statswin.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
+#. text in archtest.rs; text in the Checksum window; text in the main window (menus, toolbar, Categories pane); text in crashui.rs; button in a dialog box; text in a dialog box; button in extension.rs; button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in helpers.rs; button in the download list; text in minimode.rs; button in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in rssdlg.rs; button in searchdlg.rs; button in setup.rs; button in statswin.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
 #. both verbs: Verify = check the file now; Close = close the window
 #. tooltip of the × that closes the Categories pane
 #. verb: closes this window
 #. verb: closes the filter box
 #. the phone's browser: a button, close the find bar or a sheet
+#. the dialog's Close button
 #. button that closes the torrent file list window
 #. a window's title-bar button: closes the window
 msgid "Close"
@@ -3870,9 +3891,10 @@ msgstr "முடிந்தது"
 msgid "Down"
 msgstr "கீழே"
 
-#. button in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phonebrowser.rs; text in phonesystem.rs; button in softgl.rs; text in the Download video window
+#. button in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phonebrowser.rs; text in phonesystem.rs; button in searchdlg.rs; button in softgl.rs; text in the Download video window
 #. the phone's browser: the download sheet: a button, download with MDM
 #. the phone's Updates page: open the new version's page to download it
+#. torrent search: opens Add torrent on the chosen result
 msgid "Download"
 msgstr "பதிவிறக்கு"
 
@@ -7590,9 +7612,10 @@ msgstr "மியான்மர்"
 msgid "N."
 msgstr "எண்."
 
-#. message or event log entry in the main window; text in filetreeview.rs; text in the Link grabber window; text in phonesystem.rs; text in a download's Properties window; text in settingsnames.rs; text in torrentfiles.rs
+#. message or event log entry in the main window; text in filetreeview.rs; text in the Link grabber window; text in phonesystem.rs; text in a download's Properties window; text in searchdlg.rs; text in settingsnames.rs; text in torrentfiles.rs
 #. the phone's dialog: a queue's name
 #. a request header's name (X-Token), in its form on a phone
+#. torrent search: the results list's columns
 msgid "Name"
 msgstr "பெயர்"
 
@@ -7980,6 +8003,11 @@ msgstr "ஊட்டம் எதுவும் தேர்ந்தெடு�
 msgid "No feeds yet"
 msgstr "இதுவரை ஊட்டங்கள் இல்லை"
 
+#. message or event log entry in the main window
+#. Add URL window, in red: "Add the page's files instead of the page" was ticked and the address had no files to list (or wasn't a web page); untick the box to download the address itself
+msgid "No files found at this address"
+msgstr ""
+
 #. text in the Scheduler window
 #. Scheduler → Files in the queue: the title in the empty list
 msgid "No files in this queue"
@@ -7989,11 +8017,6 @@ msgstr "இந்த வரிசையில் கோப்புகள் இ
 #. the phone's torrent files: the search and the kind filter show no file
 msgid "No files match"
 msgstr "கோப்புகள் எதுவும் பொருந்தவில்லை"
-
-#. message or event log entry in the main window
-#. message after Add URL was given a web page's address with "Add the page's files instead of the page" ticked, when no file was found (or the address wasn't a web page): the address is then added as a download as usual
-msgid "No files were found on this page, or the address isn't a web page. The address itself is added instead."
-msgstr "இந்தப் பக்கத்தில் கோப்புகள் எதுவும் கிடைக்கவில்லை, அல்லது இந்த முகவரி வலைப்பக்கம் அல்ல. அதற்குப் பதிலாக முகவரியே சேர்க்கப்படுகிறது."
 
 #. text in a dialog box
 msgid "No folders yet"
@@ -9634,6 +9657,12 @@ msgstr "கிராஷ் தரவைப் படிக்கிறது…"
 msgid "Reading the file list..."
 msgstr "கோப்புப் பட்டியலைப் படிக்கிறது..."
 
+#. text in a dialog box
+#. Add URL window: shown while the web page at the address is read for its files ("Add the page's files instead of the page" ticked)
+#. the trailing ... means it is still going on: keep it
+msgid "Reading the page..."
+msgstr ""
+
 #. text in statswin.rs
 #. Statistics window: while the record is being read
 #. the trailing ... means it is still going on: keep it
@@ -10282,6 +10311,11 @@ msgstr "அட்டவணையாளர்"
 msgid "Script address"
 msgstr "ஸ்கிரிப்ட் முகவரி"
 
+#. button in searchdlg.rs
+#. torrent search: the button that asks the sources
+msgid "Search"
+msgstr ""
+
 #. text in phone.rs
 #. the hint in the phone's search field
 msgid "Search downloads"
@@ -10292,6 +10326,10 @@ msgstr "பதிவிறக்கங்களைத் தேடவும்"
 #. the phone's browser's settings: the search engine
 msgid "Search engine"
 msgstr "தேடுபொறி"
+
+#. text in searchdlg.rs
+msgid "Search for:"
+msgstr ""
 
 #. text in phonebrowser.rs
 #. the phone's browser: the address bar's hint
@@ -11033,7 +11071,7 @@ msgstr "பதிவிறக்கப் பொத்தான் இல்ல�
 msgid "Sites:"
 msgstr "தளங்கள்:"
 
-#. text in filetreeview.rs; text in the Link grabber window; text in a download's progress window; text in the Scheduler window
+#. text in filetreeview.rs; text in the Link grabber window; text in a download's progress window; text in the Scheduler window; text in searchdlg.rs
 #. column title: file size
 #. column title: the file's size
 msgid "Size"
@@ -11170,6 +11208,10 @@ msgstr "ஒலி அமைப்புகள்"
 #. tab title: sound settings
 msgid "Sounds"
 msgstr "ஒலிகள்"
+
+#. text in searchdlg.rs
+msgid "Source"
+msgstr ""
 
 #. link (opens a web page) in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phoneoptions.rs
 msgid "Source code"
@@ -11910,6 +11952,10 @@ msgstr "முகவரி http(s) அல்லது ftp(s) முகவரி�
 #. the phone's first start: under "Copy a link, tap Add link"
 msgid "The address you copied is filled in for you."
 msgstr "நீங்கள் நகலெடுத்த முகவரி உங்களுக்காக நிரப்பப்பட்டுள்ளது."
+
+#. text in search.rs
+msgid "the answer has no results where the provider says"
+msgstr ""
 
 #. text in extracting archives (a download's log, the Archive password window)
 msgid "The archive could not be moved to the Recycle Bin: it was kept"
@@ -13584,6 +13630,11 @@ msgstr "நாளை {time}"
 msgid "Tonga"
 msgstr "டோங்கா"
 
+#. message or event log entry in the main window
+#. torrent search: an answer too large to read
+msgid "too large an answer to read"
+msgstr ""
+
 #. text in errors.rs
 msgid "too many redirects"
 msgstr "அதிகமான வழிமாற்றுகள்"
@@ -13636,6 +13687,11 @@ msgstr "டோரண்ட் கோப்புகளைப் படிக்�
 #. Import settings: Torrent settings: the port torrents listen on
 msgid "Torrent port"
 msgstr "டொரண்ட் போர்ட்"
+
+#. window title in searchdlg.rs
+#. torrent search window: its title
+msgid "Torrent search"
+msgstr ""
 
 #. message or event log entry in the main window; text in phonesettings.rs; window title in the Add torrent window; text in the Add torrent window
 msgid "Torrent settings"
@@ -13932,6 +13988,11 @@ msgstr "{page} இல் இந்த குறியீட்டை உள்�
 #. tooltip of the greyed Find button
 msgid "Type what to find, and tick at least one place to look"
 msgstr "தேட வேண்டியதைத் தட்டச்சு செய்து, தேடுவதற்கு குறைந்தது ஓரிடத்தையாவது தேர்வுசெய்யவும்"
+
+#. text in searchdlg.rs
+#. torrent search: what to do before anything is searched
+msgid "Type what you are looking for and press Search."
+msgstr ""
 
 #. text in a download's Properties window
 msgid "Type:"
@@ -18858,6 +18919,13 @@ msgstr "கருவிப்பட்டி"
 msgctxt "menu"
 msgid "Torrent"
 msgstr "டொரண்ட்"
+
+#. menu command in the main window
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "Torrent &search..."
+msgstr ""
 
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation

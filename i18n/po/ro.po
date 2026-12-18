@@ -653,6 +653,16 @@ msgstr[0] "{n} peer adăugat"
 msgstr[1] "{n} peers adăugați"
 msgstr[2] "{n} de peers adăugați"
 
+#. count in searchdlg.rs
+#. torrent search: how many results a source gave ("Internet Archive: 12 results")
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} result"
+msgid_plural "{n} results"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
 #. count in phoneoptions.rs
 #. the phone's Settings → Connection: how many site rules there are
 #. {n} = a number (keep the braces as they are)
@@ -1423,6 +1433,12 @@ msgstr "Adăugați o parolă"
 #. the phone's Settings → Site rules: a row that adds a rule for a site
 msgid "Add a rule"
 msgstr "Adăugați o regulă"
+
+#. button in searchdlg.rs
+#. torrent search: shows the folder a provider file goes in
+#. the trailing ... means it opens a window: keep it
+msgid "Add a source..."
+msgstr ""
 
 #. message or event log entry in the main window
 #. title of the file dialog of View → Theme → Add a theme file
@@ -2228,6 +2244,11 @@ msgstr "Trackerele au fost solicitate din nou pentru peer-uri"
 #. the trailing ... means it is still going on: keep it
 msgid "Asking the service..."
 msgstr "Se solicită serviciului..."
+
+#. text in searchdlg.rs
+#. torrent search: the sources are still being asked
+msgid "Asking the sources"
+msgstr ""
 
 #. text in the Options window
 #. Options → Proxy / Socks: Test is running
@@ -3128,12 +3149,13 @@ msgstr "Clipboard"
 msgid "Clock:"
 msgstr "Ceas:"
 
-#. text in archtest.rs; text in the Checksum window; text in the main window (menus, toolbar, Categories pane); text in crashui.rs; button in a dialog box; text in a dialog box; button in extension.rs; button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in helpers.rs; button in the download list; text in minimode.rs; button in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in rssdlg.rs; button in setup.rs; button in statswin.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
+#. text in archtest.rs; text in the Checksum window; text in the main window (menus, toolbar, Categories pane); text in crashui.rs; button in a dialog box; text in a dialog box; button in extension.rs; button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in helpers.rs; button in the download list; text in minimode.rs; button in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in rssdlg.rs; button in searchdlg.rs; button in setup.rs; button in statswin.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
 #. both verbs: Verify = check the file now; Close = close the window
 #. tooltip of the × that closes the Categories pane
 #. verb: closes this window
 #. verb: closes the filter box
 #. the phone's browser: a button, close the find bar or a sheet
+#. the dialog's Close button
 #. button that closes the torrent file list window
 #. a window's title-bar button: closes the window
 msgid "Close"
@@ -3955,9 +3977,10 @@ msgstr "Terminat"
 msgid "Down"
 msgstr "Jos"
 
-#. button in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phonebrowser.rs; text in phonesystem.rs; button in softgl.rs; text in the Download video window
+#. button in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phonebrowser.rs; text in phonesystem.rs; button in searchdlg.rs; button in softgl.rs; text in the Download video window
 #. the phone's browser: the download sheet: a button, download with MDM
 #. the phone's Updates page: open the new version's page to download it
+#. torrent search: opens Add torrent on the chosen result
 msgid "Download"
 msgstr "Descărcare"
 
@@ -7675,9 +7698,10 @@ msgstr "Myanmar"
 msgid "N."
 msgstr "Nr."
 
-#. message or event log entry in the main window; text in filetreeview.rs; text in the Link grabber window; text in phonesystem.rs; text in a download's Properties window; text in settingsnames.rs; text in torrentfiles.rs
+#. message or event log entry in the main window; text in filetreeview.rs; text in the Link grabber window; text in phonesystem.rs; text in a download's Properties window; text in searchdlg.rs; text in settingsnames.rs; text in torrentfiles.rs
 #. the phone's dialog: a queue's name
 #. a request header's name (X-Token), in its form on a phone
+#. torrent search: the results list's columns
 msgid "Name"
 msgstr "Nume"
 
@@ -8065,6 +8089,11 @@ msgstr "Niciun flux ales"
 msgid "No feeds yet"
 msgstr "Niciun flux încă"
 
+#. message or event log entry in the main window
+#. Add URL window, in red: "Add the page's files instead of the page" was ticked and the address had no files to list (or wasn't a web page); untick the box to download the address itself
+msgid "No files found at this address"
+msgstr ""
+
 #. text in the Scheduler window
 #. Scheduler → Files in the queue: the title in the empty list
 msgid "No files in this queue"
@@ -8074,11 +8103,6 @@ msgstr "Niciun fișier în această coadă"
 #. the phone's torrent files: the search and the kind filter show no file
 msgid "No files match"
 msgstr "Niciun fișier nu se potrivește"
-
-#. message or event log entry in the main window
-#. message after Add URL was given a web page's address with "Add the page's files instead of the page" ticked, when no file was found (or the address wasn't a web page): the address is then added as a download as usual
-msgid "No files were found on this page, or the address isn't a web page. The address itself is added instead."
-msgstr "Nu s-au găsit fișiere pe această pagină sau adresa nu este o pagină web. A fost adăugată adresa în sine."
 
 #. text in a dialog box
 msgid "No folders yet"
@@ -9719,6 +9743,12 @@ msgstr "Citirea datelor de blocare…"
 msgid "Reading the file list..."
 msgstr "Se citește lista de fișiere..."
 
+#. text in a dialog box
+#. Add URL window: shown while the web page at the address is read for its files ("Add the page's files instead of the page" ticked)
+#. the trailing ... means it is still going on: keep it
+msgid "Reading the page..."
+msgstr ""
+
 #. text in statswin.rs
 #. Statistics window: while the record is being read
 #. the trailing ... means it is still going on: keep it
@@ -10367,6 +10397,11 @@ msgstr "Programator"
 msgid "Script address"
 msgstr "Adresa scriptului"
 
+#. button in searchdlg.rs
+#. torrent search: the button that asks the sources
+msgid "Search"
+msgstr ""
+
 #. text in phone.rs
 #. the hint in the phone's search field
 msgid "Search downloads"
@@ -10377,6 +10412,10 @@ msgstr "Căutați descărcări"
 #. the phone's browser's settings: the search engine
 msgid "Search engine"
 msgstr "Motor de căutare"
+
+#. text in searchdlg.rs
+msgid "Search for:"
+msgstr ""
 
 #. text in phonebrowser.rs
 #. the phone's browser: the address bar's hint
@@ -11118,7 +11157,7 @@ msgstr "Site-uri fără butonul de descărcare"
 msgid "Sites:"
 msgstr "Site-uri:"
 
-#. text in filetreeview.rs; text in the Link grabber window; text in a download's progress window; text in the Scheduler window
+#. text in filetreeview.rs; text in the Link grabber window; text in a download's progress window; text in the Scheduler window; text in searchdlg.rs
 #. column title: file size
 #. column title: the file's size
 msgid "Size"
@@ -11255,6 +11294,10 @@ msgstr "Setări de sunet"
 #. tab title: sound settings
 msgid "Sounds"
 msgstr "Sunete"
+
+#. text in searchdlg.rs
+msgid "Source"
+msgstr ""
 
 #. link (opens a web page) in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phoneoptions.rs
 msgid "Source code"
@@ -11995,6 +12038,10 @@ msgstr "Adresa trebuie să fie o adresă http(s) sau ftp(s)"
 #. the phone's first start: under "Copy a link, tap Add link"
 msgid "The address you copied is filled in for you."
 msgstr "Adresa copiată este completată automat."
+
+#. text in search.rs
+msgid "the answer has no results where the provider says"
+msgstr ""
 
 #. text in extracting archives (a download's log, the Archive password window)
 msgid "The archive could not be moved to the Recycle Bin: it was kept"
@@ -13669,6 +13716,11 @@ msgstr "Mâine la {time}"
 msgid "Tonga"
 msgstr "Tonga"
 
+#. message or event log entry in the main window
+#. torrent search: an answer too large to read
+msgid "too large an answer to read"
+msgstr ""
+
 #. text in errors.rs
 msgid "too many redirects"
 msgstr "prea multe redirecționări"
@@ -13721,6 +13773,11 @@ msgstr "Fișierele torrent nu au putut fi citite."
 #. Import settings: Torrent settings: the port torrents listen on
 msgid "Torrent port"
 msgstr "Port torrent"
+
+#. window title in searchdlg.rs
+#. torrent search window: its title
+msgid "Torrent search"
+msgstr ""
 
 #. message or event log entry in the main window; text in phonesettings.rs; window title in the Add torrent window; text in the Add torrent window
 msgid "Torrent settings"
@@ -14017,6 +14074,11 @@ msgstr "Introduceți acest cod la {page} și permiteți MDM; se așteaptă (codu
 #. tooltip of the greyed Find button
 msgid "Type what to find, and tick at least one place to look"
 msgstr "Introduceți ce să căutați și bifați cel puțin un loc de căutat"
+
+#. text in searchdlg.rs
+#. torrent search: what to do before anything is searched
+msgid "Type what you are looking for and press Search."
+msgstr ""
 
 #. text in a download's Properties window
 msgid "Type:"
@@ -18943,6 +19005,13 @@ msgstr "Bară de instrumente"
 msgctxt "menu"
 msgid "Torrent"
 msgstr "Torrent"
+
+#. menu command in the main window
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "Torrent &search..."
+msgstr ""
 
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
