@@ -1263,7 +1263,7 @@ msgid "Add a rule"
 msgstr "添加规则"
 
 #. button in searchdlg.rs
-#. torrent search: shows the folder a provider file goes in
+#. torrent search: opens the form that adds a site to search
 #. the trailing ... means it opens a window: keep it
 msgid "Add a source..."
 msgstr ""
@@ -1469,6 +1469,11 @@ msgstr "要将 {n} 个下载任务添加到列表吗？每个视频占一行。"
 #. the trailing ... means it opens a window: keep it
 msgid "Add..."
 msgstr "添加..."
+
+#. text in searchdlg.rs
+#. torrent search: a source was added ("Example: added")
+msgid "added"
+msgstr ""
 
 #. message or event log entry in the main window
 #. event log entry: an RSS download rule added this torrent; {rule} is the rule's name, {feed} the feed's
@@ -2493,7 +2498,7 @@ msgstr "无法续传：停止后将从头开始"
 msgid "Canada"
 msgstr "加拿大"
 
-#. text in android/notices.rs; button in the Batch download window; text in batchphone.rs; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; text in the Link grabber window; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; text in phonesettings.rs; text in a download's progress window; button in the Refresh download address window; text in remote.rs; button in the Scheduler window; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; button in torrentfiles.rs; text in torrentphone.rs; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
+#. text in android/notices.rs; button in the Batch download window; text in batchphone.rs; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; text in the Link grabber window; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; text in phonesettings.rs; text in a download's progress window; button in the Refresh download address window; text in remote.rs; button in the Scheduler window; button in searchdlg.rs; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; button in torrentfiles.rs; text in torrentphone.rs; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
 #. button: stop downloading the update
 #. the phone's browser: a button, cancel
 msgid "Cancel"
@@ -5337,6 +5342,11 @@ msgstr "加纳"
 msgid "Gibraltar"
 msgstr "直布罗陀"
 
+#. text in search.rs
+#. torrent search, adding a source: Save without a name
+msgid "Give the source a name."
+msgstr ""
+
 #. text in helpers.rs; text in helpersphone.rs
 #. Helpers: button: use the previous version of a helper again (if the new one misbehaves); {version} = that version
 #. {version} = a version number (keep the braces as they are)
@@ -7527,7 +7537,6 @@ msgstr "序号"
 #. message or event log entry in the main window; text in filetreeview.rs; text in the Link grabber window; text in phonesystem.rs; text in a download's Properties window; text in searchdlg.rs; text in settingsnames.rs; text in torrentfiles.rs
 #. the phone's dialog: a queue's name
 #. a request header's name (X-Token), in its form on a phone
-#. torrent search: the results list's columns
 msgid "Name"
 msgstr "名称"
 
@@ -7551,7 +7560,7 @@ msgstr ""
 msgid "Name, *.srt or /regex/"
 msgstr "名称、*.srt 或 /regex/"
 
-#. text in categories.rs; text in the Link grabber window; text in rssdlg.rs
+#. text in categories.rs; text in the Link grabber window; text in rssdlg.rs; text in searchdlg.rs
 #. Link grabber: the package's name (a label before its box)
 #. RSS feeds window, Download rules: the rule's name
 msgid "Name:"
@@ -10102,8 +10111,9 @@ msgstr "星期六"
 msgid "Saudi Arabia"
 msgstr "沙特阿拉伯"
 
-#. text in categories.rs; text in phoneoptions.rs; text in a download's Properties window; text in the Add torrent window
+#. text in categories.rs; text in phoneoptions.rs; text in a download's Properties window; button in searchdlg.rs; text in the Add torrent window
 #. verb: a phone's form's main button: keep what was typed
+#. torrent search, adding a source: saves it
 msgid "Save"
 msgstr "保存"
 
@@ -10220,6 +10230,10 @@ msgstr "脚本地址"
 #. button in searchdlg.rs
 #. torrent search: the button that asks the sources
 msgid "Search"
+msgstr ""
+
+#. text in searchdlg.rs
+msgid "Search address:"
 msgstr ""
 
 #. text in phone.rs
@@ -10977,7 +10991,7 @@ msgstr "不显示下载按钮的站点"
 msgid "Sites:"
 msgstr "站点:"
 
-#. text in filetreeview.rs; text in the Link grabber window; text in a download's progress window; text in the Scheduler window; text in searchdlg.rs
+#. text in filetreeview.rs; text in the Link grabber window; text in a download's progress window; text in the Scheduler window
 #. column title: file size
 #. column title: the file's size
 msgid "Size"
@@ -11133,6 +11147,12 @@ msgstr "源页面"
 #. {source} = how the download was added, e.g. "from the browser" (keep the braces as they are)
 msgid "Source: {source}"
 msgstr "来源：{source}"
+
+#. button in searchdlg.rs
+#. torrent search, adding a source: shows the folder its file is saved in
+#. the trailing ... means it opens a window: keep it
+msgid "Sources folder..."
+msgstr ""
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -12517,6 +12537,11 @@ msgstr "保存的 .torrent 文件与此下载不匹配"
 msgid "The saved .torrent file is missing or unreadable. Add the torrent again to recover its metadata; keep its existing files."
 msgstr "保存的 .torrent 文件缺失或无法读取。请再次添加种子以恢复其元数据；保留其现有文件。"
 
+#. text in search.rs
+#. torrent search, adding a source: the address isn't usable; keep {query} as it is
+msgid "The search address must be a web address (http or https) with {query} in it."
+msgstr ""
+
 #. text in phonebrowser.rs
 #. the phone's browser's settings: home page: the search engine's own page
 msgid "The search engine's page"
@@ -13635,6 +13660,11 @@ msgstr ""
 msgid "Torrents through the proxy"
 msgstr "通过代理传输 Torrent"
 
+#. checkbox in searchdlg.rs
+#. torrent search, adding a source: the kind of answer the site gives (unticked: an RSS feed)
+msgid "Torznab (Jackett, Prowlarr, and the sites they search)"
+msgstr ""
+
 #. text in preview.rs
 #. label in the preview pane: the size of the selected downloads added up
 msgid "Total size:"
@@ -13987,6 +14017,11 @@ msgstr "未知"
 #. where a download's server is: an address the location table doesn't place
 msgid "unknown"
 msgstr "未知"
+
+#. text in searchdlg.rs
+#. torrent search, adding a source: what an unticked Torznab box means
+msgid "Unticked: an RSS feed of torrents."
+msgstr ""
 
 #. text in phonesystem.rs
 #. the phone's queue page: a failed download is tried again with no limit
@@ -14879,6 +14914,11 @@ msgstr "词语：全部匹配；替代项之间用 | 分隔；* 和 ? 是通配�
 #. Options → Regional: group box title
 msgid "Write dates and times"
 msgstr "写入日期和时间"
+
+#. text in searchdlg.rs
+#. torrent search, adding a source: how to write its address; keep {query} as it is
+msgid "Write {query} where the words you search for go. Jackett and Prowlarr give a Torznab address for each site they search."
+msgstr ""
 
 #. text in remote.rs
 #. remote control page (on a phone): pairing failed and the code is void now

@@ -687,7 +687,7 @@
 #. the phone's Settings → Site rules: a row that adds a rule for a site
 	Add a rule	Add a rule
 #. button in searchdlg.rs
-#. torrent search: shows the folder a provider file goes in
+#. torrent search: opens the form that adds a site to search
 #. the trailing ... means it opens a window: keep it
 	Add a source...	Add a source...
 #. message or event log entry in the main window
@@ -810,6 +810,9 @@
 #. button: add a debrid service account (opens the sign-in)
 #. the trailing ... means it opens a window: keep it
 	Add...	Add...
+#. text in searchdlg.rs
+#. torrent search: a source was added ("Example: added")
+	added	added
 #. message or event log entry in the main window
 #. event log entry: an RSS download rule added this torrent; {rule} is the rule's name, {feed} the feed's
 	Added by the RSS rule {rule} from {feed}	Added by the RSS rule {rule} from {feed}
@@ -1427,7 +1430,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Canada	Canada
-#. text in android/notices.rs; button in the Batch download window; text in batchphone.rs; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; text in the Link grabber window; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; text in phonesettings.rs; text in a download's progress window; button in the Refresh download address window; text in remote.rs; button in the Scheduler window; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; button in torrentfiles.rs; text in torrentphone.rs; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
+#. text in android/notices.rs; button in the Batch download window; text in batchphone.rs; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; text in the Link grabber window; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; text in phonesettings.rs; text in a download's progress window; button in the Refresh download address window; text in remote.rs; button in the Scheduler window; button in searchdlg.rs; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; button in torrentfiles.rs; text in torrentphone.rs; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
 #. button: stop downloading the update
 #. the phone's browser: a button, cancel
 	Cancel	Cancel
@@ -3129,6 +3132,9 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Gibraltar	Gibraltar
+#. text in search.rs
+#. torrent search, adding a source: Save without a name
+	Give the source a name.	Give the source a name.
 #. text in helpers.rs; text in helpersphone.rs
 #. Helpers: button: use the previous version of a helper again (if the new one misbehaves); {version} = that version
 #. {version} = a version number (keep the braces as they are)
@@ -4445,7 +4451,6 @@
 #. message or event log entry in the main window; text in filetreeview.rs; text in the Link grabber window; text in phonesystem.rs; text in a download's Properties window; text in searchdlg.rs; text in settingsnames.rs; text in torrentfiles.rs
 #. the phone's dialog: a queue's name
 #. a request header's name (X-Token), in its form on a phone
-#. torrent search: the results list's columns
 	Name	Name
 #. text in phonedl.rs
 #. the phone's sort dialog: by file name, A to Z
@@ -4459,7 +4464,7 @@
 #. text in filematch.rs
 #. the hint in the search box over a torrent's files: type part of a name, a pattern such as *.srt, or a regular expression between slashes; keep "*.srt" and "/regex/" as they are
 	Name, *.srt or /regex/	Name, *.srt or /regex/
-#. text in categories.rs; text in the Link grabber window; text in rssdlg.rs
+#. text in categories.rs; text in the Link grabber window; text in rssdlg.rs; text in searchdlg.rs
 #. Link grabber: the package's name (a label before its box)
 #. RSS feeds window, Download rules: the rule's name
 	Name:	Name:
@@ -5992,8 +5997,9 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Saudi Arabia	Saudi Arabia
-#. text in categories.rs; text in phoneoptions.rs; text in a download's Properties window; text in the Add torrent window
+#. text in categories.rs; text in phoneoptions.rs; text in a download's Properties window; button in searchdlg.rs; text in the Add torrent window
 #. verb: a phone's form's main button: keep what was typed
+#. torrent search, adding a source: saves it
 	Save	Save
 #. message or event log entry in the main window
 #. a message's window title: saving a torrent's .torrent file failed
@@ -6068,6 +6074,8 @@
 #. button in searchdlg.rs
 #. torrent search: the button that asks the sources
 	Search	Search
+#. text in searchdlg.rs
+	Search address:	Search address:
 #. text in phone.rs
 #. the hint in the phone's search field
 	Search downloads	Search downloads
@@ -6519,7 +6527,7 @@
 #. text in categories.rs
 #. label in the category window: the web sites a category takes files from
 	Sites:	Sites:
-#. text in filetreeview.rs; text in the Link grabber window; text in a download's progress window; text in the Scheduler window; text in searchdlg.rs
+#. text in filetreeview.rs; text in the Link grabber window; text in a download's progress window; text in the Scheduler window
 #. column title: file size
 #. column title: the file's size
 	Size	Size
@@ -6612,6 +6620,10 @@
 #. Link grabber: {source} is where the links came from ("Links from the browser", a file's name, "Pasted")
 #. {source} = how the download was added, e.g. "from the browser" (keep the braces as they are)
 	Source: {source}	Source: {source}
+#. button in searchdlg.rs
+#. torrent search, adding a source: shows the folder its file is saved in
+#. the trailing ... means it opens a window: keep it
+	Sources folder...	Sources folder...
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	South Africa	South Africa
@@ -7439,6 +7451,9 @@
 #. text in torrent downloads
 #. starting an old torrent whose cached metadata was lost; re-adding can restore it without deleting data
 	The saved .torrent file is missing or unreadable. Add the torrent again to recover its metadata; keep its existing files.	The saved .torrent file is missing or unreadable. Add the torrent again to recover its metadata; keep its existing files.
+#. text in search.rs
+#. torrent search, adding a source: the address isn't usable; keep {query} as it is
+	The search address must be a web address (http or https) with {query} in it.	The search address must be a web address (http or https) with {query} in it.
 #. text in phonebrowser.rs
 #. the phone's browser's settings: home page: the search engine's own page
 	The search engine's page	The search engine's page
@@ -8107,6 +8122,9 @@
 #. text in settingsnames.rs
 #. Import settings: Torrent settings: torrents' connections through the proxy too
 	Torrents through the proxy	Torrents through the proxy
+#. checkbox in searchdlg.rs
+#. torrent search, adding a source: the kind of answer the site gives (unticked: an RSS feed)
+	Torznab (Jackett, Prowlarr, and the sites they search)	Torznab (Jackett, Prowlarr, and the sites they search)
 #. text in preview.rs
 #. label in the preview pane: the size of the selected downloads added up
 	Total size:	Total size:
@@ -8320,6 +8338,9 @@
 #. where a download's server is: not known (no address seen)
 #. where a download's server is: an address the location table doesn't place
 	unknown	unknown
+#. text in searchdlg.rs
+#. torrent search, adding a source: what an unticked Torznab box means
+	Unticked: an RSS feed of torrents.	Unticked: an RSS feed of torrents.
 #. text in phonesystem.rs
 #. the phone's queue page: a failed download is tried again with no limit
 	Until it works	Until it works
@@ -8858,6 +8879,9 @@
 #. group box title in the Options window; text in phoneoptions.rs
 #. Options → Regional: group box title
 	Write dates and times	Write dates and times
+#. text in searchdlg.rs
+#. torrent search, adding a source: how to write its address; keep {query} as it is
+	Write {query} where the words you search for go. Jackett and Prowlarr give a Torznab address for each site they search.	Write {query} where the words you search for go. Jackett and Prowlarr give a Torznab address for each site they search.
 #. text in remote.rs
 #. remote control page (on a phone): pairing failed and the code is void now
 	Wrong code. Show a new code in MDM and try again.	Wrong code. Show a new code in MDM and try again.
