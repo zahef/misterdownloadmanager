@@ -3890,6 +3890,10 @@
 #. the phone's Settings → Browser: the block lists are loaded; {n} = how many rules
 #. {n} = a number (keep the braces as they are)
 	Loaded, {n} rules	Loaded, {n} rules
+#. text in searchdlg.rs
+#. torrent search: the chosen result's cover picture is being fetched
+#. the trailing ... means it is still going on: keep it
+	Loading the picture...	Loading the picture...
 #. text in torrentfiles.rs
 #. the trailing ... means it is still going on: keep it
 	Loading torrent files...	Loading torrent files...
@@ -4741,6 +4745,9 @@
 #. text in the Add torrent window
 #. a magnet link's lookup, after 30 seconds without a peer
 	No peers yet. Few people may share this torrent, or a firewall, a VPN or the network may be blocking BitTorrent.	No peers yet. Few people may share this torrent, or a firewall, a VPN or the network may be blocking BitTorrent.
+#. text in searchdlg.rs
+#. torrent search: the chosen result has no cover picture (or none is chosen)
+	No picture	No picture
 #. text in requestedit.rs; text in settingsnames.rs
 #. a download's Connection settings → Proxy: straight to the server, no proxy
 #. Import settings: a site rule's proxy: none, straight to the server

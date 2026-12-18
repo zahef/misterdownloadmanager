@@ -6690,6 +6690,12 @@ msgstr "Cargar más"
 msgid "Loaded, {n} rules"
 msgstr "Cargadas, {n} reglas"
 
+#. text in searchdlg.rs
+#. torrent search: the chosen result's cover picture is being fetched
+#. the trailing ... means it is still going on: keep it
+msgid "Loading the picture..."
+msgstr ""
+
 #. text in torrentfiles.rs
 #. the trailing ... means it is still going on: keep it
 msgid "Loading torrent files..."
@@ -8110,6 +8116,11 @@ msgstr "Aún no hay pares"
 #. a magnet link's lookup, after 30 seconds without a peer
 msgid "No peers yet. Few people may share this torrent, or a firewall, a VPN or the network may be blocking BitTorrent."
 msgstr "Aún no hay pares. Puede que pocas personas compartan este torrent, o que un firewall, una VPN o la red estén bloqueando BitTorrent."
+
+#. text in searchdlg.rs
+#. torrent search: the chosen result has no cover picture (or none is chosen)
+msgid "No picture"
+msgstr ""
 
 #. text in requestedit.rs; text in settingsnames.rs
 #. a download's Connection settings → Proxy: straight to the server, no proxy

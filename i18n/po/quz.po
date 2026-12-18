@@ -6604,6 +6604,12 @@ msgstr "Aswan yapay"
 msgid "Loaded, {n} rules"
 msgstr "Churasqa, {n} kamachikuna"
 
+#. text in searchdlg.rs
+#. torrent search: the chosen result's cover picture is being fetched
+#. the trailing ... means it is still going on: keep it
+msgid "Loading the picture..."
+msgstr ""
+
 #. text in torrentfiles.rs
 #. the trailing ... means it is still going on: keep it
 msgid "Loading torrent files..."
@@ -8024,6 +8030,11 @@ msgstr "Manaraq masikuna kanchu"
 #. a magnet link's lookup, after 30 seconds without a peer
 msgid "No peers yet. Few people may share this torrent, or a firewall, a VPN or the network may be blocking BitTorrent."
 msgstr "Manaraq tupusqakuna kanchu. Aslla runakuna kay torrentta rakinqaku, utaq huk firewall, huk VPN utaq llika BitTorrentta hark'achkanqa."
+
+#. text in searchdlg.rs
+#. torrent search: the chosen result has no cover picture (or none is chosen)
+msgid "No picture"
+msgstr ""
 
 #. text in requestedit.rs; text in settingsnames.rs
 #. a download's Connection settings → Proxy: straight to the server, no proxy

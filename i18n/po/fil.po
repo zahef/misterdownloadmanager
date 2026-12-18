@@ -6690,6 +6690,12 @@ msgstr "Mag-load pa"
 msgid "Loaded, {n} rules"
 msgstr "Na-load ang {n} panuntunan"
 
+#. text in searchdlg.rs
+#. torrent search: the chosen result's cover picture is being fetched
+#. the trailing ... means it is still going on: keep it
+msgid "Loading the picture..."
+msgstr ""
+
 #. text in torrentfiles.rs
 #. the trailing ... means it is still going on: keep it
 msgid "Loading torrent files..."
@@ -8110,6 +8116,11 @@ msgstr "Wala pang peer"
 #. a magnet link's lookup, after 30 seconds without a peer
 msgid "No peers yet. Few people may share this torrent, or a firewall, a VPN or the network may be blocking BitTorrent."
 msgstr "Wala pang peer. Posibleng kakaunti ang nagbabahagi ng torrent na ito, o may firewall, VPN, o network na humaharang sa BitTorrent."
+
+#. text in searchdlg.rs
+#. torrent search: the chosen result has no cover picture (or none is chosen)
+msgid "No picture"
+msgstr ""
 
 #. text in requestedit.rs; text in settingsnames.rs
 #. a download's Connection settings → Proxy: straight to the server, no proxy
