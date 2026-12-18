@@ -19,9 +19,13 @@ pub enum Act {
     Download(String),
     /// Show the folder provider files go in, so one can be added.
     OpenSources,
+    /// Fetch this cover picture (the chosen result's).
+    Cover(String),
 }
 
 const ROW_H: f32 = 19.0;
+/// The window's width: the list (736 px) and the chosen result's cover beside it.
+const W: f32 = 920.0;
 // The columns' right edges (Source: its left edge), from the list's right.
 const SIZE_X: f32 = 286.0;
 const SEEDS_X: f32 = 230.0;
@@ -42,6 +46,16 @@ pub struct SearchWindow {
     searched: bool,
     /// "Add a source...": the form in place of the list.
     adding: Option<NewSource>,
+    /// The chosen results' cover pictures, by address: asked, come (a picture, then its
+    /// texture), or none.
+    covers: std::collections::HashMap<String, Cover>,
+}
+
+enum Cover {
+    Asked,
+    Came(egui::ColorImage),
+    Shown(egui::TextureHandle),
+    None,
 }
 
 /// A source being added: its name, its search address, its kind, and why Save refused it.
@@ -65,6 +79,7 @@ impl SearchWindow {
             notes: Vec::new(),
             searched: false,
             adding: None,
+            covers: Default::default(),
         }
     }
 
@@ -80,6 +95,83 @@ impl SearchWindow {
             }
             Err(e) => self.notes.push(format!("{provider}: {e}")),
         }
+    }
+
+    /// A cover picture the app fetched (or why it couldn't).
+    pub fn cover_came(&mut self, url: String, res: Result<egui::ColorImage, String>) {
+        let cover = match res {
+            Ok(img) => Cover::Came(img),
+            Err(e) => {
+                tracing::debug!("search: no cover picture: {e}");
+                Cover::None
+            }
+        };
+        self.covers.insert(url, cover);
+    }
+
+    /// The chosen result's cover in `area`, fitted; "No picture" when it has none. Returns a
+    /// cover to fetch, the first time one is shown.
+    fn cover(&mut self, ui: &Ui, area: egui::Rect) -> Option<String> {
+        let colors = *crate::theme::colors();
+        let p = ui.painter();
+        p.rect_stroke(
+            area,
+            0.0,
+            Stroke::new(1.0, colors.group_line),
+            egui::StrokeKind::Inside,
+        );
+        let url = self
+            .selected
+            .and_then(|i| self.hits.get(i))
+            .and_then(|h| h.cover.clone());
+        let mut ask = None;
+        let state = url.as_ref().map(|u| {
+            self.covers.entry(u.clone()).or_insert_with(|| {
+                ask = Some(u.clone());
+                Cover::Asked
+            })
+        });
+        if let Some(c @ Cover::Came(_)) = state {
+            let Cover::Came(img) = std::mem::replace(c, Cover::None) else {
+                unreachable!()
+            };
+            *c = Cover::Shown(ui.ctx().load_texture(
+                "search-cover",
+                img,
+                egui::TextureOptions::LINEAR,
+            ));
+        }
+        let shown = url.as_ref().and_then(|u| match self.covers.get(u) {
+            Some(Cover::Shown(t)) => Some(t.clone()),
+            _ => None,
+        });
+        if let Some(t) = shown {
+            let room = area.shrink(6.0);
+            let size = t.size_vec2();
+            let scale = (room.width() / size.x).min(room.height() / size.y).min(1.0);
+            let rect = egui::Rect::from_center_size(room.center(), size * scale);
+            p.image(
+                t.id(),
+                rect,
+                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                egui::Color32::WHITE,
+            );
+        } else {
+            let said = match url.as_ref().and_then(|u| self.covers.get(u)) {
+                // i18n: torrent search: the chosen result's cover picture is being fetched
+                Some(Cover::Asked) => crate::i18n::t("Loading the picture..."),
+                // i18n: torrent search: the chosen result has no cover picture (or none is chosen)
+                _ => crate::i18n::t("No picture"),
+            };
+            p.text(
+                area.center(),
+                Align2::CENTER_CENTER,
+                said,
+                FontId::proportional(12.0),
+                colors.muted,
+            );
+        }
+        ask
     }
 
     /// The providers are asking: the old answer is gone.
@@ -99,7 +191,7 @@ impl SearchWindow {
             "torrent-search",
             // i18n: torrent search window: its title
             "Torrent search",
-            [760.0, 500.0],
+            [W, 500.0],
             true,
             colors.window,
             |ui, o| {
@@ -113,12 +205,12 @@ impl SearchWindow {
                     crate::i18n::t("Search for:"),
                     colors.text,
                 );
-                let edit_rect = r(o, 84.0, 18.0, 760.0 - 84.0 - 96.0 - 24.0, 22.0);
+                let edit_rect = r(o, 84.0, 18.0, W - 84.0 - 96.0 - 24.0, 22.0);
                 let edit = winui::edit(ui, edit_rect, &mut self.query, true, false);
                 // i18n: torrent search: the button that asks the sources
                 let go = winui::button(
                     ui,
-                    r(o, 760.0 - 96.0 - 12.0, 18.0, 96.0, 22.0),
+                    r(o, W - 96.0 - 12.0, 18.0, 96.0, 22.0),
                     "Search",
                     ButtonKind::Default,
                     true,
@@ -168,6 +260,11 @@ impl SearchWindow {
                     egui::StrokeKind::Inside,
                 );
                 self.list(ui, list);
+                // The chosen result's cover, beside the list.
+                let side = r(o, 760.0, 64.0, W - 760.0 - 12.0, ROWS as f32 * ROW_H);
+                if let Some(url) = self.cover(ui, side) {
+                    return Outcome::Done(Act::Cover(url));
+                }
 
                 // ---- what each provider said ----
                 let note = if self.waiting > 0 {
@@ -185,7 +282,7 @@ impl SearchWindow {
                 // i18n: torrent search: opens Add torrent on the chosen result
                 let add = winui::button(
                     ui,
-                    r(o, 560.0, 466.0, 100.0, 22.0),
+                    r(o, W - 200.0, 466.0, 100.0, 22.0),
                     "Download",
                     if self
                         .selected
@@ -214,7 +311,7 @@ impl SearchWindow {
                 // i18n: the dialog's Close button
                 let close = winui::button(
                     ui,
-                    r(o, 668.0, 466.0, 80.0, 22.0),
+                    r(o, W - 92.0, 466.0, 80.0, 22.0),
                     "Close",
                     ButtonKind::Normal,
                     false,
@@ -305,7 +402,7 @@ impl SearchWindow {
         // i18n: torrent search, adding a source: saves it
         let save = winui::button(
             ui,
-            r(o, 560.0, 466.0, 100.0, 22.0),
+            r(o, W - 200.0, 466.0, 100.0, 22.0),
             "Save",
             ButtonKind::Default,
             false,
@@ -314,7 +411,7 @@ impl SearchWindow {
         .clicked();
         let cancel = winui::button(
             ui,
-            r(o, 668.0, 466.0, 80.0, 22.0),
+            r(o, W - 92.0, 466.0, 80.0, 22.0),
             "Cancel",
             ButtonKind::Normal,
             false,

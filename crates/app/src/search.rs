@@ -66,6 +66,8 @@ pub struct Fields {
     pub magnet: String,
     pub torrent: String,
     pub details: String,
+    /// The result's cover picture (a template over the row's keys, as `details`).
+    pub cover: String,
 }
 
 impl Default for Provider {
@@ -101,6 +103,7 @@ struct FileFields {
     magnet: Option<String>,
     torrent: Option<String>,
     details: Option<String>,
+    cover: Option<String>,
 }
 
 /// One line of a search's answer, as the app shows and adds it.
@@ -119,6 +122,8 @@ pub struct Hit {
     pub details: Option<String>,
     /// The provider it came from (its name).
     pub source: String,
+    /// Its cover picture's address (a film's poster, an album's cover), when the source gives one.
+    pub cover: Option<String>,
 }
 
 impl Hit {
@@ -242,6 +247,7 @@ fn read(id: &str, text: &str) -> Result<Provider, String> {
             magnet: f.fields.magnet.unwrap_or_default(),
             torrent: f.fields.torrent.unwrap_or_default(),
             details: f.fields.details.unwrap_or_default(),
+            cover: f.fields.cover.unwrap_or_default(),
         },
     };
     if p.fields.name.is_empty() {
@@ -267,7 +273,8 @@ pub fn builtins() -> Vec<Provider> {
                     "size": "item_size",
                     "date": "publicdate",
                     "torrent": "https://archive.org/download/{{identifier}}/{{identifier}}_archive.torrent",
-                    "details": "https://archive.org/details/{{identifier}}"
+                    "details": "https://archive.org/details/{{identifier}}",
+                    "cover": "https://archive.org/services/img/{{identifier}}"
                   }}
                 }}"#
             ),
@@ -343,6 +350,7 @@ pub fn parse(provider: &Provider, body: &str) -> Result<Vec<Hit>, String> {
             magnet: template(&provider.fields.magnet, row),
             torrent: template(&provider.fields.torrent, row),
             details: template(&provider.fields.details, row),
+            cover: template(&provider.fields.cover, row),
             source: provider.name.clone(),
         });
     }
@@ -410,6 +418,7 @@ fn parse_torznab(provider: &Provider, body: &str) -> Result<Vec<Hit>, String> {
             magnet,
             torrent,
             details: child("comments").or_else(|| child("guid")),
+            cover: attr("coverurl"),
             source: provider.name.clone(),
         });
         if out.len() >= MAX_HITS {
