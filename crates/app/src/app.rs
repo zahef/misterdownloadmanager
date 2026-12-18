@@ -783,6 +783,8 @@ type WatchEvents =
 enum SearchEvent {
     /// The source's name and what it answered.
     Found(String, Result<Vec<crate::search::Hit>, String>),
+    /// A result's cover picture (its address, and the picture or why not).
+    Cover(String, Result<egui::ColorImage, String>),
 }
 
 /// What an RSS fetch or look-up sends back to the app (`App::rss_tick`).
@@ -11686,13 +11688,43 @@ impl App {
         });
     }
 
+    /// Torrent search: the chosen result's cover picture, fetched through MDM's own network
+    /// settings and made small (as Download video's thumbnail is), then handed to the window.
+    fn search_cover(&mut self, url: String) {
+        let out = self.search_events.clone();
+        let ctx = self.ui_ctx.clone();
+        let net = crate::settings::own_net();
+        self.rt.spawn(async move {
+            let res = match mdm_tools::cover::fetch(std::slice::from_ref(&url), &net).await {
+                Ok(bytes) => tokio::task::spawn_blocking(move || {
+                    let img = image::load_from_memory(&bytes).map_err(|e| e.to_string())?;
+                    let small = img.thumbnail(300, 450).to_rgba8();
+                    let size = [small.width() as usize, small.height() as usize];
+                    Ok(egui::ColorImage::from_rgba_unmultiplied(
+                        size,
+                        small.as_raw(),
+                    ))
+                })
+                .await
+                .map_err(|e| e.to_string())
+                .and_then(|r| r),
+                Err(e) => Err(e),
+            };
+            out.lock().unwrap().push(SearchEvent::Cover(url, res));
+            ctx.request_repaint();
+        });
+    }
+
     /// Torrent search: what the sources answered goes to the window.
     fn search_tick(&mut self) {
         let events = std::mem::take(&mut *self.search_events.lock().unwrap());
         for ev in events {
-            let SearchEvent::Found(name, res) = ev;
-            if let Some(w) = &mut self.search_dlg {
-                w.found(&name, res);
+            let Some(w) = &mut self.search_dlg else {
+                continue;
+            };
+            match ev {
+                SearchEvent::Found(name, res) => w.found(&name, res),
+                SearchEvent::Cover(url, res) => w.cover_came(url, res),
             }
         }
     }
@@ -21526,6 +21558,7 @@ impl App {
                         });
                     self.open_torrent_dialog_with(Some(link), remote, ctx);
                 }
+                Outcome::Done(crate::searchdlg::Act::Cover(url)) => self.search_cover(url),
                 // Where a source file goes: the folder, so one can be dropped in it.
                 Outcome::Done(crate::searchdlg::Act::OpenSources) => {
                     if let Some(dir) = crate::search::dir() {

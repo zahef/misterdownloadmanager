@@ -6864,6 +6864,12 @@ msgstr "Luchdaich barrachd"
 msgid "Loaded, {n} rules"
 msgstr "Air a luchdadh, {n} riaghailt"
 
+#. text in searchdlg.rs
+#. torrent search: the chosen result's cover picture is being fetched
+#. the trailing ... means it is still going on: keep it
+msgid "Loading the picture..."
+msgstr ""
+
 #. text in torrentfiles.rs
 #. the trailing ... means it is still going on: keep it
 msgid "Loading torrent files..."
@@ -8284,6 +8290,11 @@ msgstr "Chan eil co-aoisean ann fhathast"
 #. a magnet link's lookup, after 30 seconds without a peer
 msgid "No peers yet. Few people may share this torrent, or a firewall, a VPN or the network may be blocking BitTorrent."
 msgstr "Chan eil co-aoisean ann fhathast. Is dòcha nach eil mòran dhaoine a' roinn an torrent seo, no tha balla-teine, VPN no an lìonra a' bacadh BitTorrent."
+
+#. text in searchdlg.rs
+#. torrent search: the chosen result has no cover picture (or none is chosen)
+msgid "No picture"
+msgstr ""
 
 #. text in requestedit.rs; text in settingsnames.rs
 #. a download's Connection settings → Proxy: straight to the server, no proxy

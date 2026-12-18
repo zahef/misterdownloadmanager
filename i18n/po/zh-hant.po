@@ -6606,6 +6606,12 @@ msgstr "載入更多"
 msgid "Loaded, {n} rules"
 msgstr "已載入，{n} 個規則"
 
+#. text in searchdlg.rs
+#. torrent search: the chosen result's cover picture is being fetched
+#. the trailing ... means it is still going on: keep it
+msgid "Loading the picture..."
+msgstr ""
+
 #. text in torrentfiles.rs
 #. the trailing ... means it is still going on: keep it
 msgid "Loading torrent files..."
@@ -8026,6 +8032,11 @@ msgstr "尚無同儕"
 #. a magnet link's lookup, after 30 seconds without a peer
 msgid "No peers yet. Few people may share this torrent, or a firewall, a VPN or the network may be blocking BitTorrent."
 msgstr "尚未有任何對等節點。可能很少人分享此 torrent，或防火牆、VPN 或網路可能正在封鎖 BitTorrent。"
+
+#. text in searchdlg.rs
+#. torrent search: the chosen result has no cover picture (or none is chosen)
+msgid "No picture"
+msgstr ""
 
 #. text in requestedit.rs; text in settingsnames.rs
 #. a download's Connection settings → Proxy: straight to the server, no proxy

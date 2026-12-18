@@ -40,7 +40,8 @@ egui.workspace = true
 egui-winit.workspace = true
 egui_extras.workspace = true
 skrifa.workspace = true
-image.workspace = true
+# Torrent search's cover pictures (searchdlg.rs) are mostly JPEG and WebP.
+image = { workspace = true, features = ["jpeg", "webp"] }
 craft-i18n.workspace = true
 # misterdownloadmanager-cli's commands: its launcher runs this program for them (main.rs).
 mdm-cli.workspace = true

@@ -6778,6 +6778,12 @@ msgstr "Завантажити ще"
 msgid "Loaded, {n} rules"
 msgstr "Завантажено {n} правил"
 
+#. text in searchdlg.rs
+#. torrent search: the chosen result's cover picture is being fetched
+#. the trailing ... means it is still going on: keep it
+msgid "Loading the picture..."
+msgstr ""
+
 #. text in torrentfiles.rs
 #. the trailing ... means it is still going on: keep it
 msgid "Loading torrent files..."
@@ -8198,6 +8204,11 @@ msgstr "Поки немає пірів"
 #. a magnet link's lookup, after 30 seconds without a peer
 msgid "No peers yet. Few people may share this torrent, or a firewall, a VPN or the network may be blocking BitTorrent."
 msgstr "Учасників поки немає. Можливо, цей торрент поширює мало людей, або брандмауер, VPN чи мережа блокують BitTorrent."
+
+#. text in searchdlg.rs
+#. torrent search: the chosen result has no cover picture (or none is chosen)
+msgid "No picture"
+msgstr ""
 
 #. text in requestedit.rs; text in settingsnames.rs
 #. a download's Connection settings → Proxy: straight to the server, no proxy

@@ -6606,6 +6606,12 @@ msgstr "더 로드"
 msgid "Loaded, {n} rules"
 msgstr "로드됨, {n}개 규칙"
 
+#. text in searchdlg.rs
+#. torrent search: the chosen result's cover picture is being fetched
+#. the trailing ... means it is still going on: keep it
+msgid "Loading the picture..."
+msgstr ""
+
 #. text in torrentfiles.rs
 #. the trailing ... means it is still going on: keep it
 msgid "Loading torrent files..."
@@ -8026,6 +8032,11 @@ msgstr "아직 피어 없음"
 #. a magnet link's lookup, after 30 seconds without a peer
 msgid "No peers yet. Few people may share this torrent, or a firewall, a VPN or the network may be blocking BitTorrent."
 msgstr "아직 피어가 없습니다. 이 토렌트를 공유하는 사람이 적거나 방화벽, VPN 또는 네트워크에서 BitTorrent를 차단하고 있을 수 있습니다."
+
+#. text in searchdlg.rs
+#. torrent search: the chosen result has no cover picture (or none is chosen)
+msgid "No picture"
+msgstr ""
 
 #. text in requestedit.rs; text in settingsnames.rs
 #. a download's Connection settings → Proxy: straight to the server, no proxy

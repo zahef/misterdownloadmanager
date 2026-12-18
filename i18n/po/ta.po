@@ -6692,6 +6692,12 @@ msgstr "மேலும் ஏற்றவும்"
 msgid "Loaded, {n} rules"
 msgstr "{n} விதிகள் ஏற்றப்பட்டன"
 
+#. text in searchdlg.rs
+#. torrent search: the chosen result's cover picture is being fetched
+#. the trailing ... means it is still going on: keep it
+msgid "Loading the picture..."
+msgstr ""
+
 #. text in torrentfiles.rs
 #. the trailing ... means it is still going on: keep it
 msgid "Loading torrent files..."
@@ -8112,6 +8118,11 @@ msgstr "இன்னும் பியர்கள் இல்லை"
 #. a magnet link's lookup, after 30 seconds without a peer
 msgid "No peers yet. Few people may share this torrent, or a firewall, a VPN or the network may be blocking BitTorrent."
 msgstr "பியர்கள் இன்னும் இல்லை. சிலரே இந்த டொரண்ட்டைப் பகிர்ந்திருக்கலாம், அல்லது ஃபயர்வால், VPN அல்லது நெட்வொர்க் BitTorrent-ஐத் தடுக்கலாம்."
+
+#. text in searchdlg.rs
+#. torrent search: the chosen result has no cover picture (or none is chosen)
+msgid "No picture"
+msgstr ""
 
 #. text in requestedit.rs; text in settingsnames.rs
 #. a download's Connection settings → Proxy: straight to the server, no proxy

@@ -6692,6 +6692,12 @@ msgstr "ଅଧିକ ଲୋଡ୍ କରନ୍ତୁ"
 msgid "Loaded, {n} rules"
 msgstr "ଲୋଡ୍ ହୋଇଛି, {n} ନିୟମ"
 
+#. text in searchdlg.rs
+#. torrent search: the chosen result's cover picture is being fetched
+#. the trailing ... means it is still going on: keep it
+msgid "Loading the picture..."
+msgstr ""
+
 #. text in torrentfiles.rs
 #. the trailing ... means it is still going on: keep it
 msgid "Loading torrent files..."
@@ -8112,6 +8118,11 @@ msgstr "ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି ପିଅର୍ ନାହ
 #. a magnet link's lookup, after 30 seconds without a peer
 msgid "No peers yet. Few people may share this torrent, or a firewall, a VPN or the network may be blocking BitTorrent."
 msgstr "ଏପର୍ଯ୍ୟନ୍ତ କୌଣସି ପିଅର ନାହିଁ। କିଛି ଲୋକ ଏହି ଟୋରେଣ୍ଟ୍ ସେୟାର୍ କରିପାରନ୍ତି, କିମ୍ବା ଏକ ଫାୟାରୱାଲ୍, ଏକ VPN କିମ୍ବା ନେଟୱର୍କ BitTorrent କୁ ଅବରୋଧ କରିପାରେ।"
+
+#. text in searchdlg.rs
+#. torrent search: the chosen result has no cover picture (or none is chosen)
+msgid "No picture"
+msgstr ""
 
 #. text in requestedit.rs; text in settingsnames.rs
 #. a download's Connection settings → Proxy: straight to the server, no proxy
