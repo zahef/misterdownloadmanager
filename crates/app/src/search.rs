@@ -166,6 +166,62 @@ pub fn providers() -> Vec<Provider> {
     out
 }
 
+/// A source added in the search window: a Torznab indexer (Jackett, Prowlarr) or an RSS feed,
+/// written as a provider file in [`dir`] (a new name when one is taken) and read back.
+pub fn save_source(name: &str, url: &str, torznab: bool) -> Result<Provider, String> {
+    save_source_in(&dir().ok_or("no data folder")?, name, url, torznab)
+}
+
+fn save_source_in(
+    dir: &std::path::Path,
+    name: &str,
+    url: &str,
+    torznab: bool,
+) -> Result<Provider, String> {
+    let (name, url) = (name.trim(), url.trim());
+    if name.is_empty() {
+        // i18n: torrent search, adding a source: Save without a name
+        return Err(crate::i18n::t("Give the source a name.").to_owned());
+    }
+    let web = url::Url::parse(&url.replace("{query}", "x"))
+        .is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host());
+    if !web || !url.contains("{query}") {
+        // i18n: torrent search, adding a source: the address isn't usable; keep {query} as it is
+        return Err(crate::i18n::t(
+            "The search address must be a web address (http or https) with {query} in it.",
+        )
+        .to_owned());
+    }
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let stem: String = name
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let stem = stem.trim_matches('-');
+    let stem = if stem.is_empty() { "source" } else { stem };
+    let mut id = stem.to_owned();
+    let mut n = 2;
+    while dir.join(format!("{id}.json")).exists() || builtins().iter().any(|b| b.id == id) {
+        id = format!("{stem}-{n}");
+        n += 1;
+    }
+    let text = serde_json::json!({
+        "name": name,
+        "url": url,
+        "results": if torznab { "torznab" } else { "rss" },
+    })
+    .to_string();
+    let source = read(&id, &text)?;
+    std::fs::write(dir.join(format!("{id}.json")), text).map_err(|e| e.to_string())?;
+    Ok(source)
+}
+
 /// A provider file's text read into a provider (the built-in ones call it with their own JSON).
 fn read(id: &str, text: &str) -> Result<Provider, String> {
     let f: File = serde_json::from_str(text).map_err(|e| e.to_string())?;
@@ -487,6 +543,34 @@ mod tests {
         assert_eq!(p.id, "example");
         assert_eq!(p.results, "data.hits");
         assert_eq!(p.fields.name, "title");
+    }
+
+    /// A source added in the window is written as a provider file and read back; a taken name
+    /// gets a file of its own; an address without {query}, or not on the web, is refused.
+    #[test]
+    fn a_source_added_in_the_window_is_saved_and_read_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        let p = save_source_in(
+            d,
+            " My Indexer ",
+            "https://idx.test/api?t=search&q={query}",
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            (p.name.as_str(), p.results.as_str()),
+            ("My Indexer", "torznab")
+        );
+        let text = std::fs::read_to_string(d.join(format!("{}.json", p.id))).unwrap();
+        assert_eq!(read(&p.id, &text).unwrap().url, p.url);
+        let again =
+            save_source_in(d, "My Indexer", "https://idx.test/rss?q={query}", false).unwrap();
+        assert_ne!(again.id, p.id, "a taken name gets a new file");
+        assert_eq!(again.results, "rss");
+        assert!(save_source_in(d, "x", "https://idx.test/api", true).is_err());
+        assert!(save_source_in(d, "x", "ftp://idx.test/{query}", true).is_err());
+        assert!(save_source_in(d, " ", "https://idx.test/{query}", true).is_err());
     }
 
     #[test]

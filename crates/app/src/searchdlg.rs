@@ -22,6 +22,11 @@ pub enum Act {
 }
 
 const ROW_H: f32 = 19.0;
+// The columns' right edges (Source: its left edge), from the list's right.
+const SIZE_X: f32 = 286.0;
+const SEEDS_X: f32 = 230.0;
+const PEERS_X: f32 = 180.0;
+const SOURCE_X: f32 = 166.0;
 const ROWS: usize = 19;
 
 pub struct SearchWindow {
@@ -35,6 +40,17 @@ pub struct SearchWindow {
     /// One line per provider: how many it gave, or what went wrong.
     notes: Vec<String>,
     searched: bool,
+    /// "Add a source...": the form in place of the list.
+    adding: Option<NewSource>,
+}
+
+/// A source being added: its name, its search address, its kind, and why Save refused it.
+#[derive(Default)]
+struct NewSource {
+    name: String,
+    url: String,
+    torznab: bool,
+    error: Option<String>,
 }
 
 impl SearchWindow {
@@ -48,6 +64,7 @@ impl SearchWindow {
             waiting: 0,
             notes: Vec::new(),
             searched: false,
+            adding: None,
         }
     }
 
@@ -120,18 +137,24 @@ impl SearchWindow {
                 // Column headers, in the ink a column heading has.
                 let head = o.y + 56.0;
                 // i18n: torrent search: the results list's columns
+                if self.adding.is_some() {
+                    return self.add_form(ui, o);
+                }
                 winui::text(&p, o.x + 18.0, head, crate::i18n::t("Name"), colors.muted);
-                p.text(
-                    egui::pos2(o.x + 736.0 - 236.0, head),
-                    Align2::RIGHT_CENTER,
-                    crate::i18n::t("Size"),
-                    FontId::proportional(12.0),
-                    colors.muted,
-                );
+                // i18n: torrent search: the results list's columns (Seeds: computers sharing the whole torrent; Peers: computers downloading it)
+                for (x, title) in [(SIZE_X, "Size"), (SEEDS_X, "Seeds"), (PEERS_X, "Peers")] {
+                    p.text(
+                        egui::pos2(o.x + 12.0 + 736.0 - x, head),
+                        Align2::RIGHT_CENTER,
+                        crate::i18n::t(title),
+                        FontId::proportional(12.0),
+                        colors.muted,
+                    );
+                }
                 // i18n: torrent search: the column naming where a result came from
                 winui::text(
                     &p,
-                    o.x + 736.0 - 190.0,
+                    o.x + 12.0 + 736.0 - SOURCE_X,
                     head,
                     crate::i18n::t("Source"),
                     colors.muted,
@@ -178,7 +201,7 @@ impl SearchWindow {
                     None,
                 )
                 .clicked();
-                // i18n: torrent search: shows the folder a provider file goes in
+                // i18n: torrent search: opens the form that adds a site to search
                 let folder = winui::button(
                     ui,
                     r(o, 12.0, 466.0, 136.0, 22.0),
@@ -201,7 +224,11 @@ impl SearchWindow {
                 if close || winui::escape_pressed(ui) {
                     Outcome::Closed
                 } else if folder {
-                    Outcome::Done(Act::OpenSources)
+                    self.adding = Some(NewSource {
+                        torznab: true,
+                        ..NewSource::default()
+                    });
+                    Outcome::Open
                 } else if add {
                     match self
                         .selected
@@ -216,6 +243,100 @@ impl SearchWindow {
                 }
             },
         )
+    }
+
+    /// "Add a source...": a site's name and search address, saved as a source file in the data
+    /// folder's `search` directory and searched from then on.
+    fn add_form(&mut self, ui: &mut Ui, o: egui::Pos2) -> Outcome<Act> {
+        let colors = *crate::theme::colors();
+        let p = ui.painter().clone();
+        let Some(f) = self.adding.as_mut() else {
+            return Outcome::Open;
+        };
+        // i18n: torrent search, adding a source: the source's name
+        let name_rect = r(o, 140.0, 76.0, 596.0, 22.0);
+        winui::text(
+            &p,
+            o.x + 12.0,
+            winui::label_beside(name_rect),
+            crate::i18n::t("Name:"),
+            colors.text,
+        );
+        winui::edit(ui, name_rect, &mut f.name, true, false);
+        // i18n: torrent search, adding a source: the web address that searches the site
+        let url_rect = r(o, 140.0, 108.0, 596.0, 22.0);
+        winui::text(
+            &p,
+            o.x + 12.0,
+            winui::label_beside(url_rect),
+            crate::i18n::t("Search address:"),
+            colors.text,
+        );
+        winui::edit(ui, url_rect, &mut f.url, true, false);
+        // i18n: torrent search, adding a source: how to write its address; keep {query} as it is
+        let hint = crate::i18n::t(
+            "Write {query} where the words you search for go. Jackett and Prowlarr give a Torznab address for each site they search.",
+        );
+        winui::text(&p, o.x + 140.0, o.y + 148.0, hint, colors.muted);
+        // i18n: torrent search, adding a source: the kind of answer the site gives (unticked: an RSS feed)
+        winui::checkbox(
+            ui,
+            egui::pos2(o.x + 140.0, o.y + 162.0),
+            &mut f.torznab,
+            "Torznab (Jackett, Prowlarr, and the sites they search)",
+            true,
+        );
+        // i18n: torrent search, adding a source: what an unticked Torznab box means
+        let rss = crate::i18n::t("Unticked: an RSS feed of torrents.");
+        winui::text(&p, o.x + 160.0, o.y + 196.0, rss, colors.muted);
+        if let Some(why) = &f.error {
+            winui::text(&p, o.x + 140.0, o.y + 226.0, why, colors.text);
+        }
+        // i18n: torrent search, adding a source: shows the folder its file is saved in
+        let folder = winui::button(
+            ui,
+            r(o, 12.0, 466.0, 136.0, 22.0),
+            "Sources folder...",
+            ButtonKind::Normal,
+            false,
+            None,
+        )
+        .clicked();
+        // i18n: torrent search, adding a source: saves it
+        let save = winui::button(
+            ui,
+            r(o, 560.0, 466.0, 100.0, 22.0),
+            "Save",
+            ButtonKind::Default,
+            false,
+            None,
+        )
+        .clicked();
+        let cancel = winui::button(
+            ui,
+            r(o, 668.0, 466.0, 80.0, 22.0),
+            "Cancel",
+            ButtonKind::Normal,
+            false,
+            None,
+        )
+        .clicked();
+        if cancel || winui::escape_pressed(ui) {
+            self.adding = None;
+        } else if folder {
+            return Outcome::Done(Act::OpenSources);
+        } else if save || winui::enter_pressed(ui) {
+            match crate::search::save_source(&f.name, &f.url, f.torznab) {
+                Ok(source) => {
+                    // i18n: torrent search: a source was added ("Example: added")
+                    self.notes = vec![format!("{}: {}", source.name, crate::i18n::t("added"))];
+                    self.providers.push(source);
+                    self.adding = None;
+                }
+                Err(why) => f.error = Some(why),
+            }
+        }
+        Outcome::Open
     }
 
     /// The list: one row per hit, the chosen one filled, the wheel scrolling through the rest.
@@ -269,7 +390,7 @@ impl SearchWindow {
                 colors.text
             };
             let middle = top + ROW_H / 2.0;
-            let name = fit(&p, &hit.name, area.width() - 300.0);
+            let name = fit(&p, &hit.name, area.width() - SIZE_X - 80.0);
             p.text(
                 egui::pos2(area.left() + 6.0, middle),
                 Align2::LEFT_CENTER,
@@ -277,22 +398,29 @@ impl SearchWindow {
                 FontId::proportional(12.0),
                 text_color,
             );
-            let size = hit.size.map(crate::model::size).unwrap_or_default();
+            let muted = if chosen {
+                colors.selection_muted
+            } else {
+                colors.muted
+            };
+            let count = |n: Option<u32>| n.map(|n| n.to_string()).unwrap_or_default();
+            for (x, value) in [
+                (SIZE_X, hit.size.map(crate::model::size).unwrap_or_default()),
+                (SEEDS_X, count(hit.seeds)),
+                (PEERS_X, count(hit.peers)),
+            ] {
+                p.text(
+                    egui::pos2(area.right() - x, middle),
+                    Align2::RIGHT_CENTER,
+                    value,
+                    FontId::proportional(12.0),
+                    muted,
+                );
+            }
             p.text(
-                egui::pos2(area.right() - 236.0, middle),
-                Align2::RIGHT_CENTER,
-                size,
-                FontId::proportional(12.0),
-                if chosen {
-                    colors.selection_muted
-                } else {
-                    colors.muted
-                },
-            );
-            p.text(
-                egui::pos2(area.right() - 190.0, middle),
+                egui::pos2(area.right() - SOURCE_X, middle),
                 Align2::LEFT_CENTER,
-                fit(&p, &hit.source, 178.0 - crate::scrollbar::THICK),
+                fit(&p, &hit.source, SOURCE_X - 12.0 - crate::scrollbar::THICK),
                 FontId::proportional(12.0),
                 if chosen {
                     colors.selection_muted
