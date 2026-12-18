@@ -6376,13 +6376,14 @@ impl App {
             // Drive names its file itself; its page's title ("… - Google Drive") doesn't.
             cmd.video_title = None;
         }
-        // The button over a video that plays a plain file (#703): downloaded as any file, at
-        // once and without a window (its page the referrer), as Download File Info's Start would.
+        // The button over a video that plays a plain file (#703): downloaded as any file (its
+        // page the referrer), without the Download video window. Through Download File Info as a
+        // caught download is, when Options says to show it (#3383); at once otherwise.
         if cmd.video_direct
             && let Some(file) = cmd.video_page.take()
         {
             cmd.url = Some(file);
-            cmd.silent = true;
+            cmd.silent = !self.settings.show_start_dialog;
         }
         // The browser's download button over a video: the Download video window, looking the
         // page up at once. The main window stays where it is (hidden, minimized): only the
@@ -31405,6 +31406,40 @@ mod torrent_save_file_tests {
             name: Some("distro.torrent".into()),
             later,
             ..Default::default()
+        }
+    }
+
+    /// #3383: the browser's video button over a plain file goes through Download File Info when
+    /// Options shows it, and starts at once when it doesn't.
+    #[test]
+    fn a_direct_video_from_the_button_follows_show_start_dialog() {
+        let rt = runtime();
+        let ctx = egui::Context::default();
+        for (show, dialogs, rows) in [(true, 1, 0), (false, 0, 1)] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut app = test_app(
+                rt,
+                Settings {
+                    show_start_dialog: show,
+                    ..Settings::default()
+                },
+                &dir,
+            );
+            app.handle_command(
+                ipc::Command {
+                    video_page: Some("http://127.0.0.1:9/clip.mp4".into()),
+                    video_direct: true,
+                    name: Some("clip.mp4".into()),
+                    ..Default::default()
+                },
+                &ctx,
+            );
+            assert_eq!(
+                (app.file_infos.len(), app.items.len()),
+                (dialogs, rows),
+                "show_start_dialog: {show}"
+            );
+            app.file_infos.clear();
         }
     }
 
