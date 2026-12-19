@@ -806,7 +806,7 @@
 #. asked before a playlist adds many downloads at once; {n} is how many
 #. {n} = a number (keep the braces as they are)
 	Add {n} downloads to the list? Each video gets its own row.	Add {n} downloads to the list? Each video gets its own row.
-#. button in the Options window
+#. button in the Options window; button in searchdlg.rs
 #. button: add a debrid service account (opens the sign-in)
 #. the trailing ... means it opens a window: keep it
 	Add...	Add...
@@ -3635,6 +3635,9 @@
 #. text in partpack.rs
 #. Import unfinished download refuses the file: the parts it lists don't match its data (outside the file, overlapping, or more or less data than they say)
 	Its sizes don't add up (the parts it lists don't match the data in it), so it isn't imported.	Its sizes don't add up (the parts it lists don't match the data in it), so it isn't imported.
+#. text in searchdlg.rs
+#. torrent search, adding a source: where a Torznab address comes from
+	Jackett and Prowlarr give a Torznab address for each site they search.	Jackett and Prowlarr give a Torznab address for each site they search.
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Jamaica	Jamaica
@@ -6098,6 +6101,8 @@
 	Search engine	Search engine
 #. text in searchdlg.rs
 	Search for:	Search for:
+#. text in searchdlg.rs
+	Search in:	Search in:
 #. text in phonebrowser.rs
 #. the phone's browser: the address bar's hint
 	Search or type an address	Search or type an address
@@ -7738,6 +7743,8 @@
 #. text in errors.rs
 #. error when opening a .torrent file whose piece size or list of pieces doesn't fit its files (damaged, or made wrong); it isn't added
 	this .torrent file is damaged: its pieces don't match its files	this .torrent file is damaged: its pieces don't match its files
+#. text in search.rs
+	this address gives a web page, not a Torznab or RSS feed	this address gives a web page, not a Torznab or RSS feed
 #. text in a dialog box
 	This address is already in the list of downloads:	This address is already in the list of downloads:
 #. text in a dialog box
@@ -8005,6 +8012,9 @@
 #. text in the Scheduler window
 #. tooltip on the Scheduler's "Wake the computer to run this queue" while "Start download at" is off
 	Tick "Start download at" first: the computer is woken for the start time	Tick "Start download at" first: the computer is woken for the start time
+#. text in searchdlg.rs
+#. torrent search: Search with every source unticked in "Search in:"
+	Tick a source to search in.	Tick a source to search in.
 #. text in zipphone.rs; text in zippreview.rs
 #. Zip preview, under the list: {files} how many files are ticked ("3 files"), {size} their size together ("12.4 MB")
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)
@@ -8894,8 +8904,8 @@
 #. Options → Regional: group box title
 	Write dates and times	Write dates and times
 #. text in searchdlg.rs
-#. torrent search, adding a source: how to write its address; keep {query} as it is
-	Write {query} where the words you search for go. Jackett and Prowlarr give a Torznab address for each site they search.	Write {query} where the words you search for go. Jackett and Prowlarr give a Torznab address for each site they search.
+#. torrent search, adding a source: how to write its address; keep {query} and {page} as they are
+	Write {query} where the words you search for go, and {page} where a page number goes (pages 1 to 5 are read).	Write {query} where the words you search for go, and {page} where a page number goes (pages 1 to 5 are read).
 #. text in remote.rs
 #. remote control page (on a phone): pairing failed and the code is void now
 	Wrong code. Show a new code in MDM and try again.	Wrong code. Show a new code in MDM and try again.

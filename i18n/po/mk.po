@@ -1550,7 +1550,7 @@ msgstr "Додајте тракери..."
 msgid "Add {n} downloads to the list? Each video gets its own row."
 msgstr "Да се додадат {n} преземања на списокот? Секое видео добива свој ред."
 
-#. button in the Options window
+#. button in the Options window; button in searchdlg.rs
 #. button: add a debrid service account (opens the sign-in)
 #. the trailing ... means it opens a window: keep it
 msgid "Add..."
@@ -6263,6 +6263,11 @@ msgstr "Во неговиот ред пишува зошто. Допрете „
 msgid "Its sizes don't add up (the parts it lists don't match the data in it), so it isn't imported."
 msgstr "Големините не се совпаѓаат (наведените делови не одговараат на податоците), па затоа не се увезува."
 
+#. text in searchdlg.rs
+#. torrent search, adding a source: where a Torznab address comes from
+msgid "Jackett and Prowlarr give a Torznab address for each site they search."
+msgstr ""
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Jamaica"
@@ -10356,6 +10361,10 @@ msgstr "Пребарувач"
 msgid "Search for:"
 msgstr ""
 
+#. text in searchdlg.rs
+msgid "Search in:"
+msgstr ""
+
 #. text in phonebrowser.rs
 #. the phone's browser: the address bar's hint
 msgid "Search or type an address"
@@ -13104,6 +13113,10 @@ msgstr "Тие продолжуваат да се преземаат ако го
 msgid "this .torrent file is damaged: its pieces don't match its files"
 msgstr "оваа .torrent датотека е оштетена: нејзините делови не се совпаѓаат со нејзините датотеки"
 
+#. text in search.rs
+msgid "this address gives a web page, not a Torznab or RSS feed"
+msgstr ""
+
 #. text in a dialog box
 msgid "This address is already in the list of downloads:"
 msgstr "Оваа адреса е веќе во списокот за преземања:"
@@ -13548,6 +13561,11 @@ msgstr "Четврток"
 #. tooltip on the Scheduler's "Wake the computer to run this queue" while "Start download at" is off
 msgid "Tick \"Start download at\" first: the computer is woken for the start time"
 msgstr "Прво штиклирајте „Започни преземање во“: компјутерот се буди за времето на почеток"
+
+#. text in searchdlg.rs
+#. torrent search: Search with every source unticked in "Search in:"
+msgid "Tick a source to search in."
+msgstr ""
 
 #. text in zipphone.rs; text in zippreview.rs
 #. Zip preview, under the list: {files} how many files are ticked ("3 files"), {size} their size together ("12.4 MB")
@@ -15022,8 +15040,8 @@ msgid "Write dates and times"
 msgstr "Пишување датуми и времиња"
 
 #. text in searchdlg.rs
-#. torrent search, adding a source: how to write its address; keep {query} as it is
-msgid "Write {query} where the words you search for go. Jackett and Prowlarr give a Torznab address for each site they search."
+#. torrent search, adding a source: how to write its address; keep {query} and {page} as they are
+msgid "Write {query} where the words you search for go, and {page} where a page number goes (pages 1 to 5 are read)."
 msgstr ""
 
 #. text in remote.rs

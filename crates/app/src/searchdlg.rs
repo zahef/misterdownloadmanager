@@ -31,7 +31,7 @@ const SIZE_X: f32 = 286.0;
 const SEEDS_X: f32 = 230.0;
 const PEERS_X: f32 = 180.0;
 const SOURCE_X: f32 = 166.0;
-const ROWS: usize = 19;
+const ROWS: usize = 17;
 
 pub struct SearchWindow {
     pub query: String,
@@ -46,9 +46,24 @@ pub struct SearchWindow {
     searched: bool,
     /// "Add a source...": the form in place of the list.
     adding: Option<NewSource>,
+    /// The column the results are sorted by, and whether the other way round (largest first).
+    sort: Option<(Col, bool)>,
+    /// The sources unticked in "Search in:" (by id): not asked, until ticked again. Kept in the
+    /// search folder's `off.txt`.
+    off: std::collections::HashSet<String>,
     /// The chosen results' cover pictures, by address: asked, come (a picture, then its
     /// texture), or none.
     covers: std::collections::HashMap<String, Cover>,
+}
+
+/// The results list's columns, for sorting.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Col {
+    Name,
+    Size,
+    Seeds,
+    Peers,
+    Source,
 }
 
 enum Cover {
@@ -79,7 +94,9 @@ impl SearchWindow {
             notes: Vec::new(),
             searched: false,
             adding: None,
+            sort: None,
             covers: Default::default(),
+            off: crate::search::off().into_iter().collect(),
         }
     }
 
@@ -92,9 +109,41 @@ impl SearchWindow {
                 let count = crate::i18n::tn(hits.len() as u64, "{n} result", "{n} results");
                 self.notes.push(format!("{provider}: {count}"));
                 self.hits.extend(hits);
+                self.resort();
             }
             Err(e) => self.notes.push(format!("{provider}: {e}")),
         }
+    }
+
+    /// A heading clicked: sorted by its column, or that column the other way round. Numbers
+    /// (size, seeds, peers) go largest first, names A to Z; a result without the value last.
+    fn sort_by(&mut self, col: Col) {
+        let down = match self.sort {
+            Some((by, down)) if by == col => !down,
+            _ => matches!(col, Col::Size | Col::Seeds | Col::Peers),
+        };
+        self.sort = Some((col, down));
+        self.selected = None;
+        self.first = 0;
+        self.resort();
+    }
+
+    fn resort(&mut self) {
+        let Some((col, down)) = self.sort else { return };
+        let way = |o: std::cmp::Ordering| if down { o.reverse() } else { o };
+        let number = |a: Option<u64>, b: Option<u64>| match (a, b) {
+            (Some(a), Some(b)) => way(a.cmp(&b)),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => std::cmp::Ordering::Equal,
+        };
+        self.hits.sort_by(|a, b| match col {
+            Col::Name => way(a.name.to_lowercase().cmp(&b.name.to_lowercase())),
+            Col::Source => way(a.source.to_lowercase().cmp(&b.source.to_lowercase())),
+            Col::Size => number(a.size, b.size),
+            Col::Seeds => number(a.seeds.map(u64::from), b.seeds.map(u64::from)),
+            Col::Peers => number(a.peers.map(u64::from), b.peers.map(u64::from)),
+        });
     }
 
     /// A cover picture the app fetched (or why it couldn't).
@@ -218,40 +267,105 @@ impl SearchWindow {
                 )
                 .clicked();
                 let enter = edit.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if self.adding.is_none() && self.sources_row(ui, o) {
+                    self.adding = Some(NewSource {
+                        torznab: true,
+                        ..NewSource::default()
+                    });
+                }
                 if (go || enter) && !self.query.trim().is_empty() {
-                    return Outcome::Done(Act::Search(
-                        self.query.trim().to_owned(),
-                        self.providers.clone(),
-                    ));
+                    let asked: Vec<Provider> = self
+                        .providers
+                        .iter()
+                        .filter(|p| !self.off.contains(&p.id))
+                        .cloned()
+                        .collect();
+                    if asked.is_empty() {
+                        // i18n: torrent search: Search with every source unticked in "Search in:"
+                        self.notes = vec![crate::i18n::t("Tick a source to search in.").to_owned()];
+                        self.searched = true;
+                        return Outcome::Open;
+                    }
+                    return Outcome::Done(Act::Search(self.query.trim().to_owned(), asked));
                 }
 
                 // ---- the results ----
                 // Column headers, in the ink a column heading has.
-                let head = o.y + 56.0;
+                let head = o.y + 80.0;
                 // i18n: torrent search: the results list's columns
                 if self.adding.is_some() {
                     return self.add_form(ui, o);
                 }
-                winui::text(&p, o.x + 18.0, head, crate::i18n::t("Name"), colors.muted);
+                let right = o.x + 12.0 + 736.0;
+                let mut heads = vec![(
+                    Col::Name,
+                    winui::text(&p, o.x + 18.0, head, crate::i18n::t("Name"), colors.muted),
+                )];
                 // i18n: torrent search: the results list's columns (Seeds: computers sharing the whole torrent; Peers: computers downloading it)
-                for (x, title) in [(SIZE_X, "Size"), (SEEDS_X, "Seeds"), (PEERS_X, "Peers")] {
-                    p.text(
-                        egui::pos2(o.x + 12.0 + 736.0 - x, head),
+                for (col, x, title) in [
+                    (Col::Size, SIZE_X, "Size"),
+                    (Col::Seeds, SEEDS_X, "Seeds"),
+                    (Col::Peers, PEERS_X, "Peers"),
+                ] {
+                    let drawn = p.text(
+                        egui::pos2(right - x, head),
                         Align2::RIGHT_CENTER,
                         crate::i18n::t(title),
                         FontId::proportional(12.0),
                         colors.muted,
                     );
+                    heads.push((col, drawn));
                 }
                 // i18n: torrent search: the column naming where a result came from
-                winui::text(
+                let source = winui::text(
                     &p,
-                    o.x + 12.0 + 736.0 - SOURCE_X,
+                    right - SOURCE_X,
                     head,
                     crate::i18n::t("Source"),
                     colors.muted,
                 );
-                let list = r(o, 12.0, 64.0, 736.0, ROWS as f32 * ROW_H);
+                heads.push((Col::Source, source));
+                // A click on a column's heading sorts by it (again: the other way round); its
+                // heading carries a small triangle pointing the way it is sorted.
+                let edges = [
+                    o.x + 12.0,
+                    right - 350.0,
+                    right - 282.0,
+                    right - 226.0,
+                    right - 170.0,
+                    right,
+                ];
+                for (k, (col, drawn)) in heads.iter().enumerate() {
+                    let area = egui::Rect::from_min_max(
+                        egui::pos2(edges[k], o.y + 70.0),
+                        egui::pos2(edges[k + 1], o.y + 88.0),
+                    );
+                    let id = egui::Id::unique(("search-head", k));
+                    if ui.interact(area, id, Sense::click()).clicked() {
+                        self.sort_by(*col);
+                    }
+                    if let Some((by, down)) = self.sort
+                        && by == *col
+                    {
+                        let x = if matches!(col, Col::Name | Col::Source) {
+                            drawn.right() + 8.0
+                        } else {
+                            drawn.left() - 8.0
+                        };
+                        let y = drawn.center().y;
+                        let (tip, base) = if down { (3.0, -3.0) } else { (-3.0, 3.0) };
+                        p.add(egui::Shape::convex_polygon(
+                            vec![
+                                egui::pos2(x - 4.0, y + base),
+                                egui::pos2(x + 4.0, y + base),
+                                egui::pos2(x, y + tip),
+                            ],
+                            colors.muted,
+                            Stroke::NONE,
+                        ));
+                    }
+                }
+                let list = r(o, 12.0, 88.0, 736.0, ROWS as f32 * ROW_H);
                 p.rect_filled(list, 0.0, colors.window);
                 p.rect_stroke(
                     list,
@@ -261,7 +375,7 @@ impl SearchWindow {
                 );
                 self.list(ui, list);
                 // The chosen result's cover, beside the list.
-                let side = r(o, 760.0, 64.0, W - 760.0 - 12.0, ROWS as f32 * ROW_H);
+                let side = r(o, 760.0, 88.0, W - 760.0 - 12.0, ROWS as f32 * ROW_H);
                 if let Some(url) = self.cover(ui, side) {
                     return Outcome::Done(Act::Cover(url));
                 }
@@ -342,6 +456,52 @@ impl SearchWindow {
         )
     }
 
+    /// "Search in:": a tick box for each source (unticked ones aren't asked; kept for the next
+    /// start), then "Add...". Returns whether "Add..." was clicked.
+    fn sources_row(&mut self, ui: &mut Ui, o: egui::Pos2) -> bool {
+        let colors = *crate::theme::colors();
+        let p = ui.painter().clone();
+        let add_w = 70.0;
+        let limit = o.x + W - 12.0 - add_w - 8.0;
+        let mut x = o.x + 84.0;
+        let mut changed = false;
+        for src in &self.providers {
+            let end = winui::checkbox_caption_end(&p, x, &src.name);
+            if end > limit {
+                break;
+            }
+            let was = !self.off.contains(&src.id);
+            let mut on = was;
+            let _ = winui::checkbox(ui, egui::pos2(x, o.y + 50.0), &mut on, &src.name, true);
+            if on != was {
+                if on {
+                    self.off.remove(&src.id);
+                } else {
+                    self.off.insert(src.id.clone());
+                }
+                changed = true;
+            }
+            x = end + 16.0;
+        }
+        if changed {
+            let off: Vec<String> = self.off.iter().cloned().collect();
+            if let Err(e) = crate::search::set_off(&off) {
+                tracing::warn!("search: the sources' choice wasn't kept: {e}");
+            }
+        }
+        // i18n: torrent search: opens the form that adds a site to search (beside the sources' tick boxes)
+        let add_rect = r(o, x - o.x, 46.0, add_w, 22.0);
+        // i18n: torrent search: the label before the sources' tick boxes
+        winui::text(
+            &p,
+            o.x + 12.0,
+            winui::label_beside(add_rect),
+            crate::i18n::t("Search in:"),
+            colors.text,
+        );
+        winui::button(ui, add_rect, "Add...", ButtonKind::Normal, false, None).clicked()
+    }
+
     /// "Add a source...": a site's name and search address, saved as a source file in the data
     /// folder's `search` directory and searched from then on.
     fn add_form(&mut self, ui: &mut Ui, o: egui::Pos2) -> Outcome<Act> {
@@ -370,24 +530,29 @@ impl SearchWindow {
             colors.text,
         );
         winui::edit(ui, url_rect, &mut f.url, true, false);
-        // i18n: torrent search, adding a source: how to write its address; keep {query} as it is
+        // i18n: torrent search, adding a source: how to write its address; keep {query} and {page} as they are
         let hint = crate::i18n::t(
-            "Write {query} where the words you search for go. Jackett and Prowlarr give a Torznab address for each site they search.",
+            "Write {query} where the words you search for go, and {page} where a page number goes (pages 1 to 5 are read).",
         );
         winui::text(&p, o.x + 140.0, o.y + 148.0, hint, colors.muted);
+        // i18n: torrent search, adding a source: where a Torznab address comes from
+        let torznab = crate::i18n::t(
+            "Jackett and Prowlarr give a Torznab address for each site they search.",
+        );
+        winui::text(&p, o.x + 140.0, o.y + 166.0, torznab, colors.muted);
         // i18n: torrent search, adding a source: the kind of answer the site gives (unticked: an RSS feed)
         winui::checkbox(
             ui,
-            egui::pos2(o.x + 140.0, o.y + 162.0),
+            egui::pos2(o.x + 140.0, o.y + 180.0),
             &mut f.torznab,
             "Torznab (Jackett, Prowlarr, and the sites they search)",
             true,
         );
         // i18n: torrent search, adding a source: what an unticked Torznab box means
         let rss = crate::i18n::t("Unticked: an RSS feed of torrents.");
-        winui::text(&p, o.x + 160.0, o.y + 196.0, rss, colors.muted);
+        winui::text(&p, o.x + 160.0, o.y + 214.0, rss, colors.muted);
         if let Some(why) = &f.error {
-            winui::text(&p, o.x + 140.0, o.y + 226.0, why, colors.text);
+            winui::text(&p, o.x + 140.0, o.y + 244.0, why, colors.text);
         }
         // i18n: torrent search, adding a source: shows the folder its file is saved in
         let folder = winui::button(
@@ -569,4 +734,31 @@ fn fit(p: &egui::Painter, text: &str, width: f32) -> String {
         out.pop();
     }
     format!("{out}…")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A heading clicked sorts by its column, numbers largest first and the missing ones last;
+    /// again, the other way round.
+    #[test]
+    fn a_heading_sorts_its_column() {
+        let hit = |name: &str, seeds: Option<u32>| Hit {
+            name: name.into(),
+            seeds,
+            ..Hit::default()
+        };
+        let mut w = SearchWindow::new(Vec::new());
+        w.hits = vec![hit("b", Some(3)), hit("a", None), hit("c", Some(9))];
+        let names = |w: &SearchWindow| w.hits.iter().map(|h| h.name.clone()).collect::<Vec<_>>();
+        w.sort_by(Col::Seeds);
+        assert_eq!(names(&w), ["c", "b", "a"]);
+        w.sort_by(Col::Seeds);
+        assert_eq!(names(&w), ["b", "c", "a"]);
+        w.sort_by(Col::Name);
+        assert_eq!(names(&w), ["a", "b", "c"]);
+        w.found("x", Ok(vec![hit("0", None)]));
+        assert_eq!(names(&w)[0], "0", "new results take the order too");
+    }
 }

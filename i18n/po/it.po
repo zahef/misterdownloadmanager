@@ -1543,7 +1543,7 @@ msgstr "Aggiungi tracker..."
 msgid "Add {n} downloads to the list? Each video gets its own row."
 msgstr "Aggiungere {n} download all'elenco? Ogni video avrà una riga separata."
 
-#. button in the Options window
+#. button in the Options window; button in searchdlg.rs
 #. button: add a debrid service account (opens the sign-in)
 #. the trailing ... means it opens a window: keep it
 msgid "Add..."
@@ -6256,6 +6256,11 @@ msgstr "La sua riga indica il motivo. Tocca Riprendi per continuare da dove si e
 msgid "Its sizes don't add up (the parts it lists don't match the data in it), so it isn't imported."
 msgstr "Le sue dimensioni non corrispondono (le parti elencate non coincidono con i dati contenuti), quindi non viene importato."
 
+#. text in searchdlg.rs
+#. torrent search, adding a source: where a Torznab address comes from
+msgid "Jackett and Prowlarr give a Torznab address for each site they search."
+msgstr ""
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Jamaica"
@@ -10349,6 +10354,10 @@ msgstr "Motore di ricerca"
 msgid "Search for:"
 msgstr ""
 
+#. text in searchdlg.rs
+msgid "Search in:"
+msgstr ""
+
 #. text in phonebrowser.rs
 #. the phone's browser: the address bar's hint
 msgid "Search or type an address"
@@ -13097,6 +13106,10 @@ msgstr "Il download prosegue anche se chiudi questa finestra."
 msgid "this .torrent file is damaged: its pieces don't match its files"
 msgstr "questo file .torrent è danneggiato: le sue parti non corrispondono ai suoi file"
 
+#. text in search.rs
+msgid "this address gives a web page, not a Torznab or RSS feed"
+msgstr ""
+
 #. text in a dialog box
 msgid "This address is already in the list of downloads:"
 msgstr "Questo indirizzo è già nell'elenco dei download:"
@@ -13541,6 +13554,11 @@ msgstr "giovedì"
 #. tooltip on the Scheduler's "Wake the computer to run this queue" while "Start download at" is off
 msgid "Tick \"Start download at\" first: the computer is woken for the start time"
 msgstr "Seleziona prima \"Avvia download alle\": il computer viene riattivato all'ora di inizio"
+
+#. text in searchdlg.rs
+#. torrent search: Search with every source unticked in "Search in:"
+msgid "Tick a source to search in."
+msgstr ""
 
 #. text in zipphone.rs; text in zippreview.rs
 #. Zip preview, under the list: {files} how many files are ticked ("3 files"), {size} their size together ("12.4 MB")
@@ -15015,8 +15033,8 @@ msgid "Write dates and times"
 msgstr "Formato di date e ore"
 
 #. text in searchdlg.rs
-#. torrent search, adding a source: how to write its address; keep {query} as it is
-msgid "Write {query} where the words you search for go. Jackett and Prowlarr give a Torznab address for each site they search."
+#. torrent search, adding a source: how to write its address; keep {query} and {page} as they are
+msgid "Write {query} where the words you search for go, and {page} where a page number goes (pages 1 to 5 are read)."
 msgstr ""
 
 #. text in remote.rs

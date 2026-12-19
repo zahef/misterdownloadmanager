@@ -171,6 +171,34 @@ pub fn providers() -> Vec<Provider> {
     out
 }
 
+/// The sources unticked in the search window's "Search in:" (their ids), one per line of the
+/// search folder's `off.txt`.
+pub fn off() -> Vec<String> {
+    dir().map(|d| off_in(&d)).unwrap_or_default()
+}
+
+/// Keeps the unticked sources for the next start.
+pub fn set_off(ids: &[String]) -> Result<(), String> {
+    set_off_in(&dir().ok_or("no data folder")?, ids)
+}
+
+fn off_in(dir: &std::path::Path) -> Vec<String> {
+    std::fs::read_to_string(dir.join("off.txt"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn set_off_in(dir: &std::path::Path, ids: &[String]) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let mut ids = ids.to_vec();
+    ids.sort();
+    std::fs::write(dir.join("off.txt"), ids.join("\n")).map_err(|e| e.to_string())
+}
+
 /// A source added in the search window: a Torznab indexer (Jackett, Prowlarr) or an RSS feed,
 /// written as a provider file in [`dir`] (a new name when one is taken) and read back.
 pub fn save_source(name: &str, url: &str, torznab: bool) -> Result<Provider, String> {
@@ -188,7 +216,7 @@ fn save_source_in(
         // i18n: torrent search, adding a source: Save without a name
         return Err(crate::i18n::t("Give the source a name.").to_owned());
     }
-    let web = url::Url::parse(&url.replace("{query}", "x"))
+    let web = url::Url::parse(&url.replace("{query}", "x").replace("{page}", "1"))
         .is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host());
     if !web || !url.contains("{query}") {
         // i18n: torrent search, adding a source: the address isn't usable; keep {query} as it is
@@ -292,6 +320,20 @@ pub fn builtins() -> Vec<Provider> {
     ]
 }
 
+/// How many pages a source with `{page}` in its address is read (1, 2, 3...): the first page
+/// that comes empty, fails or repeats the one before ends it sooner.
+pub const MAX_PAGES: u32 = 5;
+
+/// Whether the source's address names a page (`{page}`), to be read page after page.
+pub fn paged(provider: &Provider) -> bool {
+    provider.url.contains("{page}")
+}
+
+/// The address to ask for page `page` (from 1): [`query_url`] with `{page}` filled in.
+pub fn page_url(provider: &Provider, query: &str, page: u32) -> String {
+    query_url(provider, query).replace("{page}", &page.to_string())
+}
+
 /// The address to ask: the provider's `url` with `{query}` filled in.
 pub fn query_url(provider: &Provider, query: &str) -> String {
     let q = percent_encoding::utf8_percent_encode(query.trim(), percent_encoding::NON_ALPHANUMERIC)
@@ -301,6 +343,19 @@ pub fn query_url(provider: &Provider, query: &str) -> String {
 
 /// A search's answer read into hits, in the order the source gave them.
 pub fn parse(provider: &Provider, body: &str) -> Result<Vec<Hit>, String> {
+    // A site's own page for people (its search page, its home page): nothing a program reads.
+    let head: String = body
+        .trim_start()
+        .chars()
+        .take(512)
+        .collect::<String>()
+        .to_lowercase();
+    if head.starts_with("<!doctype html") || head.starts_with("<html") || head.contains("<head>") {
+        // i18n: torrent search: a source's address answered with a web page meant for people
+        return Err(
+            crate::i18n::t("this address gives a web page, not a Torznab or RSS feed").to_owned(),
+        );
+    }
     if provider.results.eq_ignore_ascii_case("rss") {
         return parse_feed(provider, body);
     }
@@ -554,6 +609,21 @@ mod tests {
         assert_eq!(p.fields.name, "title");
     }
 
+    /// Unticked sources are kept and read back; a web page for people is said to be one.
+    #[test]
+    fn unticked_sources_are_kept_and_a_web_page_is_named() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(off_in(dir.path()).is_empty());
+        set_off_in(dir.path(), &["b".into(), "a".into()]).unwrap();
+        assert_eq!(off_in(dir.path()), ["a", "b"]);
+        let p = Provider {
+            results: "torznab".into(),
+            ..Provider::default()
+        };
+        let page = "<!DOCTYPE html><html><head><title>Search</title></head><body></body></html>";
+        assert!(parse(&p, page).unwrap_err().contains("web page"));
+    }
+
     /// A source added in the window is written as a provider file and read back; a taken name
     /// gets a file of its own; an address without {query}, or not on the web, is refused.
     #[test]
@@ -588,6 +658,12 @@ mod tests {
             url: "https://x.test/s?q={query}&n=20".into(),
             ..Provider::default()
         };
+        let paged = Provider {
+            url: "https://x.test/search/{query}/{page}/".into(),
+            ..Provider::default()
+        };
+        assert!(paged(&paged) && !paged(&p));
+        assert_eq!(page_url(&paged, "a b", 2), "https://x.test/search/a%20b/2/");
         let url = query_url(&p, "rick astley & friends");
         assert!(url.starts_with("https://x.test/s?q="));
         assert!(!url.contains(' '));
