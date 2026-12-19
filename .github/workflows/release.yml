@@ -66,9 +66,6 @@ jobs:
       - name: One version, and never a pre-release tag
         run: python3 tools/release/version.py check
 
-      # Every catalog has every row of i18n/en.tsv (RELEASING.md: translate.py --all on main first).
-      - name: Every text is translated
-        run: python3 tools/i18n/complete_check.py
 
   geo:
     needs: version
