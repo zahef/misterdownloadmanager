@@ -370,24 +370,29 @@ impl SearchWindow {
             colors.text,
         );
         winui::edit(ui, url_rect, &mut f.url, true, false);
-        // i18n: torrent search, adding a source: how to write its address; keep {query} as it is
+        // i18n: torrent search, adding a source: how to write its address; keep {query} and {page} as they are
         let hint = crate::i18n::t(
-            "Write {query} where the words you search for go. Jackett and Prowlarr give a Torznab address for each site they search.",
+            "Write {query} where the words you search for go, and {page} where a page number goes (pages 1 to 5 are read).",
         );
         winui::text(&p, o.x + 140.0, o.y + 148.0, hint, colors.muted);
+        // i18n: torrent search, adding a source: where a Torznab address comes from
+        let torznab = crate::i18n::t(
+            "Jackett and Prowlarr give a Torznab address for each site they search.",
+        );
+        winui::text(&p, o.x + 140.0, o.y + 166.0, torznab, colors.muted);
         // i18n: torrent search, adding a source: the kind of answer the site gives (unticked: an RSS feed)
         winui::checkbox(
             ui,
-            egui::pos2(o.x + 140.0, o.y + 162.0),
+            egui::pos2(o.x + 140.0, o.y + 180.0),
             &mut f.torznab,
             "Torznab (Jackett, Prowlarr, and the sites they search)",
             true,
         );
         // i18n: torrent search, adding a source: what an unticked Torznab box means
         let rss = crate::i18n::t("Unticked: an RSS feed of torrents.");
-        winui::text(&p, o.x + 160.0, o.y + 196.0, rss, colors.muted);
+        winui::text(&p, o.x + 160.0, o.y + 214.0, rss, colors.muted);
         if let Some(why) = &f.error {
-            winui::text(&p, o.x + 140.0, o.y + 226.0, why, colors.text);
+            winui::text(&p, o.x + 140.0, o.y + 244.0, why, colors.text);
         }
         // i18n: torrent search, adding a source: shows the folder its file is saved in
         let folder = winui::button(

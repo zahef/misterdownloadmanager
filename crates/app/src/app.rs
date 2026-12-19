@@ -11573,9 +11573,14 @@ impl App {
     fn search_ask(&mut self, provider: crate::search::Provider, query: String) {
         let out = self.search_events.clone();
         self.rt.spawn(async move {
-            let url = crate::search::query_url(&provider, &query);
-            let res = match url::Url::parse(&url) {
-                Ok(url) => {
+            let ask = |page: u32| {
+                let url = crate::search::page_url(&provider, &query, page);
+                let provider = provider.clone();
+                async move {
+                    let url = match url::Url::parse(&url) {
+                        Ok(url) => url,
+                        Err(e) => return Err(e.to_string()),
+                    };
                     let remote = crate::torrents::Remote {
                         url,
                         parts: crate::app::RequestParts {
@@ -11592,8 +11597,36 @@ impl App {
                         Err(e) => Err(e),
                     }
                 }
-                Err(e) => Err(e.to_string()),
             };
+            // A source with `{page}`: page after page, until one comes empty, fails or repeats
+            // the one before (a site answering past its last page with its last one again).
+            let pages = if crate::search::paged(&provider) {
+                crate::search::MAX_PAGES
+            } else {
+                1
+            };
+            let mut res = Ok(Vec::new());
+            let mut last_first: Option<String> = None;
+            for page in 1..=pages {
+                match ask(page).await {
+                    Ok(hits) => {
+                        let first = hits.first().map(|h| h.name.clone());
+                        if hits.is_empty() || (page > 1 && first == last_first) {
+                            break;
+                        }
+                        last_first = first;
+                        if let Ok(all) = &mut res {
+                            all.extend(hits);
+                        }
+                    }
+                    Err(e) => {
+                        if page == 1 {
+                            res = Err(e);
+                        }
+                        break;
+                    }
+                }
+            }
             out.lock()
                 .unwrap()
                 .push(SearchEvent::Found(provider.name.clone(), res));
