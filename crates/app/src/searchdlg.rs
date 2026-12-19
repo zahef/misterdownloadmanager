@@ -46,9 +46,21 @@ pub struct SearchWindow {
     searched: bool,
     /// "Add a source...": the form in place of the list.
     adding: Option<NewSource>,
+    /// The column the results are sorted by, and whether the other way round (largest first).
+    sort: Option<(Col, bool)>,
     /// The chosen results' cover pictures, by address: asked, come (a picture, then its
     /// texture), or none.
     covers: std::collections::HashMap<String, Cover>,
+}
+
+/// The results list's columns, for sorting.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Col {
+    Name,
+    Size,
+    Seeds,
+    Peers,
+    Source,
 }
 
 enum Cover {
@@ -79,6 +91,7 @@ impl SearchWindow {
             notes: Vec::new(),
             searched: false,
             adding: None,
+            sort: None,
             covers: Default::default(),
         }
     }
@@ -92,9 +105,41 @@ impl SearchWindow {
                 let count = crate::i18n::tn(hits.len() as u64, "{n} result", "{n} results");
                 self.notes.push(format!("{provider}: {count}"));
                 self.hits.extend(hits);
+                self.resort();
             }
             Err(e) => self.notes.push(format!("{provider}: {e}")),
         }
+    }
+
+    /// A heading clicked: sorted by its column, or that column the other way round. Numbers
+    /// (size, seeds, peers) go largest first, names A to Z; a result without the value last.
+    fn sort_by(&mut self, col: Col) {
+        let down = match self.sort {
+            Some((by, down)) if by == col => !down,
+            _ => matches!(col, Col::Size | Col::Seeds | Col::Peers),
+        };
+        self.sort = Some((col, down));
+        self.selected = None;
+        self.first = 0;
+        self.resort();
+    }
+
+    fn resort(&mut self) {
+        let Some((col, down)) = self.sort else { return };
+        let way = |o: std::cmp::Ordering| if down { o.reverse() } else { o };
+        let number = |a: Option<u64>, b: Option<u64>| match (a, b) {
+            (Some(a), Some(b)) => way(a.cmp(&b)),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => std::cmp::Ordering::Equal,
+        };
+        self.hits.sort_by(|a, b| match col {
+            Col::Name => way(a.name.to_lowercase().cmp(&b.name.to_lowercase())),
+            Col::Source => way(a.source.to_lowercase().cmp(&b.source.to_lowercase())),
+            Col::Size => number(a.size, b.size),
+            Col::Seeds => number(a.seeds.map(u64::from), b.seeds.map(u64::from)),
+            Col::Peers => number(a.peers.map(u64::from), b.peers.map(u64::from)),
+        });
     }
 
     /// A cover picture the app fetched (or why it couldn't).
@@ -232,25 +277,75 @@ impl SearchWindow {
                 if self.adding.is_some() {
                     return self.add_form(ui, o);
                 }
-                winui::text(&p, o.x + 18.0, head, crate::i18n::t("Name"), colors.muted);
+                let right = o.x + 12.0 + 736.0;
+                let mut heads = vec![(
+                    Col::Name,
+                    winui::text(&p, o.x + 18.0, head, crate::i18n::t("Name"), colors.muted),
+                )];
                 // i18n: torrent search: the results list's columns (Seeds: computers sharing the whole torrent; Peers: computers downloading it)
-                for (x, title) in [(SIZE_X, "Size"), (SEEDS_X, "Seeds"), (PEERS_X, "Peers")] {
-                    p.text(
-                        egui::pos2(o.x + 12.0 + 736.0 - x, head),
+                for (col, x, title) in [
+                    (Col::Size, SIZE_X, "Size"),
+                    (Col::Seeds, SEEDS_X, "Seeds"),
+                    (Col::Peers, PEERS_X, "Peers"),
+                ] {
+                    let drawn = p.text(
+                        egui::pos2(right - x, head),
                         Align2::RIGHT_CENTER,
                         crate::i18n::t(title),
                         FontId::proportional(12.0),
                         colors.muted,
                     );
+                    heads.push((col, drawn));
                 }
                 // i18n: torrent search: the column naming where a result came from
-                winui::text(
+                let source = winui::text(
                     &p,
-                    o.x + 12.0 + 736.0 - SOURCE_X,
+                    right - SOURCE_X,
                     head,
                     crate::i18n::t("Source"),
                     colors.muted,
                 );
+                heads.push((Col::Source, source));
+                // A click on a column's heading sorts by it (again: the other way round); its
+                // heading carries a small triangle pointing the way it is sorted.
+                let edges = [
+                    o.x + 12.0,
+                    right - 350.0,
+                    right - 282.0,
+                    right - 226.0,
+                    right - 170.0,
+                    right,
+                ];
+                for (k, (col, drawn)) in heads.iter().enumerate() {
+                    let area = egui::Rect::from_min_max(
+                        egui::pos2(edges[k], o.y + 46.0),
+                        egui::pos2(edges[k + 1], o.y + 64.0),
+                    );
+                    let id = egui::Id::unique(("search-head", k));
+                    if ui.interact(area, id, Sense::click()).clicked() {
+                        self.sort_by(*col);
+                    }
+                    if let Some((by, down)) = self.sort
+                        && by == *col
+                    {
+                        let x = if matches!(col, Col::Name | Col::Source) {
+                            drawn.right() + 8.0
+                        } else {
+                            drawn.left() - 8.0
+                        };
+                        let y = drawn.center().y;
+                        let (tip, base) = if down { (3.0, -3.0) } else { (-3.0, 3.0) };
+                        p.add(egui::Shape::convex_polygon(
+                            vec![
+                                egui::pos2(x - 4.0, y + base),
+                                egui::pos2(x + 4.0, y + base),
+                                egui::pos2(x, y + tip),
+                            ],
+                            colors.muted,
+                            Stroke::NONE,
+                        ));
+                    }
+                }
                 let list = r(o, 12.0, 64.0, 736.0, ROWS as f32 * ROW_H);
                 p.rect_filled(list, 0.0, colors.window);
                 p.rect_stroke(
@@ -574,4 +669,31 @@ fn fit(p: &egui::Painter, text: &str, width: f32) -> String {
         out.pop();
     }
     format!("{out}…")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A heading clicked sorts by its column, numbers largest first and the missing ones last;
+    /// again, the other way round.
+    #[test]
+    fn a_heading_sorts_its_column() {
+        let hit = |name: &str, seeds: Option<u32>| Hit {
+            name: name.into(),
+            seeds,
+            ..Hit::default()
+        };
+        let mut w = SearchWindow::new(Vec::new());
+        w.hits = vec![hit("b", Some(3)), hit("a", None), hit("c", Some(9))];
+        let names = |w: &SearchWindow| w.hits.iter().map(|h| h.name.clone()).collect::<Vec<_>>();
+        w.sort_by(Col::Seeds);
+        assert_eq!(names(&w), ["c", "b", "a"]);
+        w.sort_by(Col::Seeds);
+        assert_eq!(names(&w), ["b", "c", "a"]);
+        w.sort_by(Col::Name);
+        assert_eq!(names(&w), ["a", "b", "c"]);
+        w.found("x", Ok(vec![hit("0", None)]));
+        assert_eq!(names(&w)[0], "0", "new results take the order too");
+    }
 }
