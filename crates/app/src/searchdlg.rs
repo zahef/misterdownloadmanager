@@ -31,7 +31,7 @@ const SIZE_X: f32 = 286.0;
 const SEEDS_X: f32 = 230.0;
 const PEERS_X: f32 = 180.0;
 const SOURCE_X: f32 = 166.0;
-const ROWS: usize = 19;
+const ROWS: usize = 17;
 
 pub struct SearchWindow {
     pub query: String,
@@ -48,6 +48,9 @@ pub struct SearchWindow {
     adding: Option<NewSource>,
     /// The column the results are sorted by, and whether the other way round (largest first).
     sort: Option<(Col, bool)>,
+    /// The sources unticked in "Search in:" (by id): not asked, until ticked again. Kept in the
+    /// search folder's `off.txt`.
+    off: std::collections::HashSet<String>,
     /// The chosen results' cover pictures, by address: asked, come (a picture, then its
     /// texture), or none.
     covers: std::collections::HashMap<String, Cover>,
@@ -93,6 +96,7 @@ impl SearchWindow {
             adding: None,
             sort: None,
             covers: Default::default(),
+            off: crate::search::off().into_iter().collect(),
         }
     }
 
@@ -263,16 +267,31 @@ impl SearchWindow {
                 )
                 .clicked();
                 let enter = edit.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if self.adding.is_none() && self.sources_row(ui, o) {
+                    self.adding = Some(NewSource {
+                        torznab: true,
+                        ..NewSource::default()
+                    });
+                }
                 if (go || enter) && !self.query.trim().is_empty() {
-                    return Outcome::Done(Act::Search(
-                        self.query.trim().to_owned(),
-                        self.providers.clone(),
-                    ));
+                    let asked: Vec<Provider> = self
+                        .providers
+                        .iter()
+                        .filter(|p| !self.off.contains(&p.id))
+                        .cloned()
+                        .collect();
+                    if asked.is_empty() {
+                        // i18n: torrent search: Search with every source unticked in "Search in:"
+                        self.notes = vec![crate::i18n::t("Tick a source to search in.").to_owned()];
+                        self.searched = true;
+                        return Outcome::Open;
+                    }
+                    return Outcome::Done(Act::Search(self.query.trim().to_owned(), asked));
                 }
 
                 // ---- the results ----
                 // Column headers, in the ink a column heading has.
-                let head = o.y + 56.0;
+                let head = o.y + 80.0;
                 // i18n: torrent search: the results list's columns
                 if self.adding.is_some() {
                     return self.add_form(ui, o);
@@ -318,8 +337,8 @@ impl SearchWindow {
                 ];
                 for (k, (col, drawn)) in heads.iter().enumerate() {
                     let area = egui::Rect::from_min_max(
-                        egui::pos2(edges[k], o.y + 46.0),
-                        egui::pos2(edges[k + 1], o.y + 64.0),
+                        egui::pos2(edges[k], o.y + 70.0),
+                        egui::pos2(edges[k + 1], o.y + 88.0),
                     );
                     let id = egui::Id::unique(("search-head", k));
                     if ui.interact(area, id, Sense::click()).clicked() {
@@ -346,7 +365,7 @@ impl SearchWindow {
                         ));
                     }
                 }
-                let list = r(o, 12.0, 64.0, 736.0, ROWS as f32 * ROW_H);
+                let list = r(o, 12.0, 88.0, 736.0, ROWS as f32 * ROW_H);
                 p.rect_filled(list, 0.0, colors.window);
                 p.rect_stroke(
                     list,
@@ -356,7 +375,7 @@ impl SearchWindow {
                 );
                 self.list(ui, list);
                 // The chosen result's cover, beside the list.
-                let side = r(o, 760.0, 64.0, W - 760.0 - 12.0, ROWS as f32 * ROW_H);
+                let side = r(o, 760.0, 88.0, W - 760.0 - 12.0, ROWS as f32 * ROW_H);
                 if let Some(url) = self.cover(ui, side) {
                     return Outcome::Done(Act::Cover(url));
                 }
@@ -435,6 +454,52 @@ impl SearchWindow {
                 }
             },
         )
+    }
+
+    /// "Search in:": a tick box for each source (unticked ones aren't asked; kept for the next
+    /// start), then "Add...". Returns whether "Add..." was clicked.
+    fn sources_row(&mut self, ui: &mut Ui, o: egui::Pos2) -> bool {
+        let colors = *crate::theme::colors();
+        let p = ui.painter().clone();
+        let add_w = 70.0;
+        let limit = o.x + W - 12.0 - add_w - 8.0;
+        let mut x = o.x + 84.0;
+        let mut changed = false;
+        for src in &self.providers {
+            let end = winui::checkbox_caption_end(&p, x, &src.name);
+            if end > limit {
+                break;
+            }
+            let was = !self.off.contains(&src.id);
+            let mut on = was;
+            let _ = winui::checkbox(ui, egui::pos2(x, o.y + 50.0), &mut on, &src.name, true);
+            if on != was {
+                if on {
+                    self.off.remove(&src.id);
+                } else {
+                    self.off.insert(src.id.clone());
+                }
+                changed = true;
+            }
+            x = end + 16.0;
+        }
+        if changed {
+            let off: Vec<String> = self.off.iter().cloned().collect();
+            if let Err(e) = crate::search::set_off(&off) {
+                tracing::warn!("search: the sources' choice wasn't kept: {e}");
+            }
+        }
+        // i18n: torrent search: opens the form that adds a site to search (beside the sources' tick boxes)
+        let add_rect = r(o, x - o.x, 46.0, add_w, 22.0);
+        // i18n: torrent search: the label before the sources' tick boxes
+        winui::text(
+            &p,
+            o.x + 12.0,
+            winui::label_beside(add_rect),
+            crate::i18n::t("Search in:"),
+            colors.text,
+        );
+        winui::button(ui, add_rect, "Add...", ButtonKind::Normal, false, None).clicked()
     }
 
     /// "Add a source...": a site's name and search address, saved as a source file in the data
