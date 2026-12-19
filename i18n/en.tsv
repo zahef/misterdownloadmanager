@@ -806,7 +806,7 @@
 #. asked before a playlist adds many downloads at once; {n} is how many
 #. {n} = a number (keep the braces as they are)
 	Add {n} downloads to the list? Each video gets its own row.	Add {n} downloads to the list? Each video gets its own row.
-#. button in the Options window
+#. button in the Options window; button in searchdlg.rs
 #. button: add a debrid service account (opens the sign-in)
 #. the trailing ... means it opens a window: keep it
 	Add...	Add...
@@ -6095,6 +6095,8 @@
 	Search engine	Search engine
 #. text in searchdlg.rs
 	Search for:	Search for:
+#. text in searchdlg.rs
+	Search in:	Search in:
 #. text in phonebrowser.rs
 #. the phone's browser: the address bar's hint
 	Search or type an address	Search or type an address
@@ -7735,6 +7737,8 @@
 #. text in errors.rs
 #. error when opening a .torrent file whose piece size or list of pieces doesn't fit its files (damaged, or made wrong); it isn't added
 	this .torrent file is damaged: its pieces don't match its files	this .torrent file is damaged: its pieces don't match its files
+#. text in search.rs
+	this address gives a web page, not a Torznab or RSS feed	this address gives a web page, not a Torznab or RSS feed
 #. text in a dialog box
 	This address is already in the list of downloads:	This address is already in the list of downloads:
 #. text in a dialog box
@@ -8002,6 +8006,9 @@
 #. text in the Scheduler window
 #. tooltip on the Scheduler's "Wake the computer to run this queue" while "Start download at" is off
 	Tick "Start download at" first: the computer is woken for the start time	Tick "Start download at" first: the computer is woken for the start time
+#. text in searchdlg.rs
+#. torrent search: Search with every source unticked in "Search in:"
+	Tick a source to search in.	Tick a source to search in.
 #. text in zipphone.rs; text in zippreview.rs
 #. Zip preview, under the list: {files} how many files are ticked ("3 files"), {size} their size together ("12.4 MB")
 #. {size} = a file size such as "4.2 MB" (keep the braces as they are)

@@ -1636,7 +1636,7 @@ msgstr "Adăugați trackere..."
 msgid "Add {n} downloads to the list? Each video gets its own row."
 msgstr "Adăugați {n} descărcări în listă? Fiecare videoclip primește propriul rând."
 
-#. button in the Options window
+#. button in the Options window; button in searchdlg.rs
 #. button: add a debrid service account (opens the sign-in)
 #. the trailing ... means it opens a window: keep it
 msgid "Add..."
@@ -10439,6 +10439,10 @@ msgstr "Motor de căutare"
 msgid "Search for:"
 msgstr ""
 
+#. text in searchdlg.rs
+msgid "Search in:"
+msgstr ""
+
 #. text in phonebrowser.rs
 #. the phone's browser: the address bar's hint
 msgid "Search or type an address"
@@ -13187,6 +13191,10 @@ msgstr "Vor continua să se descarce dacă închideți această fereastră."
 msgid "this .torrent file is damaged: its pieces don't match its files"
 msgstr "Acest fișier .torrent este deteriorat: piesele sale nu corespund fișierelor din acesta"
 
+#. text in search.rs
+msgid "this address gives a web page, not a Torznab or RSS feed"
+msgstr ""
+
 #. text in a dialog box
 msgid "This address is already in the list of downloads:"
 msgstr "Această adresă este deja în lista de descărcări:"
@@ -13631,6 +13639,11 @@ msgstr "Joi"
 #. tooltip on the Scheduler's "Wake the computer to run this queue" while "Start download at" is off
 msgid "Tick \"Start download at\" first: the computer is woken for the start time"
 msgstr "Bifați mai întâi „Pornire descărcare la”: computerul este trezit pentru ora de începere"
+
+#. text in searchdlg.rs
+#. torrent search: Search with every source unticked in "Search in:"
+msgid "Tick a source to search in."
+msgstr ""
 
 #. text in zipphone.rs; text in zippreview.rs
 #. Zip preview, under the list: {files} how many files are ticked ("3 files"), {size} their size together ("12.4 MB")

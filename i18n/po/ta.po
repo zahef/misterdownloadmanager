@@ -1550,7 +1550,7 @@ msgstr "டிராக்கர்களைச் சேர்க்கவு�
 msgid "Add {n} downloads to the list? Each video gets its own row."
 msgstr "பட்டியலில் {n} பதிவிறக்கங்களைச் சேர்க்க வேண்டுமா? ஒவ்வொரு வீடியோவும் தனி வரிசையைப் பெறும்."
 
-#. button in the Options window
+#. button in the Options window; button in searchdlg.rs
 #. button: add a debrid service account (opens the sign-in)
 #. the trailing ... means it opens a window: keep it
 msgid "Add..."
@@ -10353,6 +10353,10 @@ msgstr "தேடுபொறி"
 msgid "Search for:"
 msgstr ""
 
+#. text in searchdlg.rs
+msgid "Search in:"
+msgstr ""
+
 #. text in phonebrowser.rs
 #. the phone's browser: the address bar's hint
 msgid "Search or type an address"
@@ -13101,6 +13105,10 @@ msgstr "இந்த சாளரத்தை மூடினாலும் அ
 msgid "this .torrent file is damaged: its pieces don't match its files"
 msgstr "இந்த .torrent கோப்பு சேதமடைந்துள்ளது: அதன் பகுதிகள் அதன் கோப்புகளுடன் பொருந்தவில்லை"
 
+#. text in search.rs
+msgid "this address gives a web page, not a Torznab or RSS feed"
+msgstr ""
+
 #. text in a dialog box
 msgid "This address is already in the list of downloads:"
 msgstr "இந்த முகவரி ஏற்கனவே பதிவிறக்கப் பட்டியலில் உள்ளது:"
@@ -13545,6 +13553,11 @@ msgstr "வியாழன்"
 #. tooltip on the Scheduler's "Wake the computer to run this queue" while "Start download at" is off
 msgid "Tick \"Start download at\" first: the computer is woken for the start time"
 msgstr "முதலில் \"பதிவிறக்கத்தைத் தொடங்கு\" என்பதைத் தேர்வு செய்யவும்: தொடங்கும் நேரத்திற்காக கணினி எழுப்பப்படும்"
+
+#. text in searchdlg.rs
+#. torrent search: Search with every source unticked in "Search in:"
+msgid "Tick a source to search in."
+msgstr ""
 
 #. text in zipphone.rs; text in zippreview.rs
 #. Zip preview, under the list: {files} how many files are ticked ("3 files"), {size} their size together ("12.4 MB")

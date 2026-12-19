@@ -1550,7 +1550,7 @@ msgstr "ට්‍රැකර් එක් කරමින්..."
 msgid "Add {n} downloads to the list? Each video gets its own row."
 msgstr "ලැයිස්තුවට බාගැනීම් {n}ක් එක් කරන්නද? සෑම වීඩියෝවකටම වෙනම පේළියක් ලැබේ."
 
-#. button in the Options window
+#. button in the Options window; button in searchdlg.rs
 #. button: add a debrid service account (opens the sign-in)
 #. the trailing ... means it opens a window: keep it
 msgid "Add..."
@@ -10353,6 +10353,10 @@ msgstr "සෙවුම් යන්ත්‍රය"
 msgid "Search for:"
 msgstr ""
 
+#. text in searchdlg.rs
+msgid "Search in:"
+msgstr ""
+
 #. text in phonebrowser.rs
 #. the phone's browser: the address bar's hint
 msgid "Search or type an address"
@@ -13101,6 +13105,10 @@ msgstr "ඔබ මෙම කවුළුව වැසුවද ඒවා දි�
 msgid "this .torrent file is damaged: its pieces don't match its files"
 msgstr "මෙම .torrent ගොනුවට හානි වී ඇත: එහි කොටස් එහි ගොනු වලට නොගැලපේ"
 
+#. text in search.rs
+msgid "this address gives a web page, not a Torznab or RSS feed"
+msgstr ""
+
 #. text in a dialog box
 msgid "This address is already in the list of downloads:"
 msgstr "මෙම ලිපිනය දැනටමත් බාගැනීම් ලැයිස්තුවේ ඇත:"
@@ -13545,6 +13553,11 @@ msgstr "බ්‍රහස්පතින්දා"
 #. tooltip on the Scheduler's "Wake the computer to run this queue" while "Start download at" is off
 msgid "Tick \"Start download at\" first: the computer is woken for the start time"
 msgstr "පළමුව \"බාගැනීම ආරම්භ කරන වේලාව\" සලකුණු කරන්න: ආරම්භක වේලාව සඳහා පරිගණකය අවදි කරනු ලැබේ"
+
+#. text in searchdlg.rs
+#. torrent search: Search with every source unticked in "Search in:"
+msgid "Tick a source to search in."
+msgstr ""
 
 #. text in zipphone.rs; text in zippreview.rs
 #. Zip preview, under the list: {files} how many files are ticked ("3 files"), {size} their size together ("12.4 MB")

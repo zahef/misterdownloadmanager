@@ -1464,7 +1464,7 @@ msgstr "트래커 추가..."
 msgid "Add {n} downloads to the list? Each video gets its own row."
 msgstr "다운로드 {n}개를 목록에 추가하시겠습니까? 각 동영상은 자체 행을 가집니다."
 
-#. button in the Options window
+#. button in the Options window; button in searchdlg.rs
 #. button: add a debrid service account (opens the sign-in)
 #. the trailing ... means it opens a window: keep it
 msgid "Add..."
@@ -10267,6 +10267,10 @@ msgstr "검색 엔진"
 msgid "Search for:"
 msgstr ""
 
+#. text in searchdlg.rs
+msgid "Search in:"
+msgstr ""
+
 #. text in phonebrowser.rs
 #. the phone's browser: the address bar's hint
 msgid "Search or type an address"
@@ -13015,6 +13019,10 @@ msgstr "이 창을 닫아도 계속 다운로드됩니다."
 msgid "this .torrent file is damaged: its pieces don't match its files"
 msgstr "이 .torrent 파일이 손상되었습니다. 조각이 파일과 일치하지 않습니다."
 
+#. text in search.rs
+msgid "this address gives a web page, not a Torznab or RSS feed"
+msgstr ""
+
 #. text in a dialog box
 msgid "This address is already in the list of downloads:"
 msgstr "이 주소는 이미 다운로드 목록에 있습니다:"
@@ -13459,6 +13467,11 @@ msgstr "목요일"
 #. tooltip on the Scheduler's "Wake the computer to run this queue" while "Start download at" is off
 msgid "Tick \"Start download at\" first: the computer is woken for the start time"
 msgstr "먼저 \"다운로드 시작 시간\"을 선택하세요. 컴퓨터는 시작 시간을 위해 절전 모드에서 해제됩니다."
+
+#. text in searchdlg.rs
+#. torrent search: Search with every source unticked in "Search in:"
+msgid "Tick a source to search in."
+msgstr ""
 
 #. text in zipphone.rs; text in zippreview.rs
 #. Zip preview, under the list: {files} how many files are ticked ("3 files"), {size} their size together ("12.4 MB")

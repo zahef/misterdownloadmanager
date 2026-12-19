@@ -1464,7 +1464,7 @@ msgstr "添加跟踪器..."
 msgid "Add {n} downloads to the list? Each video gets its own row."
 msgstr "要将 {n} 个下载任务添加到列表吗？每个视频占一行。"
 
-#. button in the Options window
+#. button in the Options window; button in searchdlg.rs
 #. button: add a debrid service account (opens the sign-in)
 #. the trailing ... means it opens a window: keep it
 msgid "Add..."
@@ -10267,6 +10267,10 @@ msgstr "搜索引擎"
 msgid "Search for:"
 msgstr ""
 
+#. text in searchdlg.rs
+msgid "Search in:"
+msgstr ""
+
 #. text in phonebrowser.rs
 #. the phone's browser: the address bar's hint
 msgid "Search or type an address"
@@ -13015,6 +13019,10 @@ msgstr "关闭此窗口后，下载仍会继续。"
 msgid "this .torrent file is damaged: its pieces don't match its files"
 msgstr "此 .torrent 文件已损坏：其分块与文件不匹配"
 
+#. text in search.rs
+msgid "this address gives a web page, not a Torznab or RSS feed"
+msgstr ""
+
 #. text in a dialog box
 msgid "This address is already in the list of downloads:"
 msgstr "此地址已在下载任务列表中："
@@ -13459,6 +13467,11 @@ msgstr "星期四"
 #. tooltip on the Scheduler's "Wake the computer to run this queue" while "Start download at" is off
 msgid "Tick \"Start download at\" first: the computer is woken for the start time"
 msgstr "请先勾选“开始下载时间”：计算机会在开始时间被唤醒"
+
+#. text in searchdlg.rs
+#. torrent search: Search with every source unticked in "Search in:"
+msgid "Tick a source to search in."
+msgstr ""
 
 #. text in zipphone.rs; text in zippreview.rs
 #. Zip preview, under the list: {files} how many files are ticked ("3 files"), {size} their size together ("12.4 MB")

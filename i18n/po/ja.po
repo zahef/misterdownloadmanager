@@ -1464,7 +1464,7 @@ msgstr "トラッカーを追加..."
 msgid "Add {n} downloads to the list? Each video gets its own row."
 msgstr "{n} 個のダウンロードをリストに追加しますか? 各動画は個別の行になります。"
 
-#. button in the Options window
+#. button in the Options window; button in searchdlg.rs
 #. button: add a debrid service account (opens the sign-in)
 #. the trailing ... means it opens a window: keep it
 msgid "Add..."
@@ -10267,6 +10267,10 @@ msgstr "検索エンジン"
 msgid "Search for:"
 msgstr ""
 
+#. text in searchdlg.rs
+msgid "Search in:"
+msgstr ""
+
 #. text in phonebrowser.rs
 #. the phone's browser: the address bar's hint
 msgid "Search or type an address"
@@ -13015,6 +13019,10 @@ msgstr "このウィンドウを閉じてもダウンロードは続行されま
 msgid "this .torrent file is damaged: its pieces don't match its files"
 msgstr "この .torrent ファイルは破損しています: そのピースがファイルと一致しません"
 
+#. text in search.rs
+msgid "this address gives a web page, not a Torznab or RSS feed"
+msgstr ""
+
 #. text in a dialog box
 msgid "This address is already in the list of downloads:"
 msgstr "このアドレスは既にダウンロード リストにあります:"
@@ -13459,6 +13467,11 @@ msgstr "木曜日"
 #. tooltip on the Scheduler's "Wake the computer to run this queue" while "Start download at" is off
 msgid "Tick \"Start download at\" first: the computer is woken for the start time"
 msgstr "まず「ダウンロード開始時刻」にチェックを入れてください。コンピューターは開始時刻にスリープ解除されます"
+
+#. text in searchdlg.rs
+#. torrent search: Search with every source unticked in "Search in:"
+msgid "Tick a source to search in."
+msgstr ""
 
 #. text in zipphone.rs; text in zippreview.rs
 #. Zip preview, under the list: {files} how many files are ticked ("3 files"), {size} their size together ("12.4 MB")
