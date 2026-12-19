@@ -6263,6 +6263,11 @@ msgstr "Η γραμμή του λέει γιατί. Πατήστε Συνέχι�
 msgid "Its sizes don't add up (the parts it lists don't match the data in it), so it isn't imported."
 msgstr "Τα μεγέθη δεν συμφωνούν (τα τμήματα που παραθέτει δεν αντιστοιχούν στα δεδομένα του), επομένως δεν εισάγεται."
 
+#. text in searchdlg.rs
+#. torrent search, adding a source: where a Torznab address comes from
+msgid "Jackett and Prowlarr give a Torznab address for each site they search."
+msgstr ""
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Jamaica"
@@ -15022,8 +15027,8 @@ msgid "Write dates and times"
 msgstr "Μορφή ημερομηνιών και ωρών"
 
 #. text in searchdlg.rs
-#. torrent search, adding a source: how to write its address; keep {query} as it is
-msgid "Write {query} where the words you search for go. Jackett and Prowlarr give a Torznab address for each site they search."
+#. torrent search, adding a source: how to write its address; keep {query} and {page} as they are
+msgid "Write {query} where the words you search for go, and {page} where a page number goes (pages 1 to 5 are read)."
 msgstr ""
 
 #. text in remote.rs

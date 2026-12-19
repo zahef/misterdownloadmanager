@@ -188,7 +188,7 @@ fn save_source_in(
         // i18n: torrent search, adding a source: Save without a name
         return Err(crate::i18n::t("Give the source a name.").to_owned());
     }
-    let web = url::Url::parse(&url.replace("{query}", "x"))
+    let web = url::Url::parse(&url.replace("{query}", "x").replace("{page}", "1"))
         .is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host());
     if !web || !url.contains("{query}") {
         // i18n: torrent search, adding a source: the address isn't usable; keep {query} as it is
@@ -290,6 +290,20 @@ pub fn builtins() -> Vec<Provider> {
             "audio",
         ),
     ]
+}
+
+/// How many pages a source with `{page}` in its address is read (1, 2, 3...): the first page
+/// that comes empty, fails or repeats the one before ends it sooner.
+pub const MAX_PAGES: u32 = 5;
+
+/// Whether the source's address names a page (`{page}`), to be read page after page.
+pub fn paged(provider: &Provider) -> bool {
+    provider.url.contains("{page}")
+}
+
+/// The address to ask for page `page` (from 1): [`query_url`] with `{page}` filled in.
+pub fn page_url(provider: &Provider, query: &str, page: u32) -> String {
+    query_url(provider, query).replace("{page}", &page.to_string())
 }
 
 /// The address to ask: the provider's `url` with `{query}` filled in.
@@ -588,6 +602,12 @@ mod tests {
             url: "https://x.test/s?q={query}&n=20".into(),
             ..Provider::default()
         };
+        let paged = Provider {
+            url: "https://x.test/search/{query}/{page}/".into(),
+            ..Provider::default()
+        };
+        assert!(paged(&paged) && !paged(&p));
+        assert_eq!(page_url(&paged, "a b", 2), "https://x.test/search/a%20b/2/");
         let url = query_url(&p, "rick astley & friends");
         assert!(url.starts_with("https://x.test/s?q="));
         assert!(!url.contains(' '));

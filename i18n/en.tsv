@@ -3635,6 +3635,9 @@
 #. text in partpack.rs
 #. Import unfinished download refuses the file: the parts it lists don't match its data (outside the file, overlapping, or more or less data than they say)
 	Its sizes don't add up (the parts it lists don't match the data in it), so it isn't imported.	Its sizes don't add up (the parts it lists don't match the data in it), so it isn't imported.
+#. text in searchdlg.rs
+#. torrent search, adding a source: where a Torznab address comes from
+	Jackett and Prowlarr give a Torznab address for each site they search.	Jackett and Prowlarr give a Torznab address for each site they search.
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Jamaica	Jamaica
@@ -8894,8 +8897,8 @@
 #. Options → Regional: group box title
 	Write dates and times	Write dates and times
 #. text in searchdlg.rs
-#. torrent search, adding a source: how to write its address; keep {query} as it is
-	Write {query} where the words you search for go. Jackett and Prowlarr give a Torznab address for each site they search.	Write {query} where the words you search for go. Jackett and Prowlarr give a Torznab address for each site they search.
+#. torrent search, adding a source: how to write its address; keep {query} and {page} as they are
+	Write {query} where the words you search for go, and {page} where a page number goes (pages 1 to 5 are read).	Write {query} where the words you search for go, and {page} where a page number goes (pages 1 to 5 are read).
 #. text in remote.rs
 #. remote control page (on a phone): pairing failed and the code is void now
 	Wrong code. Show a new code in MDM and try again.	Wrong code. Show a new code in MDM and try again.
