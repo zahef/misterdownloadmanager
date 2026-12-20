@@ -4015,6 +4015,11 @@ msgstr "ਡਾਊਨਲੋਡ ਸੀਮਾਵਾਂ: ਹਰੇਕ"
 msgid "Download link"
 msgstr "ਲਿੰਕ ਡਾਊਨਲੋਡ ਕਰੋ"
 
+#. message or event log entry in the main window
+#. title of the notice at the start when the download list was damaged
+msgid "Download list"
+msgstr "ਡਾਊਨਲੋਡ ਸੂਚੀ"
+
 #. text in the Scheduler's download limits
 #. {mb} and {hours} are input boxes, drawn where they stand in the translation; keep the one line break: the second line sits under the first box
 #. {mb} = a number of megabytes; {hours} = a number of hours (keep the braces as they are)
@@ -11190,6 +11195,11 @@ msgstr "ਸੋਮਾਲੀਆ"
 msgid "Some"
 msgstr "ਕੁਝ"
 
+#. message or event log entry in the main window
+#. event log entry: a finished torrent's files changed or were deleted, so it needed to download again; MDM stopped it instead of downloading unseen, and Resume downloads what is missing
+msgid "Some of its files are missing or changed: stopped, so nothing downloads without you. Resume downloads them again."
+msgstr "ਇਸ ਦੀਆਂ ਕੁਝ ਫ਼ਾਈਲਾਂ ਗੁੰਮ ਹਨ ਜਾਂ ਬਦਲ ਗਈਆਂ ਹਨ: ਰੋਕਿਆ ਗਿਆ, ਤਾਂ ਜੋ ਤੁਹਾਡੀ ਜਾਣਕਾਰੀ ਤੋਂ ਬਿਨਾਂ ਕੁਝ ਵੀ ਡਾਊਨਲੋਡ ਨਾ ਹੋਵੇ। ਮੁੜ-ਸ਼ੁਰੂ ਕਰਨ 'ਤੇ ਇਹ ਉਨ੍ਹਾਂ ਨੂੰ ਦੁਬਾਰਾ ਡਾਊਨਲੋਡ ਕਰੇਗਾ।"
+
 #. text in archtest.rs
 #. why a split archive (in several files, its volumes) isn't tested yet, in "{name} isn't complete ({why})": some of its files are still downloading or waiting in the list
 msgid "some of its volumes are still downloading"
@@ -12296,10 +12306,26 @@ msgstr "ਡਾਊਨਲੋਡ ਸੀਮਾ ({mb} MBytes ਹਰ {hours} ਘੰਟ
 msgid "the download link has expired (refresh the download address)"
 msgstr "ਡਾਊਨਲੋਡ ਲਿੰਕ ਦੀ ਮਿਆਦ ਪੁੱਗ ਗਈ ਹੈ (ਡਾਊਨਲੋਡ ਪਤੇ ਨੂੰ ਤਾਜ਼ਾ ਕਰੋ)"
 
+#. text in store.rs
+msgid "The download list can't be read. An earlier copy is open; changes aren't saved until it can be."
+msgstr "ਡਾਊਨਲੋਡ ਸੂਚੀ ਪੜ੍ਹੀ ਨਹੀਂ ਜਾ ਸਕਦੀ। ਪੁਰਾਣੀ ਕਾਪੀ ਖੁੱਲ੍ਹੀ ਹੋਈ ਹੈ; ਤਬਦੀਲੀਆਂ ਉਦੋਂ ਤੱਕ ਸੇਵ ਨਹੀਂ ਹੋਣਗੀਆਂ ਜਦੋਂ ਤੱਕ ਇਹ ਪੜ੍ਹੀ ਨਹੀਂ ਜਾ ਸਕਦੀ।"
+
+#. text in store.rs
+msgid "The download list can't be read. MDM starts with an empty list and doesn't save over the real one."
+msgstr "ਡਾਊਨਲੋਡ ਸੂਚੀ ਪੜ੍ਹੀ ਨਹੀਂ ਜਾ ਸਕਦੀ। MDM ਖਾਲੀ ਸੂਚੀ ਨਾਲ ਸ਼ੁਰੂ ਹੁੰਦਾ ਹੈ ਅਤੇ ਅਸਲ ਸੂਚੀ ਉੱਤੇ ਸੇਵ ਨਹੀਂ ਕਰਦਾ।"
+
 #. message or event log entry in the main window
 #. {error} = an error message (keep the braces as they are)
 msgid "The download list could not be saved: {error}. Changes are kept while MDM runs."
 msgstr "ਡਾਊਨਲੋਡ ਸੂਚੀ ਸੁਰੱਖਿਅਤ ਨਹੀਂ ਕੀਤੀ ਜਾ ਸਕੀ: {error}। MDM ਚੱਲਣ ਤੱਕ ਤਬਦੀਲੀਆਂ ਰੱਖੀਆਂ ਜਾਂਦੀਆਂ ਹਨ।"
+
+#. text in store.rs
+msgid "The download list was damaged and no earlier copy could be read. MDM starts with an empty list; the damaged one is kept as {file}."
+msgstr "ਡਾਊਨਲੋਡ ਸੂਚੀ ਖਰਾਬ ਹੋ ਗਈ ਸੀ ਅਤੇ ਕੋਈ ਪੁਰਾਣੀ ਕਾਪੀ ਵੀ ਪੜ੍ਹੀ ਨਹੀਂ ਜਾ ਸਕੀ। MDM ਖਾਲੀ ਸੂਚੀ ਨਾਲ ਸ਼ੁਰੂ ਹੁੰਦਾ ਹੈ; ਖਰਾਬ ਹੋਈ ਸੂਚੀ ਨੂੰ {file} ਵਜੋਂ ਰੱਖਿਆ ਗਿਆ ਹੈ।"
+
+#. text in store.rs
+msgid "The download list was damaged. An earlier copy is open; the damaged one is kept as {file}."
+msgstr "ਡਾਊਨਲੋਡ ਸੂਚੀ ਖਰਾਬ ਹੋ ਗਈ ਸੀ। ਪੁਰਾਣੀ ਕਾਪੀ ਖੁੱਲ੍ਹੀ ਹੋਈ ਹੈ; ਖਰਾਬ ਹੋਈ ਸੂਚੀ ਨੂੰ {file} ਵਜੋਂ ਰੱਖਿਆ ਗਿਆ ਹੈ।"
 
 #. text in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phoneoptions.rs
 msgid "The download manager you already know, rebuilt to be faster. Free and open source under the GNU GPL, version 3 or later. Videos are found by yt-dlp; torrents run on librqbit."
@@ -15193,7 +15219,7 @@ msgstr "ਨਵੇਂ ਜਨਤਕ ਟੋਰੈਂਟਾਂ ਲਈ ਤੁਹਾ�
 #. text in the Download video window
 #. in Download video and the browser's video menu: the look-up failed with an error typical of an outdated yt-dlp, and MDM ran the computer's own copy (not MDM's auto-updated copy); yt-dlp is a program name
 msgid "Your system's yt-dlp may be out of date; MDM updates its own copy."
-msgstr ""
+msgstr "ਤੁਹਾਡੇ ਸਿਸਟਮ ਦਾ yt-dlp ਪੁਰਾਣਾ ਹੋ ਸਕਦਾ ਹੈ; MDM ਆਪਣੀ ਕਾਪੀ ਨੂੰ ਖ਼ੁਦ ਅੱਪਡੇਟ ਕਰਦਾ ਹੈ।"
 
 #. text in helpers.rs
 #. Video helpers: {path} = the system's yt-dlp, ffmpeg or gallery-dl
@@ -15254,6 +15280,11 @@ msgstr "yt-dlp ਇਸਨੂੰ ਖੁਦ ਡਾਊਨਲੋਡ ਕਰਦਾ ਹ�
 #. progress window, a video's line: the stream is copy-protected (DRM), left to the helper program yt-dlp, which refuses it
 msgid "yt-dlp downloads it itself: protected (DRM)"
 msgstr "yt-dlp ਇਸਨੂੰ ਖੁਦ ਡਾਊਨਲੋਡ ਕਰਦਾ ਹੈ: ਸੁਰੱਖਿਅਤ (DRM)"
+
+#. text in a download's progress window
+#. progress window, a video's line: the video site's bot check refused MDM's own downloader (and its browser-like connection), so the helper program yt-dlp downloads the video itself
+msgid "yt-dlp downloads it itself: the site refused MDM's connection"
+msgstr "yt-dlp ਇਸਨੂੰ ਖ਼ੁਦ ਡਾਊਨਲੋਡ ਕਰਦਾ ਹੈ: ਸਾਈਟ ਨੇ MDM ਦਾ ਕਨੈਕਸ਼ਨ ਅਸਵੀਕਾਰ ਕਰ ਦਿੱਤਾ"
 
 #. text in a download's progress window
 #. progress window, a video's line: {protocol} = a streaming protocol's short name (rtmp, rtsp, mms); MDM's own downloader doesn't speak it, so the helper program yt-dlp downloads it
@@ -17389,6 +17420,12 @@ msgstr "ਸ਼ੁਰੂ ਹੋ ਰਿਹਾ ਹੈ..."
 msgctxt "extension"
 msgid "Subtitles"
 msgstr "ਉਪਸਿਰਲੇਖ"
+
+#. text in the browser extension
+#. command in the menu of the download button over a video, shown when the video has subtitles: downloads only the video's subtitles (as .srt files), no video and no sound, without opening the app's window; also the short name of that download shown on the button afterwards
+msgctxt "extension"
+msgid "Subtitles only"
+msgstr "ਸਿਰਫ਼ ਉਪਸਿਰਲੇਖ"
 
 #. text in the browser extension
 #. link at the foot of the toolbar button's popup to the creator's GitHub Sponsors page (MDM is free; this is an optional donation)

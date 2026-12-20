@@ -4015,6 +4015,11 @@ msgstr "डाउनलोड मर्यादा: दर"
 msgid "Download link"
 msgstr "लिंक डाउनलोड करात"
 
+#. message or event log entry in the main window
+#. title of the notice at the start when the download list was damaged
+msgid "Download list"
+msgstr "डाउनलोड वळेरी"
+
 #. text in the Scheduler's download limits
 #. {mb} and {hours} are input boxes, drawn where they stand in the translation; keep the one line break: the second line sits under the first box
 #. {mb} = a number of megabytes; {hours} = a number of hours (keep the braces as they are)
@@ -11190,6 +11195,11 @@ msgstr "सोमालिया"
 msgid "Some"
 msgstr "कांय"
 
+#. message or event log entry in the main window
+#. event log entry: a finished torrent's files changed or were deleted, so it needed to download again; MDM stopped it instead of downloading unseen, and Resume downloads what is missing
+msgid "Some of its files are missing or changed: stopped, so nothing downloads without you. Resume downloads them again."
+msgstr "त्यांतल्यो कांय फायली गहाळ जाल्यात वा बदलल्यात: डाउनलोड थांबयलां, देखून तुमच्या परवानगीशिवाय कांयच डाउनलोड जावचें ना. पुन्हा सुरू केल्यार त्यो परत डाउनलोड जातल्यो."
+
 #. text in archtest.rs
 #. why a split archive (in several files, its volumes) isn't tested yet, in "{name} isn't complete ({why})": some of its files are still downloading or waiting in the list
 msgid "some of its volumes are still downloading"
@@ -12296,10 +12306,26 @@ msgstr "डावनलोड मर्यादा ({mb} MBytes दर {hours} 
 msgid "the download link has expired (refresh the download address)"
 msgstr "डाउनलोड लिंकाची मुदत सोंपली (डाउनलोड पत्तो रिफ्रेश करात)"
 
+#. text in store.rs
+msgid "The download list can't be read. An earlier copy is open; changes aren't saved until it can be."
+msgstr "डाउनलोड वळेरी वाचपाक शकना. एक पयलींची प्रत उक्ती आसा; तो मेरेन बदल जतन जावचे नात."
+
+#. text in store.rs
+msgid "The download list can't be read. MDM starts with an empty list and doesn't save over the real one."
+msgstr "डाउनलोड वळेरी वाचपाक शकना. MDM रिकाम्या वळेरेसह सुरू जाता आनी खऱ्या वळेरीचेर बरोवंक ना."
+
 #. message or event log entry in the main window
 #. {error} = an error message (keep the braces as they are)
 msgid "The download list could not be saved: {error}. Changes are kept while MDM runs."
 msgstr "डाउनलोड वळी सांबाळपाक शकली ना: {error}. MDM चलता तेन्ना बदल सांबाळटात."
+
+#. text in store.rs
+msgid "The download list was damaged and no earlier copy could be read. MDM starts with an empty list; the damaged one is kept as {file}."
+msgstr "डाउनलोड वळेरी बिघडिल्ली आनी पयलींची कोणतीच प्रत वाचूंक शकली ना. MDM रिकाम्या वळेरेसयत सुरू जाता; बिघडिल्ली प्रत {file} म्हणून दवरता."
+
+#. text in store.rs
+msgid "The download list was damaged. An earlier copy is open; the damaged one is kept as {file}."
+msgstr "डाउनलोड वळेरी बिघडिल्ली. पयलींची एक प्रत उगडी आसा; बिघडिल्ली प्रत {file} म्हणून दवरता."
 
 #. text in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phoneoptions.rs
 msgid "The download manager you already know, rebuilt to be faster. Free and open source under the GNU GPL, version 3 or later. Videos are found by yt-dlp; torrents run on librqbit."
@@ -15193,7 +15219,7 @@ msgstr "नव्या सार्वजनिक टॉरेंटांख�
 #. text in the Download video window
 #. in Download video and the browser's video menu: the look-up failed with an error typical of an outdated yt-dlp, and MDM ran the computer's own copy (not MDM's auto-updated copy); yt-dlp is a program name
 msgid "Your system's yt-dlp may be out of date; MDM updates its own copy."
-msgstr ""
+msgstr "तुमच्या सिस्टीमाचें yt-dlp जुने आसूं येता; MDM आपली प्रत स्वता अद्ययावत करता."
 
 #. text in helpers.rs
 #. Video helpers: {path} = the system's yt-dlp, ffmpeg or gallery-dl
@@ -15254,6 +15280,11 @@ msgstr "yt-dlp तें स्वता डाउनलोड करता: क
 #. progress window, a video's line: the stream is copy-protected (DRM), left to the helper program yt-dlp, which refuses it
 msgid "yt-dlp downloads it itself: protected (DRM)"
 msgstr "yt-dlp तें स्वता डाउनलोड करता: सुरक्षित (DRM)"
+
+#. text in a download's progress window
+#. progress window, a video's line: the video site's bot check refused MDM's own downloader (and its browser-like connection), so the helper program yt-dlp downloads the video itself
+msgid "yt-dlp downloads it itself: the site refused MDM's connection"
+msgstr "yt-dlp स्वता तें डाउनलोड करता: साईटान MDM चो संपर्क न्हयकारलो"
 
 #. text in a download's progress window
 #. progress window, a video's line: {protocol} = a streaming protocol's short name (rtmp, rtsp, mms); MDM's own downloader doesn't speak it, so the helper program yt-dlp downloads it
@@ -17389,6 +17420,12 @@ msgstr "सुरू जाता..."
 msgctxt "extension"
 msgid "Subtitles"
 msgstr "उपशीर्षकां"
+
+#. text in the browser extension
+#. command in the menu of the download button over a video, shown when the video has subtitles: downloads only the video's subtitles (as .srt files), no video and no sound, without opening the app's window; also the short name of that download shown on the button afterwards
+msgctxt "extension"
+msgid "Subtitles only"
+msgstr "फकत उपशीर्षकां"
 
 #. text in the browser extension
 #. link at the foot of the toolbar button's popup to the creator's GitHub Sponsors page (MDM is free; this is an optional donation)
