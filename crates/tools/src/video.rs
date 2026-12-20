@@ -189,6 +189,28 @@ fn subs_retry_delay() -> std::time::Duration {
 /// The subtitle languages yt-dlp said it couldn't download (with `--ignore-errors` it goes on
 /// with the video and only warns: `Unable to download video subtitles for 'en': HTTP Error 429:
 /// Too Many Requests`), and why.
+/// Why the file yt-dlp said it saved isn't there, from its warnings (#3540, #3212): it couldn't
+/// run ffmpeg, so it left the video and its sound apart (it still ends well and names the joined
+/// file, which it never made); otherwise its last warning, so a report shows what it met.
+fn missing_file_why(warnings: &[String]) -> String {
+    let unjoined = warnings.iter().find(|w| {
+        let w = w.to_ascii_lowercase();
+        w.contains("won't be merged") || w.contains("ffmpeg is not installed")
+    });
+    match (unjoined, warnings.last()) {
+        (Some(w), _) => format!(
+            "ffmpeg couldn't be used, so the video and its sound weren't joined; both parts are \
+             kept in the folder (yt-dlp: {})",
+            w.trim()
+        ),
+        (None, Some(last)) => format!(
+            "yt-dlp said it saved the file, but it isn't there (its last warning: {})",
+            last.trim()
+        ),
+        (None, None) => "yt-dlp said it saved the file, but it isn't there".into(),
+    }
+}
+
 fn subtitle_failures(warnings: &[String]) -> Vec<(String, SubReason)> {
     const SAID: &str = "Unable to download video subtitles for '";
     let mut out: Vec<(String, SubReason)> = Vec::new();
@@ -3862,10 +3884,7 @@ fn attempt(
             saved_by_name(ours).expect("just found")
         }
         (Ok(s), Some(_)) if s.success() => {
-            return failed(
-                "yt-dlp said it saved the file, but it isn't there".into(),
-                rerouted,
-            );
+            return failed(missing_file_why(&ran.warnings), rerouted);
         }
         (Ok(s), None) if s.success() => {
             return failed("yt-dlp didn't say where it saved the file".into(), rerouted);
@@ -6136,6 +6155,27 @@ mod tests {
         let stem = "s".repeat(200);
         let room = chapter_title_room(Path::new("/downloads"), &stem);
         assert!(room == 0 || 200 + 6 + room + 5 <= limits.name, "{room}");
+    }
+
+    /// #3540, #3212: a file yt-dlp named but never made says why, ffmpeg first.
+    #[test]
+    fn a_missing_file_says_why_from_ytdlps_warnings() {
+        let w = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let unjoined = missing_file_why(&w(&[
+            "[youtube] abc: nsig extraction failed",
+            "You have requested merging of multiple formats but ffmpeg is not installed. The formats won't be merged",
+        ]));
+        assert!(
+            unjoined.starts_with("ffmpeg couldn't be used"),
+            "{unjoined}"
+        );
+        assert!(unjoined.contains("won't be merged"), "{unjoined}");
+        let other = missing_file_why(&w(&["Something odd"]));
+        assert!(other.contains("its last warning: Something odd"), "{other}");
+        assert_eq!(
+            missing_file_why(&[]),
+            "yt-dlp said it saved the file, but it isn't there"
+        );
     }
 
     /// yt-dlp's warnings for subtitles it couldn't get (#68): each language once, a site's
