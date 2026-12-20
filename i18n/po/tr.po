@@ -2950,6 +2950,11 @@ msgstr "Bir JavaScript çalışma zamanı seçin (Node.js, Deno, QuickJS veya Bu
 msgid "Choose a language"
 msgstr "Dil seçin"
 
+#. text in searchdlg.rs
+#. torrent search: the panel beside the results while none is chosen
+msgid "Choose a result to see its picture and details."
+msgstr ""
+
 #. text in a dialog box
 #. the Columns dialog: what it is for, above its list of the download list's columns
 msgid "Choose columns to show"
@@ -8495,6 +8500,11 @@ msgstr "Orada hiçbir şey yanıt vermiyor. Uzaktan kumandasının aynı ağda a
 #. the phone's empty Finished filter: its title
 msgid "Nothing finished yet"
 msgstr "Henüz tamamlanan yok"
+
+#. text in searchdlg.rs
+#. torrent search: a search that found nothing
+msgid "Nothing found. Try other words, or tick more sources under Search in."
+msgstr ""
 
 #. text in listbackup.rs
 #. Import download list: imported downloads come in stopped and imported queues with their schedule off; the user turns a schedule on in Scheduler (the queue's settings)

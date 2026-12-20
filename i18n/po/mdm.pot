@@ -2949,6 +2949,11 @@ msgstr ""
 msgid "Choose a language"
 msgstr ""
 
+#. text in searchdlg.rs
+#. torrent search: the panel beside the results while none is chosen
+msgid "Choose a result to see its picture and details."
+msgstr ""
+
 #. text in a dialog box
 #. the Columns dialog: what it is for, above its list of the download list's columns
 msgid "Choose columns to show"
@@ -8493,6 +8498,11 @@ msgstr ""
 #. message or event log entry in the main window
 #. the phone's empty Finished filter: its title
 msgid "Nothing finished yet"
+msgstr ""
+
+#. text in searchdlg.rs
+#. torrent search: a search that found nothing
+msgid "Nothing found. Try other words, or tick more sources under Search in."
 msgstr ""
 
 #. text in listbackup.rs

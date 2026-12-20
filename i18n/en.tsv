@@ -1654,6 +1654,9 @@
 	Choose a JavaScript runtime (Node.js, Deno, QuickJS or Bun)	Choose a JavaScript runtime (Node.js, Deno, QuickJS or Bun)
 #. text in langpick.rs; text in setup.rs
 	Choose a language	Choose a language
+#. text in searchdlg.rs
+#. torrent search: the panel beside the results while none is chosen
+	Choose a result to see its picture and details.	Choose a result to see its picture and details.
 #. text in a dialog box
 #. the Columns dialog: what it is for, above its list of the download list's columns
 	Choose columns to show	Choose columns to show
@@ -4972,6 +4975,9 @@
 #. message or event log entry in the main window
 #. the phone's empty Finished filter: its title
 	Nothing finished yet	Nothing finished yet
+#. text in searchdlg.rs
+#. torrent search: a search that found nothing
+	Nothing found. Try other words, or tick more sources under Search in.	Nothing found. Try other words, or tick more sources under Search in.
 #. text in listbackup.rs
 #. Import download list: imported downloads come in stopped and imported queues with their schedule off; the user turns a schedule on in Scheduler (the queue's settings)
 	Nothing imported starts by itself: unfinished downloads come in stopped and new queues with their schedule off (turn it on in the queue's settings).	Nothing imported starts by itself: unfinished downloads come in stopped and new queues with their schedule off (turn it on in the queue's settings).

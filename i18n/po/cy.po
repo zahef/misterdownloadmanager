@@ -3294,6 +3294,11 @@ msgstr "Dewiswch amgylchedd rhedeg JavaScript (Node.js, Deno, QuickJS neu Bun)"
 msgid "Choose a language"
 msgstr "Dewis iaith"
 
+#. text in searchdlg.rs
+#. torrent search: the panel beside the results while none is chosen
+msgid "Choose a result to see its picture and details."
+msgstr ""
+
 #. text in a dialog box
 #. the Columns dialog: what it is for, above its list of the download list's columns
 msgid "Choose columns to show"
@@ -8839,6 +8844,11 @@ msgstr "Nid oes dim yn ateb yno. Gwiriwch fod ei reolaeth bell ymlaen, ar yr un 
 #. the phone's empty Finished filter: its title
 msgid "Nothing finished yet"
 msgstr "Dim byd wedi gorffen eto"
+
+#. text in searchdlg.rs
+#. torrent search: a search that found nothing
+msgid "Nothing found. Try other words, or tick more sources under Search in."
+msgstr ""
 
 #. text in listbackup.rs
 #. Import download list: imported downloads come in stopped and imported queues with their schedule off; the user turns a schedule on in Scheduler (the queue's settings)

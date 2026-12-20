@@ -2864,6 +2864,11 @@ msgstr "選擇 JavaScript 執行階段 (Node.js、Deno、QuickJS 或 Bun)"
 msgid "Choose a language"
 msgstr "選擇語言"
 
+#. text in searchdlg.rs
+#. torrent search: the panel beside the results while none is chosen
+msgid "Choose a result to see its picture and details."
+msgstr ""
+
 #. text in a dialog box
 #. the Columns dialog: what it is for, above its list of the download list's columns
 msgid "Choose columns to show"
@@ -8409,6 +8414,11 @@ msgstr "沒有回應。請檢查其遠端控制是否已開啟，並在同一網
 #. the phone's empty Finished filter: its title
 msgid "Nothing finished yet"
 msgstr "尚未完成任何項目"
+
+#. text in searchdlg.rs
+#. torrent search: a search that found nothing
+msgid "Nothing found. Try other words, or tick more sources under Search in."
+msgstr ""
 
 #. text in listbackup.rs
 #. Import download list: imported downloads come in stopped and imported queues with their schedule off; the user turns a schedule on in Scheduler (the queue's settings)
