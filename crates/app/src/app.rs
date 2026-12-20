@@ -7119,16 +7119,23 @@ impl App {
         self.stopped_by_hand.remove(&id);
         // Queues never start one whose saving failed (`member_of`): this is the user's start.
         self.saved_by_hand.remove(&id);
-        // Every download is in a queue: one started outside them joins the main queue.
-        if !self.queues.iter().any(|q| q.items.contains(&id))
+        // Every download is in a queue: one started outside them joins the main queue and waits
+        // its turn there, the queue running, as many at once as it allows (one after another
+        // with one at a time).
+        if !self.queues.is_empty()
+            && !self.queues.iter().any(|q| q.items.contains(&id))
             && self
                 .items
                 .iter()
                 .any(|i| i.id == id && i.status != Status::Complete)
-            && let Some(main) = self.queues.first_mut()
         {
-            main.items.push(id);
+            self.queues[0].items.push(id);
+            if let Some(i) = self.item(id) {
+                i.status = Status::Queued;
+            }
             self.dirty = true;
+            self.run_queue_for(0, &[id]);
+            return;
         }
         let rt = self.rt.clone();
         let moving = self.mover.is_moving(id);
@@ -31747,6 +31754,36 @@ mod torrent_save_file_tests {
             );
             app.file_infos.clear();
         }
+    }
+
+    /// A download started outside every queue joins the main queue and waits its turn there:
+    /// one at a time and one running, it is queued, not started.
+    #[test]
+    fn a_download_started_outside_the_queues_waits_its_turn_in_the_main_queue() {
+        let rt = runtime();
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = test_app(rt, Settings::default(), &dir);
+        let item = |id: u64, status: Status| {
+            let mut i = Item::new(
+                id,
+                format!("http://127.0.0.1:9/f{id}.bin").parse().unwrap(),
+                dir.path().join(format!("f{id}.bin")),
+                Category::General,
+            );
+            i.status = status;
+            i
+        };
+        app.items.push(item(901, Status::Downloading));
+        app.items.push(item(902, Status::Stopped));
+        app.queues[0].files_at_once = 1;
+        app.queues[0].items.push(901);
+        app.start(902, false);
+        assert!(app.queues[0].items.contains(&902));
+        assert!(app.queues[0].running);
+        assert_eq!(
+            app.items.iter().find(|i| i.id == 902).map(|i| i.status),
+            Some(Status::Queued)
+        );
     }
 
     #[test]
