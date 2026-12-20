@@ -779,6 +779,24 @@ enum Cmd {
 type WatchEvents =
     std::sync::Arc<std::sync::Mutex<Vec<(std::path::PathBuf, Result<mdm_torrent::Meta, String>)>>>;
 
+/// A search page's (or a result page's) text, read through MDM's own network settings, at most
+/// `search::MAX_ANSWER`.
+async fn search_page_text(url: url::Url) -> Result<String, String> {
+    let remote = crate::torrents::Remote {
+        url,
+        parts: crate::app::RequestParts {
+            headers: Default::default(),
+            opts: crate::settings::own_net(),
+        },
+    };
+    match crate::torrents::fetch_small(remote, crate::search::MAX_ANSWER).await {
+        Ok(Some(bytes)) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+        // i18n: torrent search: an answer too large to read
+        Ok(None) => Err(crate::i18n::t("too large an answer to read").to_owned()),
+        Err(e) => Err(e),
+    }
+}
+
 /// What a search source sends back to the app (the torrent search window).
 enum SearchEvent {
     /// The source's name and what it answered.
@@ -5469,6 +5487,8 @@ impl App {
         let (window, tab) = name.split_once(':').unwrap_or((name, ""));
         match window {
             "addurl" => self.run(Cmd::AddUrl, None, ctx),
+            // Tasks → Torrent search, by name (off-screen pictures and checks).
+            "torrent-search" => self.run(Cmd::TorrentSearch, None, ctx),
             // The running download of that file name stopped, as its own Pause does
             // (`pause:<file name>`; screenshots of a paused download beside running ones).
             "pause" => {
@@ -11764,20 +11784,14 @@ impl App {
                         Ok(url) => url,
                         Err(e) => return Err(e.to_string()),
                     };
-                    let remote = crate::torrents::Remote {
-                        url,
-                        parts: crate::app::RequestParts {
-                            headers: Default::default(),
-                            opts: crate::settings::own_net(),
-                        },
+                    let text = match search_page_text(url.clone()).await {
+                        Ok(text) => text,
+                        Err(e) => return Err(e),
                     };
-                    match crate::torrents::fetch_small(remote, crate::search::MAX_ANSWER).await {
-                        Ok(Some(bytes)) => {
-                            crate::search::parse(&provider, &String::from_utf8_lossy(&bytes))
-                        }
-                        // i18n: torrent search: an answer too large to read
-                        Ok(None) => Err(crate::i18n::t("too large an answer to read").to_owned()),
-                        Err(e) => Err(e),
+                    if crate::search::is_page(&provider) {
+                        Ok(crate::search::parse_page(&provider, &text, &url))
+                    } else {
+                        crate::search::parse(&provider, &text)
                     }
                 }
             };
@@ -11808,6 +11822,53 @@ impl App {
                         }
                         break;
                     }
+                }
+            }
+            // A site's search page: its result pages read for their torrents, a few at once (a
+            // result with none is left out), up to `FOLLOW_MAX`.
+            if crate::search::is_page(&provider)
+                && let Ok(all) = &mut res
+            {
+                use futures::StreamExt;
+                let todo: Vec<(usize, String)> = all
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, h)| h.link().is_none())
+                    .filter_map(|(i, h)| Some((i, h.details.clone()?)))
+                    .take(crate::search::FOLLOW_MAX)
+                    .collect();
+                let found: Vec<(
+                    usize,
+                    Option<(Option<String>, Option<String>, Option<String>)>,
+                )> = futures::stream::iter(todo.into_iter().map(|(i, page)| async move {
+                    let Ok(at) = url::Url::parse(&page) else {
+                        return (i, None);
+                    };
+                    let got = search_page_text(at.clone())
+                        .await
+                        .ok()
+                        .map(|text| crate::search::page_link(&text, &at));
+                    (i, got)
+                }))
+                .buffer_unordered(6)
+                .collect()
+                .await;
+                for (i, got) in found {
+                    if let Some((magnet, torrent, cover)) = got {
+                        all[i].magnet = magnet;
+                        all[i].torrent = torrent;
+                        if all[i].cover.is_none() {
+                            all[i].cover = cover;
+                        }
+                    }
+                }
+                all.retain(|h| h.link().is_some());
+                if all.is_empty() {
+                    // i18n: torrent search: a web page source whose page (and result pages) gave no magnet or .torrent link
+                    res = Err(crate::i18n::t(
+                        "no magnet or .torrent links found on that page or its result pages",
+                    )
+                    .to_owned());
                 }
             }
             out.lock()

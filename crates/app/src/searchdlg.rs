@@ -78,7 +78,9 @@ enum Cover {
 struct NewSource {
     name: String,
     url: String,
-    torznab: bool,
+    kind: crate::search::SourceKind,
+    /// A web page source: what its result pages' addresses contain.
+    follow: String,
     error: Option<String>,
 }
 
@@ -269,7 +271,7 @@ impl SearchWindow {
                 let enter = edit.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 if self.adding.is_none() && self.sources_row(ui, o) {
                     self.adding = Some(NewSource {
-                        torznab: true,
+                        kind: crate::search::SourceKind::Torznab,
                         ..NewSource::default()
                     });
                 }
@@ -436,7 +438,7 @@ impl SearchWindow {
                     Outcome::Closed
                 } else if folder {
                     self.adding = Some(NewSource {
-                        torznab: true,
+                        kind: crate::search::SourceKind::Torznab,
                         ..NewSource::default()
                     });
                     Outcome::Open
@@ -502,16 +504,19 @@ impl SearchWindow {
         winui::button(ui, add_rect, "Add...", ButtonKind::Normal, false, None).clicked()
     }
 
-    /// "Add a source...": a site's name and search address, saved as a source file in the data
-    /// folder's `search` directory and searched from then on.
+    /// "Add a source...": a site's name, its search address and what it answers with (a
+    /// Torznab indexer, an RSS feed, or the site's own search page, with what its result pages'
+    /// addresses contain), saved as a source file in the data folder's `search` directory and
+    /// searched from then on; and the sources added so far, each with Remove.
     fn add_form(&mut self, ui: &mut Ui, o: egui::Pos2) -> Outcome<Act> {
+        use crate::search::SourceKind;
         let colors = *crate::theme::colors();
         let p = ui.painter().clone();
         let Some(f) = self.adding.as_mut() else {
             return Outcome::Open;
         };
         // i18n: torrent search, adding a source: the source's name
-        let name_rect = r(o, 140.0, 76.0, 596.0, 22.0);
+        let name_rect = r(o, 160.0, 76.0, 576.0, 22.0);
         winui::text(
             &p,
             o.x + 12.0,
@@ -521,7 +526,7 @@ impl SearchWindow {
         );
         winui::edit(ui, name_rect, &mut f.name, true, false);
         // i18n: torrent search, adding a source: the web address that searches the site
-        let url_rect = r(o, 140.0, 108.0, 596.0, 22.0);
+        let url_rect = r(o, 160.0, 108.0, 576.0, 22.0);
         winui::text(
             &p,
             o.x + 12.0,
@@ -534,26 +539,109 @@ impl SearchWindow {
         let hint = crate::i18n::t(
             "Write {query} where the words you search for go, and {page} where a page number goes (pages 1 to 5 are read).",
         );
-        winui::text(&p, o.x + 140.0, o.y + 148.0, hint, colors.muted);
-        // i18n: torrent search, adding a source: where a Torznab address comes from
-        let torznab = crate::i18n::t(
-            "Jackett and Prowlarr give a Torznab address for each site they search.",
-        );
-        winui::text(&p, o.x + 140.0, o.y + 166.0, torznab, colors.muted);
-        // i18n: torrent search, adding a source: the kind of answer the site gives (unticked: an RSS feed)
-        winui::checkbox(
-            ui,
-            egui::pos2(o.x + 140.0, o.y + 180.0),
-            &mut f.torznab,
-            "Torznab (Jackett, Prowlarr, and the sites they search)",
-            true,
-        );
-        // i18n: torrent search, adding a source: what an unticked Torznab box means
-        let rss = crate::i18n::t("Unticked: an RSS feed of torrents.");
-        winui::text(&p, o.x + 160.0, o.y + 214.0, rss, colors.muted);
-        if let Some(why) = &f.error {
-            winui::text(&p, o.x + 140.0, o.y + 244.0, why, colors.text);
+        winui::text(&p, o.x + 160.0, o.y + 148.0, hint, colors.muted);
+        // What the site answers with: one of three, ticked like radio buttons.
+        let mut x = o.x + 160.0;
+        for (kind, caption) in [
+            // i18n: torrent search, adding a source: what the address answers with (a Torznab indexer)
+            (SourceKind::Torznab, "Torznab (Jackett, Prowlarr)"),
+            // i18n: torrent search, adding a source: what the address answers with (a feed)
+            (SourceKind::Rss, "RSS feed"),
+            // i18n: torrent search, adding a source: what the address answers with (the site's own search page)
+            (SourceKind::Page, "Web page"),
+        ] {
+            let mut on = f.kind == kind;
+            let _ = winui::checkbox(ui, egui::pos2(x, o.y + 160.0), &mut on, caption, true);
+            if on {
+                f.kind = kind;
+            }
+            x = winui::checkbox_caption_end(&p, x, caption) + 24.0;
         }
+        let about = match f.kind {
+            // i18n: torrent search, adding a source: what a Torznab source is
+            SourceKind::Torznab => crate::i18n::t(
+                "Jackett and Prowlarr give a Torznab address for each site they search; it brings seeds, peers and covers.",
+            ),
+            // i18n: torrent search, adding a source: what an RSS source is
+            SourceKind::Rss => {
+                crate::i18n::t("A feed of torrents (RSS or Atom) that takes a search.")
+            }
+            // i18n: torrent search, adding a source: what a web page source is
+            SourceKind::Page => crate::i18n::t(
+                "The site's own search page: its magnet and .torrent links are taken, and its results' own pages are read for theirs.",
+            ),
+        };
+        winui::text(&p, o.x + 160.0, o.y + 196.0, about, colors.muted);
+        let mut y = 212.0;
+        if f.kind == SourceKind::Page {
+            let follow_rect = r(o, 160.0, y, 300.0, 22.0);
+            // i18n: torrent search, adding a web page source: the text each result page's address contains
+            winui::text(
+                &p,
+                o.x + 12.0,
+                winui::label_beside(follow_rect),
+                crate::i18n::t("Result links contain:"),
+                colors.text,
+            );
+            winui::edit(ui, follow_rect, &mut f.follow, true, false);
+            // i18n: torrent search, adding a web page source: what to write in "Result links contain"
+            let how = crate::i18n::t(
+                "Part of each result's own page address (look at one on the site). Empty: only links on the search page itself.",
+            );
+            winui::text(&p, o.x + 160.0, o.y + 252.0, how, colors.muted);
+            y = 264.0;
+        }
+        if let Some(why) = &f.error {
+            winui::text(&p, o.x + 160.0, o.y + y + 18.0, why, colors.text);
+        }
+        // The sources added so far, each with Remove (a built-in one is only unticked).
+        let builtins: Vec<String> = crate::search::builtins()
+            .into_iter()
+            .map(|b| b.id)
+            .collect();
+        let mine: Vec<(String, String)> = self
+            .providers
+            .iter()
+            .filter(|s| !builtins.contains(&s.id))
+            .map(|s| (s.id.clone(), s.name.clone()))
+            .take(5)
+            .collect();
+        let mut removed = None;
+        for (k, (id, name)) in mine.iter().enumerate() {
+            let row = r(o, W - 12.0 - 100.0, 316.0 + k as f32 * 28.0, 100.0, 22.0);
+            if k == 0 {
+                // i18n: torrent search, adding a source: the list of sources added so far
+                winui::text(
+                    &p,
+                    o.x + 12.0,
+                    winui::label_beside(row),
+                    crate::i18n::t("Your sources:"),
+                    colors.text,
+                );
+            }
+            winui::text(&p, o.x + 160.0, winui::label_beside(row), name, colors.text);
+            // i18n: torrent search, adding a source: removes one of the sources added so far
+            if winui::button(ui, row, "Remove", ButtonKind::Normal, false, None).clicked() {
+                removed = Some(id.clone());
+            }
+        }
+        if let Some(id) = removed {
+            match crate::search::remove_source(&id) {
+                Ok(()) => {
+                    self.providers.retain(|s| s.id != id);
+                    self.off.remove(&id);
+                }
+                Err(why) => {
+                    if let Some(f) = self.adding.as_mut() {
+                        f.error = Some(why);
+                    }
+                }
+            }
+            return Outcome::Open;
+        }
+        let Some(f) = self.adding.as_mut() else {
+            return Outcome::Open;
+        };
         // i18n: torrent search, adding a source: shows the folder its file is saved in
         let folder = winui::button(
             ui,
@@ -588,7 +676,7 @@ impl SearchWindow {
         } else if folder {
             return Outcome::Done(Act::OpenSources);
         } else if save || winui::enter_pressed(ui) {
-            match crate::search::save_source(&f.name, &f.url, f.torznab) {
+            match crate::search::save_source(&f.name, &f.url, f.kind, &f.follow) {
                 Ok(source) => {
                     // i18n: torrent search: a source was added ("Example: added")
                     self.notes = vec![format!("{}: {}", source.name, crate::i18n::t("added"))];

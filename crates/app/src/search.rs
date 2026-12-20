@@ -50,9 +50,13 @@ pub struct Provider {
     pub name: String,
     /// What its search asks.
     pub url: String,
-    /// Where the results are in the answer: a dotted path, or `rss` for a feed.
+    /// Where the results are in the answer: a dotted path, `rss` for a feed, `torznab`, or
+    /// `page` for a site's own search page ([`parse_page`]).
     pub results: String,
     pub fields: Fields,
+    /// A `page` source: what the addresses of its result pages contain (each is read for its
+    /// magnet or .torrent link); empty, only the links on the search page itself are taken.
+    pub follow: String,
 }
 
 /// A provider's name and what it answers: the file's own keys.
@@ -78,6 +82,7 @@ impl Default for Provider {
             url: String::new(),
             results: "results".into(),
             fields: Fields::default(),
+            follow: String::new(),
         }
     }
 }
@@ -91,6 +96,8 @@ struct File {
     results: Option<String>,
     #[serde(default)]
     fields: FileFields,
+    #[serde(default)]
+    follow: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -201,15 +208,43 @@ fn set_off_in(dir: &std::path::Path, ids: &[String]) -> Result<(), String> {
 
 /// A source added in the search window: a Torznab indexer (Jackett, Prowlarr) or an RSS feed,
 /// written as a provider file in [`dir`] (a new name when one is taken) and read back.
-pub fn save_source(name: &str, url: &str, torznab: bool) -> Result<Provider, String> {
-    save_source_in(&dir().ok_or("no data folder")?, name, url, torznab)
+/// What a source added in the window answers with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SourceKind {
+    /// A Torznab indexer (Jackett, Prowlarr).
+    #[default]
+    Torznab,
+    /// An RSS feed of torrents.
+    Rss,
+    /// A site's own search page, read for its links ([`parse_page`]).
+    Page,
+}
+
+pub fn save_source(
+    name: &str,
+    url: &str,
+    kind: SourceKind,
+    follow: &str,
+) -> Result<Provider, String> {
+    save_source_in(&dir().ok_or("no data folder")?, name, url, kind, follow)
+}
+
+/// Removes a source added in the window (its file); a built-in one can't be removed, only
+/// unticked.
+pub fn remove_source(id: &str) -> Result<(), String> {
+    if builtins().iter().any(|b| b.id == id) {
+        return Err("a built-in source can't be removed".into());
+    }
+    let dir = dir().ok_or("no data folder")?;
+    std::fs::remove_file(dir.join(format!("{id}.json"))).map_err(|e| e.to_string())
 }
 
 fn save_source_in(
     dir: &std::path::Path,
     name: &str,
     url: &str,
-    torznab: bool,
+    kind: SourceKind,
+    follow: &str,
 ) -> Result<Provider, String> {
     let (name, url) = (name.trim(), url.trim());
     if name.is_empty() {
@@ -244,12 +279,16 @@ fn save_source_in(
         id = format!("{stem}-{n}");
         n += 1;
     }
-    let text = serde_json::json!({
-        "name": name,
-        "url": url,
-        "results": if torznab { "torznab" } else { "rss" },
-    })
-    .to_string();
+    let results = match kind {
+        SourceKind::Torznab => "torznab",
+        SourceKind::Rss => "rss",
+        SourceKind::Page => "page",
+    };
+    let mut file = serde_json::json!({ "name": name, "url": url, "results": results });
+    if kind == SourceKind::Page && !follow.trim().is_empty() {
+        file["follow"] = serde_json::Value::String(follow.trim().to_owned());
+    }
+    let text = file.to_string();
     let source = read(&id, &text)?;
     std::fs::write(dir.join(format!("{id}.json")), text).map_err(|e| e.to_string())?;
     Ok(source)
@@ -262,6 +301,7 @@ fn read(id: &str, text: &str) -> Result<Provider, String> {
         return Err("no url".into());
     }
     let mut p = Provider {
+        follow: f.follow.clone().unwrap_or_default(),
         id: id.to_owned(),
         name: f.name.unwrap_or_else(|| id.to_owned()),
         url: f.url,
@@ -339,6 +379,265 @@ pub fn query_url(provider: &Provider, query: &str) -> String {
     let q = percent_encoding::utf8_percent_encode(query.trim(), percent_encoding::NON_ALPHANUMERIC)
         .to_string();
     provider.url.replace("{query}", &q)
+}
+
+/// How many of a `page` source's result pages are read for their links, per search.
+pub const FOLLOW_MAX: usize = 30;
+
+/// Whether `provider` is a site's own search page ([`SourceKind::Page`]).
+pub fn is_page(provider: &Provider) -> bool {
+    provider.results.eq_ignore_ascii_case("page")
+}
+
+/// A site's search page read into hits (`at`: the address it was read from, for its relative
+/// links): each magnet link and each `.torrent` link on it, named by its link's text (a magnet
+/// without text by its `dn`); and, when the source names what its result pages' addresses
+/// contain (`follow`), each such link, named by its text, with no torrent yet: its page is
+/// read for one ([`page_link`]). A link once; at most [`MAX_HITS`].
+pub fn parse_page(provider: &Provider, body: &str, at: &url::Url) -> Vec<Hit> {
+    let follow = provider.follow.trim();
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for (href, text) in anchors(body) {
+        let Ok(mut url) = at.join(&href) else {
+            continue;
+        };
+        url.set_fragment(None);
+        let hit = if url.scheme() == "magnet" {
+            let name = if text.is_empty() {
+                magnet_name(url.as_str())
+            } else {
+                text
+            };
+            Hit {
+                name,
+                magnet: Some(url.to_string()),
+                ..Hit::default()
+            }
+        } else if !matches!(url.scheme(), "http" | "https") {
+            continue;
+        } else if url.path().to_ascii_lowercase().ends_with(".torrent") {
+            let name = if text.is_empty() {
+                url.path_segments()
+                    .and_then(|mut s| s.next_back())
+                    .unwrap_or_default()
+                    .to_owned()
+            } else {
+                text
+            };
+            Hit {
+                name,
+                torrent: Some(url.to_string()),
+                ..Hit::default()
+            }
+        } else if !follow.is_empty() && url.as_str().contains(follow) && url != *at {
+            if text.is_empty() {
+                continue;
+            }
+            Hit {
+                name: text,
+                details: Some(url.to_string()),
+                ..Hit::default()
+            }
+        } else {
+            continue;
+        };
+        let key = hit
+            .link()
+            .or(hit.details.as_deref())
+            .unwrap_or_default()
+            .to_owned();
+        if hit.name.trim().is_empty() || !seen.insert(key) {
+            continue;
+        }
+        out.push(Hit {
+            source: provider.name.clone(),
+            ..hit
+        });
+        if out.len() >= MAX_HITS {
+            break;
+        }
+    }
+    out
+}
+
+/// A result page's torrent: its first magnet link, else its first `.torrent` link, and its
+/// picture (`og:image`), for [`parse_page`]'s hits that had none.
+pub fn page_link(body: &str, at: &url::Url) -> (Option<String>, Option<String>, Option<String>) {
+    let mut magnet = None;
+    let mut torrent = None;
+    for (href, _) in anchors(body) {
+        let Ok(url) = at.join(&href) else { continue };
+        if url.scheme() == "magnet" {
+            magnet = Some(url.to_string());
+            break;
+        }
+        if torrent.is_none()
+            && matches!(url.scheme(), "http" | "https")
+            && url.path().to_ascii_lowercase().ends_with(".torrent")
+        {
+            torrent = Some(url.to_string());
+        }
+    }
+    let cover = meta_content(body, "og:image")
+        .and_then(|c| at.join(&c).ok())
+        .filter(|u| matches!(u.scheme(), "http" | "https"))
+        .map(|u| u.to_string());
+    let torrent = if magnet.is_some() { None } else { torrent };
+    (magnet, torrent, cover)
+}
+
+/// A magnet link's name (`dn`), decoded; empty without one.
+fn magnet_name(magnet: &str) -> String {
+    url::Url::parse(magnet)
+        .ok()
+        .and_then(|u| {
+            u.query_pairs()
+                .find(|(k, _)| k == "dn")
+                .map(|(_, v)| v.into_owned())
+        })
+        .unwrap_or_default()
+}
+
+/// Every `<a href>` of a page with its text (tags taken out, references decoded, white space
+/// collapsed), in the page's order. Comments and scripts are skipped.
+fn anchors(page: &str) -> Vec<(String, String)> {
+    let lower = page.to_ascii_lowercase();
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(found) = lower[at..].find("<a") {
+        let start = at + found;
+        at = start + 2;
+        // `<a` followed by white space: an anchor, not `<abbr>`, `<area>`, `<audio>`.
+        if !lower[at..].starts_with(|c: char| c.is_ascii_whitespace()) {
+            continue;
+        }
+        let Some(end) = lower[at..].find('>').map(|e| at + e) else {
+            break;
+        };
+        let tag = &page[at..end];
+        let close = lower[end..].find("</a").map_or(lower.len(), |c| end + c);
+        at = close;
+        let Some(href) = attribute(tag, "href") else {
+            continue;
+        };
+        let text = collapse(&decode(&strip_tags(&page[end + 1..close])));
+        out.push((decode(&href).trim().to_owned(), text));
+    }
+    out
+}
+
+/// The value of attribute `name` in a tag's inside (`href="…"`, `href='…'` or `href=…`).
+fn attribute(tag: &str, name: &str) -> Option<String> {
+    let lower = tag.to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(i) = lower[from..].find(name).map(|i| from + i) {
+        from = i + name.len();
+        let before_ok = i == 0 || lower.as_bytes()[i - 1].is_ascii_whitespace();
+        let rest = lower[from..].trim_start();
+        if !before_ok || !rest.starts_with('=') {
+            continue;
+        }
+        let value_at = tag.len() - rest.len() + 1;
+        let value = tag[value_at..].trim_start();
+        return Some(match value.chars().next() {
+            Some(q @ ('"' | '\'')) => value[1..].split(q).next().unwrap_or_default().to_owned(),
+            _ => value
+                .split(|c: char| c.is_ascii_whitespace() || c == '>')
+                .next()
+                .unwrap_or_default()
+                .to_owned(),
+        });
+    }
+    None
+}
+
+/// `<meta property="…" content="…">`'s content (or `name="…"`), the first one.
+fn meta_content(page: &str, property: &str) -> Option<String> {
+    let lower = page.to_ascii_lowercase();
+    let mut at = 0;
+    while let Some(i) = lower[at..].find("<meta").map(|i| at + i) {
+        let end = lower[i..].find('>').map_or(lower.len(), |e| i + e);
+        let tag = &page[i + 5..end];
+        at = end;
+        let named = attribute(tag, "property")
+            .or_else(|| attribute(tag, "name"))
+            .is_some_and(|v| v.eq_ignore_ascii_case(property));
+        if named && let Some(c) = attribute(tag, "content") {
+            return Some(decode(&c));
+        }
+    }
+    None
+}
+
+fn strip_tags(s: &str) -> String {
+    let mut out = String::new();
+    let mut inside = false;
+    for c in s.chars() {
+        match c {
+            '<' => inside = true,
+            '>' => inside = false,
+            _ if !inside => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The character references a link's text and address carry.
+fn decode(s: &str) -> String {
+    if !s.contains('&') {
+        return s.to_owned();
+    }
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(i) = rest.find('&') {
+        out.push_str(&rest[..i]);
+        rest = &rest[i..];
+        // A reference is short: its `;` within a few characters (never cut inside one).
+        let Some(end) = rest
+            .char_indices()
+            .take(12)
+            .find(|(_, c)| *c == ';')
+            .map(|(i, _)| i)
+        else {
+            out.push('&');
+            rest = &rest[1..];
+            continue;
+        };
+        let name = &rest[1..end];
+        let ch = match name {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            "nbsp" => Some(' '),
+            _ if name.starts_with("#x") || name.starts_with("#X") => {
+                u32::from_str_radix(&name[2..], 16)
+                    .ok()
+                    .and_then(char::from_u32)
+            }
+            _ if name.starts_with('#') => name[1..].parse().ok().and_then(char::from_u32),
+            _ => None,
+        };
+        match ch {
+            Some(c) => {
+                out.push(c);
+                rest = &rest[end + 1..];
+            }
+            None => {
+                out.push('&');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn collapse(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// A search's answer read into hits, in the order the source gave them.
@@ -609,6 +908,83 @@ mod tests {
         assert_eq!(p.fields.name, "title");
     }
 
+    /// A site's search page: its magnets and .torrent links by their text, its result pages
+    /// (by what their addresses contain) to be read; a result page gives its magnet and
+    /// picture.
+    #[test]
+    fn a_search_page_and_its_result_pages_are_read() {
+        let at = url::Url::parse("https://site.test/search/ubuntu/1/").unwrap();
+        let p = Provider {
+            name: "Site".into(),
+            results: "page".into(),
+            follow: "/item/".into(),
+            ..Provider::default()
+        };
+        let page = r#"<html><body>
+          <a href="/item/1/ubuntu-iso/">Ubuntu &amp; friends <b>ISO</b></a>
+          <a class=x href='/item/1/ubuntu-iso/'>again</a>
+          <a href="/about/">About</a>
+          <a href="magnet:?xt=urn:btih:abc&amp;dn=Debian+12">  </a>
+          <a  href="https://cdn.site.test/files/fedora.torrent">Fedora</a>
+          <abbr title="x">no</abbr><area href="/item/9/">no</area>
+        </body></html>"#;
+        let hits = parse_page(&p, page, &at);
+        let names: Vec<&str> = hits.iter().map(|h| h.name.as_str()).collect();
+        assert_eq!(names, ["Ubuntu & friends ISO", "Debian 12", "Fedora"]);
+        assert_eq!(
+            hits[0].details.as_deref(),
+            Some("https://site.test/item/1/ubuntu-iso/")
+        );
+        assert!(hits[0].link().is_none());
+        assert_eq!(
+            hits[1].magnet.as_deref(),
+            Some("magnet:?xt=urn:btih:abc&dn=Debian+12")
+        );
+        assert!(hits.iter().all(|h| h.source == "Site"));
+        // Without `follow`: only what the search page links to itself.
+        let bare = Provider {
+            follow: String::new(),
+            ..p.clone()
+        };
+        assert_eq!(parse_page(&bare, page, &at).len(), 2);
+
+        let item = r#"<head><meta property="og:image" content="/img/cover.jpg"></head>
+          <a href="/dl/x.torrent">Torrent</a><a href="magnet:?xt=urn:btih:def">Magnet</a>"#;
+        let at = url::Url::parse("https://site.test/item/1/ubuntu-iso/").unwrap();
+        let (magnet, torrent, cover) = page_link(item, &at);
+        assert_eq!(magnet.as_deref(), Some("magnet:?xt=urn:btih:def"));
+        assert_eq!(torrent, None, "a magnet wins over a .torrent");
+        assert_eq!(cover.as_deref(), Some("https://site.test/img/cover.jpg"));
+        let (magnet, torrent, _) = page_link(r#"<a href="/dl/x.torrent">t</a>"#, &at);
+        assert_eq!(
+            (magnet, torrent.as_deref()),
+            (None, Some("https://site.test/dl/x.torrent"))
+        );
+    }
+
+    /// References in text in any script decode without cutting a character.
+    #[test]
+    fn references_decode_in_any_script() {
+        assert_eq!(decode("Привет &amp; мир &#1576;&x"), "Привет & мир ب&x");
+        assert_eq!(decode("&日本語の題名"), "&日本語の題名");
+    }
+
+    /// A web page source is saved with what its result pages contain.
+    #[test]
+    fn a_web_page_source_keeps_its_result_links() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = save_source_in(
+            dir.path(),
+            "My site",
+            "https://site.test/search/{query}/{page}/",
+            SourceKind::Page,
+            " /item/ ",
+        )
+        .unwrap();
+        assert!(is_page(&p));
+        assert_eq!(p.follow, "/item/");
+    }
+
     /// Unticked sources are kept and read back; a web page for people is said to be one.
     #[test]
     fn unticked_sources_are_kept_and_a_web_page_is_named() {
@@ -634,7 +1010,8 @@ mod tests {
             d,
             " My Indexer ",
             "https://idx.test/api?t=search&q={query}",
-            true,
+            SourceKind::Torznab,
+            "",
         )
         .unwrap();
         assert_eq!(
@@ -643,13 +1020,21 @@ mod tests {
         );
         let text = std::fs::read_to_string(d.join(format!("{}.json", p.id))).unwrap();
         assert_eq!(read(&p.id, &text).unwrap().url, p.url);
-        let again =
-            save_source_in(d, "My Indexer", "https://idx.test/rss?q={query}", false).unwrap();
+        let again = save_source_in(
+            d,
+            "My Indexer",
+            "https://idx.test/rss?q={query}",
+            SourceKind::Rss,
+            "",
+        )
+        .unwrap();
         assert_ne!(again.id, p.id, "a taken name gets a new file");
         assert_eq!(again.results, "rss");
-        assert!(save_source_in(d, "x", "https://idx.test/api", true).is_err());
-        assert!(save_source_in(d, "x", "ftp://idx.test/{query}", true).is_err());
-        assert!(save_source_in(d, " ", "https://idx.test/{query}", true).is_err());
+        assert!(save_source_in(d, "x", "https://idx.test/api", SourceKind::Torznab, "").is_err());
+        assert!(save_source_in(d, "x", "ftp://idx.test/{query}", SourceKind::Torznab, "").is_err());
+        assert!(
+            save_source_in(d, " ", "https://idx.test/{query}", SourceKind::Torznab, "").is_err()
+        );
     }
 
     #[test]
