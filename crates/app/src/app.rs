@@ -4211,7 +4211,7 @@ impl App {
             if let Some(k) = fi.take_kept() {
                 self.kept_answers.insert(id, k);
             }
-            self.start(id, true);
+            self.start_new(id, true);
         } else {
             // "Download Later": the main download queue (IDM's default), or the one picked.
             self.queue_later(vec![id], self.settings.queue_panel_later);
@@ -4262,7 +4262,7 @@ impl App {
         }
         self.selection.set(id);
         if matches!(start, Start::Now) {
-            self.start(id, true);
+            self.start_new(id, true);
         } else {
             self.queue_later(vec![id], self.settings.queue_panel_later);
         }
@@ -6686,7 +6686,7 @@ impl App {
             if later {
                 self.queues[queue].items.push(id);
             } else {
-                self.start(id, true);
+                self.start_new(id, true);
             }
         } else {
             self.open_file_info(dialogs::NewUrl { url, login: None }, cmd, ctx);
@@ -7114,14 +7114,12 @@ impl App {
         true
     }
 
-    fn start(&mut self, id: u64, show: bool) {
-        let show = show && self.settings.show_progress;
-        self.stopped_by_hand.remove(&id);
-        // Queues never start one whose saving failed (`member_of`): this is the user's start.
-        self.saved_by_hand.remove(&id);
-        // Every download is in a queue: one started outside them joins the main queue and waits
-        // its turn there, the queue running, as many at once as it allows (one after another
-        // with one at a time).
+    /// A download just added to start now (Download File Info's Start, Add torrent, the
+    /// browser's, a video's, a gallery's, a paired device's): one in no queue joins the main
+    /// queue and waits its turn there, the queue running, as many at once as it allows (one
+    /// after another with one at a time). Every other start (Resume, a retry, the queue's own)
+    /// is [`Self::start`]'s, at once as before.
+    fn start_new(&mut self, id: u64, show: bool) {
         if !self.queues.is_empty()
             && !self.queues.iter().any(|q| q.items.contains(&id))
             && self
@@ -7136,6 +7134,25 @@ impl App {
             self.dirty = true;
             self.run_queue_for(0, &[id]);
             return;
+        }
+        self.start(id, show);
+    }
+
+    fn start(&mut self, id: u64, show: bool) {
+        let show = show && self.settings.show_progress;
+        self.stopped_by_hand.remove(&id);
+        // Queues never start one whose saving failed (`member_of`): this is the user's start.
+        self.saved_by_hand.remove(&id);
+        // Every download is in a queue: one started outside them joins the main queue.
+        if !self.queues.iter().any(|q| q.items.contains(&id))
+            && self
+                .items
+                .iter()
+                .any(|i| i.id == id && i.status != Status::Complete)
+            && let Some(main) = self.queues.first_mut()
+        {
+            main.items.push(id);
+            self.dirty = true;
         }
         let rt = self.rt.clone();
         let moving = self.mover.is_moving(id);
@@ -10512,7 +10529,7 @@ impl App {
         self.ask_video_place(id);
         self.selection.set(id);
         match goes {
-            VideoGoes::Start => self.start(id, true),
+            VideoGoes::Start => self.start_new(id, true),
             VideoGoes::AskQueue => self.queue_later(vec![id], true),
             VideoGoes::MainQueue => self.queue_later(vec![id], false),
         }
@@ -10886,7 +10903,7 @@ impl App {
         }
         self.selection.set(id);
         if add.start_now {
-            self.start(id, true);
+            self.start_new(id, true);
         } else {
             self.queue_later(vec![id], self.settings.queue_panel_later);
         }
@@ -11245,7 +11262,7 @@ impl App {
         }
         self.selection.set(id);
         if start_now {
-            self.start(id, true);
+            self.start_new(id, true);
         } else {
             self.queue_later(vec![id], self.settings.queue_panel_later);
         }
@@ -11559,7 +11576,7 @@ impl App {
         }
         self.selection.set(id);
         if add.start_now {
-            self.start(id, !add.quiet);
+            self.start_new(id, !add.quiet);
         }
         // Started now and a queue's member too (Link grabber's Start, #2678), or waiting in it.
         if let Some(q) = add.queue.filter(|q| *q < self.queues.len()) {
@@ -12988,7 +13005,7 @@ impl App {
         self.number_at_start(id);
         match queue {
             Some(q) => self.queues[q].items.push(id),
-            None => self.start(id, false),
+            None => self.start_new(id, false),
         }
         self.dirty = true;
         line(&AddAnswer {
@@ -31777,7 +31794,7 @@ mod torrent_save_file_tests {
         app.items.push(item(902, Status::Stopped));
         app.queues[0].files_at_once = 1;
         app.queues[0].items.push(901);
-        app.start(902, false);
+        app.start_new(902, false);
         assert!(app.queues[0].items.contains(&902));
         assert!(app.queues[0].running);
         assert_eq!(
