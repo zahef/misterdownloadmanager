@@ -663,7 +663,10 @@ mod tests {
             ..Provider::default()
         };
         assert!(paged(&by_page) && !paged(&p));
-        assert_eq!(page_url(&by_page, "a b", 2), "https://x.test/search/a%20b/2/");
+        assert_eq!(
+            page_url(&by_page, "a b", 2),
+            "https://x.test/search/a%20b/2/"
+        );
         let url = query_url(&p, "rick astley & friends");
         assert!(url.starts_with("https://x.test/s?q="));
         assert!(!url.contains(' '));
