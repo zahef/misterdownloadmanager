@@ -23,7 +23,7 @@ pub enum Act {
     Cover(String),
 }
 
-const ROW_H: f32 = 19.0;
+const ROW_H: f32 = 20.0;
 /// The window's width: the list (736 px) and the chosen result's cover beside it.
 const W: f32 = 920.0;
 // The columns' right edges (Source: its left edge), from the list's right.
@@ -160,17 +160,110 @@ impl SearchWindow {
         self.covers.insert(url, cover);
     }
 
+    /// The panel beside the list: the chosen result's cover, then its whole name, size, seeds
+    /// and peers, and source; a hint while none is chosen. Returns a cover to fetch.
+    fn panel(&mut self, ui: &Ui, area: egui::Rect) -> Option<String> {
+        let colors = *crate::theme::colors();
+        let p = ui.painter().clone();
+        p.rect_filled(area, 0.0, colors.list);
+        p.rect_stroke(
+            area,
+            0.0,
+            Stroke::new(1.0, colors.list_frame),
+            egui::StrokeKind::Inside,
+        );
+        let inner = area.shrink(8.0);
+        let Some(hit) = self.selected.and_then(|i| self.hits.get(i)).cloned() else {
+            // i18n: torrent search: the panel beside the results while none is chosen
+            let hint = crate::i18n::t("Choose a result to see its picture and details.");
+            let g = p.layout(
+                hint.to_owned(),
+                FontId::proportional(12.0),
+                colors.muted,
+                inner.width(),
+            );
+            let at = egui::pos2(
+                inner.center().x - g.size().x / 2.0,
+                inner.center().y - g.size().y / 2.0,
+            );
+            p.galley(at, g, colors.muted);
+            return None;
+        };
+        let picture = egui::Rect::from_min_size(inner.min, egui::vec2(inner.width(), 170.0));
+        let ask = self.cover(ui, picture);
+        // Its whole name, at most four lines, then what it is.
+        let clip = p.with_clip_rect(egui::Rect::from_min_max(
+            egui::pos2(inner.left(), picture.bottom() + 8.0),
+            egui::pos2(inner.right(), picture.bottom() + 8.0 + 4.0 * 16.0),
+        ));
+        let name = clip.layout(
+            hit.name.clone(),
+            FontId::proportional(13.0),
+            colors.text,
+            inner.width(),
+        );
+        let name_h = name.size().y.min(4.0 * 16.0);
+        clip.galley(
+            egui::pos2(inner.left(), picture.bottom() + 8.0),
+            name,
+            colors.text,
+        );
+        let mut y = picture.bottom() + 8.0 + name_h + 10.0;
+        let mut line = |label: &str, value: String, color: egui::Color32| {
+            if value.is_empty() {
+                return;
+            }
+            p.text(
+                egui::pos2(inner.left(), y),
+                Align2::LEFT_TOP,
+                format!("{}: ", crate::i18n::t(label)),
+                FontId::proportional(12.0),
+                colors.muted,
+            );
+            p.text(
+                egui::pos2(inner.right(), y),
+                Align2::RIGHT_TOP,
+                value,
+                FontId::proportional(12.0),
+                color,
+            );
+            y += 18.0;
+        };
+        line(
+            "Size",
+            hit.size.map(crate::model::size).unwrap_or_default(),
+            colors.text,
+        );
+        let seeds_color = if hit.seeds.unwrap_or(0) > 0 {
+            colors.success
+        } else {
+            colors.text
+        };
+        line(
+            "Seeds",
+            hit.seeds.map(|n| n.to_string()).unwrap_or_default(),
+            seeds_color,
+        );
+        line(
+            "Peers",
+            hit.peers.map(|n| n.to_string()).unwrap_or_default(),
+            colors.text,
+        );
+        chip(
+            &p,
+            egui::pos2(inner.left(), y + 2.0),
+            &hit.source,
+            inner.width(),
+            false,
+        );
+        ask
+    }
+
     /// The chosen result's cover in `area`, fitted; "No picture" when it has none. Returns a
     /// cover to fetch, the first time one is shown.
     fn cover(&mut self, ui: &Ui, area: egui::Rect) -> Option<String> {
         let colors = *crate::theme::colors();
         let p = ui.painter();
-        p.rect_stroke(
-            area,
-            0.0,
-            Stroke::new(1.0, colors.group_line),
-            egui::StrokeKind::Inside,
-        );
         let url = self
             .selected
             .and_then(|i| self.hits.get(i))
@@ -299,9 +392,19 @@ impl SearchWindow {
                     return self.add_form(ui, o);
                 }
                 let right = o.x + 12.0 + 736.0;
+                // The headings' band, as the download list's: its own shade and a line under it.
+                let band = egui::Rect::from_min_max(
+                    egui::pos2(o.x + 12.0, o.y + 68.0),
+                    egui::pos2(right, o.y + 88.0),
+                );
+                p.rect_filled(band, 0.0, colors.header);
+                p.line_segment(
+                    [band.left_bottom(), band.right_bottom()],
+                    Stroke::new(1.0, colors.header_line),
+                );
                 let mut heads = vec![(
                     Col::Name,
-                    winui::text(&p, o.x + 18.0, head, crate::i18n::t("Name"), colors.muted),
+                    winui::text(&p, o.x + 18.0, head, crate::i18n::t("Name"), colors.text),
                 )];
                 // i18n: torrent search: the results list's columns (Seeds: computers sharing the whole torrent; Peers: computers downloading it)
                 for (col, x, title) in [
@@ -314,7 +417,7 @@ impl SearchWindow {
                         Align2::RIGHT_CENTER,
                         crate::i18n::t(title),
                         FontId::proportional(12.0),
-                        colors.muted,
+                        colors.text,
                     );
                     heads.push((col, drawn));
                 }
@@ -324,7 +427,7 @@ impl SearchWindow {
                     right - SOURCE_X,
                     head,
                     crate::i18n::t("Source"),
-                    colors.muted,
+                    colors.text,
                 );
                 heads.push((Col::Source, source));
                 // A click on a column's heading sorts by it (again: the other way round); its
@@ -337,6 +440,16 @@ impl SearchWindow {
                     right - 170.0,
                     right,
                 ];
+                // Dividers between the headings.
+                for x in &edges[1..edges.len() - 1] {
+                    p.line_segment(
+                        [
+                            egui::pos2(*x, band.top() + 4.0),
+                            egui::pos2(*x, band.bottom() - 4.0),
+                        ],
+                        Stroke::new(1.0, colors.header_sep),
+                    );
+                }
                 for (k, (col, drawn)) in heads.iter().enumerate() {
                     let area = egui::Rect::from_min_max(
                         egui::pos2(edges[k], o.y + 70.0),
@@ -362,23 +475,48 @@ impl SearchWindow {
                                 egui::pos2(x + 4.0, y + base),
                                 egui::pos2(x, y + tip),
                             ],
-                            colors.muted,
+                            colors.sort_arrow,
                             Stroke::NONE,
                         ));
                     }
                 }
                 let list = r(o, 12.0, 88.0, 736.0, ROWS as f32 * ROW_H);
-                p.rect_filled(list, 0.0, colors.window);
+                p.rect_filled(list, 0.0, colors.list);
+                self.list(ui, list);
+                // Nothing listed: what to do, or what is happening, in the list's middle.
+                if self.hits.is_empty() {
+                    let said = if self.waiting > 0 {
+                        format!("{}…", crate::i18n::t("Asking the sources"))
+                    } else if !self.searched {
+                        crate::i18n::t("Type what you are looking for and press Search.").to_owned()
+                    } else {
+                        // i18n: torrent search: a search that found nothing
+                        crate::i18n::t(
+                            "Nothing found. Try other words, or tick more sources under Search in.",
+                        )
+                        .to_owned()
+                    };
+                    p.text(
+                        list.center(),
+                        Align2::CENTER_CENTER,
+                        said,
+                        FontId::proportional(13.0),
+                        colors.muted,
+                    );
+                }
+                // The list and its headings in one frame, as the download list's.
                 p.rect_stroke(
-                    list,
+                    band.union(list),
                     0.0,
-                    Stroke::new(1.0, colors.group_line),
+                    Stroke::new(1.0, colors.list_frame),
                     egui::StrokeKind::Inside,
                 );
-                self.list(ui, list);
-                // The chosen result's cover, beside the list.
-                let side = r(o, 760.0, 88.0, W - 760.0 - 12.0, ROWS as f32 * ROW_H);
-                if let Some(url) = self.cover(ui, side) {
+                // The chosen result beside the list: its cover, then what it is.
+                let side = egui::Rect::from_min_max(
+                    egui::pos2(o.x + 760.0, band.top()),
+                    egui::pos2(o.x + W - 12.0, list.bottom()),
+                );
+                if let Some(url) = self.panel(ui, side) {
                     return Outcome::Done(Act::Cover(url));
                 }
 
@@ -390,7 +528,7 @@ impl SearchWindow {
                     // i18n: torrent search: what to do before anything is searched
                     crate::i18n::t("Type what you are looking for and press Search.").to_owned()
                 } else {
-                    self.notes.join("    ")
+                    self.notes.join("     ·     ")
                 };
                 winui::text(&p, o.x + 12.0, list.bottom() + 19.0, &note, colors.muted);
 
@@ -754,29 +892,45 @@ impl SearchWindow {
                 colors.muted
             };
             let count = |n: Option<u32>| n.map(|n| n.to_string()).unwrap_or_default();
-            for (x, value) in [
-                (SIZE_X, hit.size.map(crate::model::size).unwrap_or_default()),
-                (SEEDS_X, count(hit.seeds)),
-                (PEERS_X, count(hit.peers)),
+            // Seeds in the colour of something going well when there are any.
+            let seeds_color = if chosen {
+                muted
+            } else if hit.seeds.unwrap_or(0) > 0 {
+                colors.success
+            } else {
+                colors.muted
+            };
+            for (x, value, color) in [
+                (
+                    SIZE_X,
+                    hit.size.map(crate::model::size).unwrap_or_default(),
+                    muted,
+                ),
+                (SEEDS_X, count(hit.seeds), seeds_color),
+                (PEERS_X, count(hit.peers), muted),
             ] {
                 p.text(
                     egui::pos2(area.right() - x, middle),
                     Align2::RIGHT_CENTER,
                     value,
                     FontId::proportional(12.0),
-                    muted,
+                    color,
                 );
             }
-            p.text(
-                egui::pos2(area.right() - SOURCE_X, middle),
-                Align2::LEFT_CENTER,
-                fit(&p, &hit.source, SOURCE_X - 12.0 - crate::scrollbar::THICK),
-                FontId::proportional(12.0),
-                if chosen {
-                    colors.selection_muted
-                } else {
-                    colors.muted
-                },
+            chip(
+                &p,
+                egui::pos2(area.right() - SOURCE_X, middle - 8.0),
+                &hit.source,
+                SOURCE_X - 12.0 - crate::scrollbar::THICK,
+                chosen,
+            );
+            // A faint line under each row, as the download list's grid.
+            p.line_segment(
+                [
+                    egui::pos2(row.left() + 1.0, row.bottom() - 0.5),
+                    egui::pos2(row.right() - 1.0, row.bottom() - 0.5),
+                ],
+                Stroke::new(1.0, colors.list_grid),
             );
         }
         // The app's own scroll bar: drag its thumb, click its arrows or its track.
@@ -804,6 +958,27 @@ impl SearchWindow {
             }
         }
     }
+}
+
+/// A source's name as a small rounded chip (as the download list's Web and Torrent chips), at
+/// most `width` px wide; `chosen`: on a selected row.
+fn chip(p: &egui::Painter, at: egui::Pos2, text: &str, width: f32, chosen: bool) {
+    let colors = *crate::theme::colors();
+    let font = FontId::proportional(11.0);
+    let shown = fit(p, text, width - 14.0);
+    let g = p.layout_no_wrap(shown, font, colors.chip_text);
+    let rect = egui::Rect::from_min_size(at, egui::vec2(g.size().x + 14.0, 16.0));
+    let fill = if chosen {
+        colors.selection_muted
+    } else {
+        colors.chip_torrent
+    };
+    p.rect_filled(rect, 8.0, fill);
+    p.galley(
+        egui::pos2(rect.left() + 7.0, rect.center().y - g.size().y / 2.0),
+        g,
+        colors.chip_text,
+    );
 }
 
 /// `text` cut to fit `width` px, with an ellipsis.
