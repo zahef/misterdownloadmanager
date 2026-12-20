@@ -11829,7 +11829,6 @@ impl App {
             if crate::search::is_page(&provider)
                 && let Ok(all) = &mut res
             {
-                use futures::StreamExt;
                 let todo: Vec<(usize, String)> = all
                     .iter()
                     .enumerate()
@@ -11837,22 +11836,29 @@ impl App {
                     .filter_map(|(i, h)| Some((i, h.details.clone()?)))
                     .take(crate::search::FOLLOW_MAX)
                     .collect();
-                let found: Vec<(
-                    usize,
-                    Option<(Option<String>, Option<String>, Option<String>)>,
-                )> = futures::stream::iter(todo.into_iter().map(|(i, page)| async move {
-                    let Ok(at) = url::Url::parse(&page) else {
-                        return (i, None);
-                    };
-                    let got = search_page_text(at.clone())
-                        .await
-                        .ok()
-                        .map(|text| crate::search::page_link(&text, &at));
-                    (i, got)
-                }))
-                .buffer_unordered(6)
-                .collect()
-                .await;
+                // Six at a time.
+                let gate = std::sync::Arc::new(tokio::sync::Semaphore::new(6));
+                let mut reads = tokio::task::JoinSet::new();
+                for (i, page) in todo {
+                    let gate = gate.clone();
+                    reads.spawn(async move {
+                        let _turn = gate.acquire_owned().await;
+                        let Ok(at) = url::Url::parse(&page) else {
+                            return (i, None);
+                        };
+                        let got = search_page_text(at.clone())
+                            .await
+                            .ok()
+                            .map(|text| crate::search::page_link(&text, &at));
+                        (i, got)
+                    });
+                }
+                let mut found = Vec::new();
+                while let Some(done) = reads.join_next().await {
+                    if let Ok(one) = done {
+                        found.push(one);
+                    }
+                }
                 for (i, got) in found {
                     if let Some((magnet, torrent, cover)) = got {
                         all[i].magnet = magnet;
