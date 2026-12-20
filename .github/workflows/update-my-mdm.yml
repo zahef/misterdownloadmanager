@@ -1,0 +1,74 @@
+name: Update my MDM
+# Every day: when the developer (anefzaoui/misterdownloadmanager) has published a release that
+# my-mdm-auto doesn't have yet, it is merged into my-mdm-auto (your own edits kept), and the
+# release workflow builds it. The desktop's "Update MDM" then installs that build.
+# A clash between your edits and the release stops the job (GitHub emails you): nothing is
+# pushed or built then. Generated catalogs are taken from the developer and made again; your
+# branch keeps its own workflow files (the release checks for translations stay off).
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Build even when there is no new release"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  actions: write
+concurrency: update-my-mdm
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: my-mdm-auto
+          fetch-depth: 0
+      - name: Merge the developer's latest release
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          git config user.name zahef
+          git config user.email 23631005+zahef@users.noreply.github.com
+          printf 'CHANGELOG.md merge=union\nROADMAP.md merge=union\ni18n/*.tsv merge=union\n' > .git/info/attributes
+          tag=$(gh api repos/anefzaoui/misterdownloadmanager/releases/latest --jq .tag_name)
+          echo "The developer's latest release: $tag"
+          git fetch -q --no-tags https://github.com/anefzaoui/misterdownloadmanager.git "+refs/tags/$tag:refs/tags/$tag"
+          if git merge-base --is-ancestor "$tag" HEAD; then
+            echo "my-mdm-auto already has $tag"
+            if [ "${{ inputs.force }}" = "true" ]; then echo "build=true" >> "$GITHUB_OUTPUT"; fi
+            exit 0
+          fi
+          if ! git merge --no-edit -m "my-mdm: the developer's $tag" "$tag"; then
+            for f in $(git diff --name-only --diff-filter=U); do
+              case "$f" in
+                i18n/po/*|i18n/en.tsv) git checkout --theirs -- "$f"; git add "$f" ;;
+                .github/workflows/*) git checkout --ours -- "$f"; git add "$f" ;;
+              esac
+            done
+            left=$(git diff --name-only --diff-filter=U)
+            if [ -n "$left" ]; then
+              echo "::error::Your edits clash with the developer's $tag in: $left"
+              for f in $left; do echo "===== $f"; git diff -- "$f" | head -c 20000; done
+              exit 1
+            fi
+            git commit -q --no-edit
+          fi
+          # Your branch's own workflow files, as they were (GitHub's token can't change them).
+          git checkout HEAD^1 -- .github/workflows
+          for f in $(git diff --name-only --diff-filter=A HEAD^1 HEAD -- .github/workflows); do git rm -q -- "$f"; done
+          if ! git diff --cached --quiet; then git commit -q --amend --no-edit; fi
+          python3 tools/i18n/extract.py >/dev/null
+          if ! git diff --quiet -- i18n/en.tsv i18n/po; then git commit -q -m "i18n: en.tsv and the PO files as the code has it" -- i18n/en.tsv i18n/po; fi
+          git push origin HEAD:refs/heads/my-mdm-auto
+          echo "build=true" >> "$GITHUB_OUTPUT"
+          echo "Merged $tag: $(git rev-parse --short HEAD)"
+      - name: Build it
+        if: steps.merge.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref my-mdm-auto
