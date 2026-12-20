@@ -939,6 +939,10 @@ msgstr "因网络故障、服务器繁忙、不可达或超时而失败的下载
 msgid "A download that fails shows here, with Retry."
 msgstr "失败的下载会显示在此处，并带有“重试”选项。"
 
+#. text in searchdlg.rs
+msgid "A feed of torrents (RSS or Atom) that takes a search."
+msgstr ""
+
 #. text in phoneforms.rs
 #. Move/Rename on a phone: a file name typed with a slash in it
 msgid "A file name can't hold / or \\"
@@ -6183,8 +6187,8 @@ msgid "Its sizes don't add up (the parts it lists don't match the data in it), s
 msgstr "其大小不符（列出的分块与其中的数据不一致），因此未导入。"
 
 #. text in searchdlg.rs
-#. torrent search, adding a source: where a Torznab address comes from
-msgid "Jackett and Prowlarr give a Torznab address for each site they search."
+#. torrent search, adding a source: what a Torznab source is
+msgid "Jackett and Prowlarr give a Torznab address for each site they search; it brings seeds, peers and covers."
 msgstr ""
 
 #. text in countries.rs
@@ -8000,6 +8004,11 @@ msgstr "现在没有本地网络：电脑连上后，远程控制会自动启动
 msgid "No longer complete: Resume downloads the files ticked now"
 msgstr "不再处于完成状态：点击“恢复”下载新勾选的文件"
 
+#. message or event log entry in the main window
+#. torrent search: a web page source whose page (and result pages) gave no magnet or .torrent link
+msgid "no magnet or .torrent links found on that page or its result pages"
+msgstr ""
+
 #. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 #. Tell a friend: Email found no mail program
 msgid "No mail app opened."
@@ -9074,6 +9083,11 @@ msgstr "部分"
 msgid "Part of a name or folder; patterns: *.srt, *.mkv *.mp4 (any of them), Season 1/*.srt (in that folder); !*sample* leaves out; /e0[1-5]/ is a regular expression."
 msgstr "名称或文件夹的一部分；通配模式：*.srt、*.mkv *.mp4（匹配任意一个）、Season 1/*.srt（在该文件夹中）；!*sample* 表示排除；/e0[1-5]/ 表示正则表达式。"
 
+#. text in searchdlg.rs
+#. torrent search, adding a web page source: what to write in "Result links contain"
+msgid "Part of each result's own page address (look at one on the site). Empty: only links on the search page itself."
+msgstr ""
+
 #. text in the Batch download window; text in batchphone.rs; text in a dialog box; label in the Options window; text in the Options window; text in phonedl.rs; text in phoneoptions.rs; text in a download's Properties window
 msgid "Password"
 msgstr "密码"
@@ -9778,10 +9792,11 @@ msgstr "远程控制地址"
 msgid "Remote control port"
 msgstr "远程控制端口"
 
-#. text in a dialog box; button in the Options window; text in phoneoptions.rs; text in remote.rs; button in rssdlg.rs
+#. text in a dialog box; button in the Options window; text in phoneoptions.rs; text in remote.rs; button in rssdlg.rs; button in searchdlg.rs
 #. verb: remove the item
 #. remote control page (on a phone): button: remove a download from the list
 #. RSS feeds window: unsubscribe from the selected feed
+#. torrent search, adding a source: removes one of the sources added so far
 msgid "Remove"
 msgstr "移除"
 
@@ -9946,6 +9961,10 @@ msgstr "重启 MDM"
 #. button in the Options window; text in the Options window
 msgid "Restore the built-in categories"
 msgstr "恢复内置类别"
+
+#. text in searchdlg.rs
+msgid "Result links contain:"
+msgstr ""
 
 #. text in a download's Properties window
 #. {result} = how the last attempt ended (a status or an error message)
@@ -12773,6 +12792,11 @@ msgstr "站点的人机校验（Cloudflare）拒绝了 yt-dlp。若该页面能�
 msgid "The site's certificate isn't trusted, by yt-dlp nor by this computer: an antivirus's web filter or a proxy that reads HTTPS may be in the way. Turn its HTTPS scanning off, or add its certificate to the computer's, then look the page up again."
 msgstr "yt-dlp 和此计算机均不信任该网站的证书：可能是防病毒软件的网络筛选器或读取 HTTPS 的代理在阻止。请关闭其 HTTPS 扫描，或将其证书添加到计算机中，然后重新查找该页面。"
 
+#. text in searchdlg.rs
+#. torrent search, adding a source: what a web page source is
+msgid "The site's own search page: its magnet and .torrent links are taken, and its results' own pages are read for theirs."
+msgstr ""
+
 #. text in errors.rs
 msgid "the site's security certificate expired on {date}, so MDM can't be sure it's the real site (your browser warns about it too)"
 msgstr "该站点的安全证书于 {date} 过期，因此 MDM 无法确定它是真实站点（您的浏览器也会发出警告）"
@@ -13723,11 +13747,6 @@ msgstr "当其他计算机可以连接到您的计算机时，种子能够找到
 msgid "Torrents through the proxy"
 msgstr "通过代理传输 Torrent"
 
-#. checkbox in searchdlg.rs
-#. torrent search, adding a source: the kind of answer the site gives (unticked: an RSS feed)
-msgid "Torznab (Jackett, Prowlarr, and the sites they search)"
-msgstr ""
-
 #. text in preview.rs
 #. label in the preview pane: the size of the selected downloads added up
 msgid "Total size:"
@@ -14080,11 +14099,6 @@ msgstr "未知"
 #. where a download's server is: an address the location table doesn't place
 msgid "unknown"
 msgstr "未知"
-
-#. text in searchdlg.rs
-#. torrent search, adding a source: what an unticked Torznab box means
-msgid "Unticked: an RSS feed of torrents."
-msgstr ""
 
 #. text in phonesystem.rs
 #. the phone's queue page: a failed download is tried again with no limit
@@ -15129,6 +15143,10 @@ msgstr "自定义 Tracker"
 #. Own trackers: above the multi-line box
 msgid "Your own trackers for new public torrents, one address a line:"
 msgstr "新公共种子的您自己的跟踪器，每行一个地址："
+
+#. text in searchdlg.rs
+msgid "Your sources:"
+msgstr ""
 
 #. text in the Download video window
 #. in Download video and the browser's video menu: the look-up failed with an error typical of an outdated yt-dlp, and MDM ran the computer's own copy (not MDM's auto-updated copy); yt-dlp is a program name

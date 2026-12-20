@@ -1025,6 +1025,10 @@ msgstr "నెట్‌వర్క్, రద్దీగా ఉన్న ల�
 msgid "A download that fails shows here, with Retry."
 msgstr "విఫలమైన డౌన్‌లోడ్‌లు మళ్లీ ప్రయత్నించండి అనే ఎంపికతో ఇక్కడ కనిపిస్తాయి."
 
+#. text in searchdlg.rs
+msgid "A feed of torrents (RSS or Atom) that takes a search."
+msgstr ""
+
 #. text in phoneforms.rs
 #. Move/Rename on a phone: a file name typed with a slash in it
 msgid "A file name can't hold / or \\"
@@ -6269,8 +6273,8 @@ msgid "Its sizes don't add up (the parts it lists don't match the data in it), s
 msgstr "దీని పరిమాణాలు సరిపోలడం లేదు (ఇందులో ఉన్న భాగాలు డేటాతో సరిపోలడం లేదు), కాబట్టి ఇది దిగుమతి చేయబడలేదు."
 
 #. text in searchdlg.rs
-#. torrent search, adding a source: where a Torznab address comes from
-msgid "Jackett and Prowlarr give a Torznab address for each site they search."
+#. torrent search, adding a source: what a Torznab source is
+msgid "Jackett and Prowlarr give a Torznab address for each site they search; it brings seeds, peers and covers."
 msgstr ""
 
 #. text in countries.rs
@@ -8086,6 +8090,11 @@ msgstr "ఇప్పుడు స్థానిక నెట్‌వర్క�
 msgid "No longer complete: Resume downloads the files ticked now"
 msgstr "ఇకపై పూర్తి కాలేదు: కొనసాగించు క్లిక్ చేస్తే ఇప్పుడు ఎంచుకున్న ఫైల్‌లు డౌన్‌లోడ్ అవుతాయి"
 
+#. message or event log entry in the main window
+#. torrent search: a web page source whose page (and result pages) gave no magnet or .torrent link
+msgid "no magnet or .torrent links found on that page or its result pages"
+msgstr ""
+
 #. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 #. Tell a friend: Email found no mail program
 msgid "No mail app opened."
@@ -9160,6 +9169,11 @@ msgstr "భాగం"
 msgid "Part of a name or folder; patterns: *.srt, *.mkv *.mp4 (any of them), Season 1/*.srt (in that folder); !*sample* leaves out; /e0[1-5]/ is a regular expression."
 msgstr "పేరు లేదా ఫోల్డర్‌లోని భాగం; నమూనాలు: *.srt, *.mkv *.mp4 (వీటిలో ఏదైనా), Season 1/*.srt (ఆ ఫోల్డర్‌లో); !*sample*ను మినహాయిస్తుంది; /e0[1-5]/ అనేది రెగ్యులర్ ఎక్స్‌ప్రెషన్."
 
+#. text in searchdlg.rs
+#. torrent search, adding a web page source: what to write in "Result links contain"
+msgid "Part of each result's own page address (look at one on the site). Empty: only links on the search page itself."
+msgstr ""
+
 #. text in the Batch download window; text in batchphone.rs; text in a dialog box; label in the Options window; text in the Options window; text in phonedl.rs; text in phoneoptions.rs; text in a download's Properties window
 msgid "Password"
 msgstr "పాస్‌వర్డ్"
@@ -9864,10 +9878,11 @@ msgstr "రిమోట్ కంట్రోల్ చిరునామా"
 msgid "Remote control port"
 msgstr "రిమోట్ కంట్రోల్ పోర్ట్"
 
-#. text in a dialog box; button in the Options window; text in phoneoptions.rs; text in remote.rs; button in rssdlg.rs
+#. text in a dialog box; button in the Options window; text in phoneoptions.rs; text in remote.rs; button in rssdlg.rs; button in searchdlg.rs
 #. verb: remove the item
 #. remote control page (on a phone): button: remove a download from the list
 #. RSS feeds window: unsubscribe from the selected feed
+#. torrent search, adding a source: removes one of the sources added so far
 msgid "Remove"
 msgstr "తీసివేయండి"
 
@@ -10032,6 +10047,10 @@ msgstr "MDMను పునఃప్రారంభించండి"
 #. button in the Options window; text in the Options window
 msgid "Restore the built-in categories"
 msgstr "అంతర్నిర్మిత వర్గాలను పునరుద్ధరించండి"
+
+#. text in searchdlg.rs
+msgid "Result links contain:"
+msgstr ""
 
 #. text in a download's Properties window
 #. {result} = how the last attempt ended (a status or an error message)
@@ -12859,6 +12878,11 @@ msgstr "సైట్ యొక్క బాట్ తనిఖీ (Cloudflare) y
 msgid "The site's certificate isn't trusted, by yt-dlp nor by this computer: an antivirus's web filter or a proxy that reads HTTPS may be in the way. Turn its HTTPS scanning off, or add its certificate to the computer's, then look the page up again."
 msgstr "సైట్ యొక్క సర్టిఫికేట్ yt-dlp ద్వారా లేదా ఈ కంప్యూటర్ ద్వారా విశ్వసించబడలేదు: యాంటీవైరస్ యొక్క వెబ్ ఫిల్టర్ లేదా HTTPS చదివే ప్రాక్సీ అడ్డుగా ఉండవచ్చు. దాని HTTPS స్కానింగ్‌ను ఆఫ్ చేయండి లేదా దాని సర్టిఫికేట్‌ను కంప్యూటర్‌కు జోడించండి, ఆపై పేజీని మళ్లీ చూడండి."
 
+#. text in searchdlg.rs
+#. torrent search, adding a source: what a web page source is
+msgid "The site's own search page: its magnet and .torrent links are taken, and its results' own pages are read for theirs."
+msgstr ""
+
 #. text in errors.rs
 msgid "the site's security certificate expired on {date}, so MDM can't be sure it's the real site (your browser warns about it too)"
 msgstr "సైట్ యొక్క భద్రతా సర్టిఫికేట్ {date}న గడువు ముగిసింది, కాబట్టి ఇది నిజమైన సైట్ అని MDM నిర్ధారించుకోలేదు (మీ బ్రౌజర్ కూడా దీని గురించి హెచ్చరిస్తుంది)"
@@ -13809,11 +13833,6 @@ msgstr "ఇతర కంప్యూటర్‌లు మీ కంప్యూ
 msgid "Torrents through the proxy"
 msgstr "ప్రాక్సీ ద్వారా టోరెంట్‌లు"
 
-#. checkbox in searchdlg.rs
-#. torrent search, adding a source: the kind of answer the site gives (unticked: an RSS feed)
-msgid "Torznab (Jackett, Prowlarr, and the sites they search)"
-msgstr ""
-
 #. text in preview.rs
 #. label in the preview pane: the size of the selected downloads added up
 msgid "Total size:"
@@ -14166,11 +14185,6 @@ msgstr "తెలియదు"
 #. where a download's server is: an address the location table doesn't place
 msgid "unknown"
 msgstr "తెలియదు"
-
-#. text in searchdlg.rs
-#. torrent search, adding a source: what an unticked Torznab box means
-msgid "Unticked: an RSS feed of torrents."
-msgstr ""
 
 #. text in phonesystem.rs
 #. the phone's queue page: a failed download is tried again with no limit
@@ -15215,6 +15229,10 @@ msgstr "మీ స్వంత ట్రాకర్‌లు"
 #. Own trackers: above the multi-line box
 msgid "Your own trackers for new public torrents, one address a line:"
 msgstr "కొత్త పబ్లిక్ టొరెంట్‌ల కోసం మీ స్వంత ట్రాకర్‌లు, ఒక చిరునామా ఒక లైన్:"
+
+#. text in searchdlg.rs
+msgid "Your sources:"
+msgstr ""
 
 #. text in the Download video window
 #. in Download video and the browser's video menu: the look-up failed with an error typical of an outdated yt-dlp, and MDM ran the computer's own copy (not MDM's auto-updated copy); yt-dlp is a program name

@@ -1111,6 +1111,10 @@ msgstr "Калі спампоўванне перарываецца праз пр
 msgid "A download that fails shows here, with Retry."
 msgstr "Тут паказваюцца спампоўкі, якія не ўдаліся. Іх можна паўтарыць."
 
+#. text in searchdlg.rs
+msgid "A feed of torrents (RSS or Atom) that takes a search."
+msgstr ""
+
 #. text in phoneforms.rs
 #. Move/Rename on a phone: a file name typed with a slash in it
 msgid "A file name can't hold / or \\"
@@ -6355,8 +6359,8 @@ msgid "Its sizes don't add up (the parts it lists don't match the data in it), s
 msgstr "Памеры не сыходзяцца (пералічаныя часткі не адпавядаюць даным у ім), таму файл не імпартаваны."
 
 #. text in searchdlg.rs
-#. torrent search, adding a source: where a Torznab address comes from
-msgid "Jackett and Prowlarr give a Torznab address for each site they search."
+#. torrent search, adding a source: what a Torznab source is
+msgid "Jackett and Prowlarr give a Torznab address for each site they search; it brings seeds, peers and covers."
 msgstr ""
 
 #. text in countries.rs
@@ -8172,6 +8176,11 @@ msgstr "Зараз няма лакальнай сеткі: яна пачнецц
 msgid "No longer complete: Resume downloads the files ticked now"
 msgstr "Больш не завершана: каманда «Аднавіць» спампуе адзначаныя файлы"
 
+#. message or event log entry in the main window
+#. torrent search: a web page source whose page (and result pages) gave no magnet or .torrent link
+msgid "no magnet or .torrent links found on that page or its result pages"
+msgstr ""
+
 #. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 #. Tell a friend: Email found no mail program
 msgid "No mail app opened."
@@ -9246,6 +9255,11 @@ msgstr "Частка"
 msgid "Part of a name or folder; patterns: *.srt, *.mkv *.mp4 (any of them), Season 1/*.srt (in that folder); !*sample* leaves out; /e0[1-5]/ is a regular expression."
 msgstr "Частка назвы або папкі; шаблоны: *.srt, *.mkv *.mp4 (любы з іх), Season 1/*.srt (у гэтай папцы); !*sample* выключае; /e0[1-5]/ — рэгулярны выраз."
 
+#. text in searchdlg.rs
+#. torrent search, adding a web page source: what to write in "Result links contain"
+msgid "Part of each result's own page address (look at one on the site). Empty: only links on the search page itself."
+msgstr ""
+
 #. text in the Batch download window; text in batchphone.rs; text in a dialog box; label in the Options window; text in the Options window; text in phonedl.rs; text in phoneoptions.rs; text in a download's Properties window
 msgid "Password"
 msgstr "Пароль"
@@ -9950,10 +9964,11 @@ msgstr "Адрас аддаленага кіравання"
 msgid "Remote control port"
 msgstr "Порт аддаленага кіравання"
 
-#. text in a dialog box; button in the Options window; text in phoneoptions.rs; text in remote.rs; button in rssdlg.rs
+#. text in a dialog box; button in the Options window; text in phoneoptions.rs; text in remote.rs; button in rssdlg.rs; button in searchdlg.rs
 #. verb: remove the item
 #. remote control page (on a phone): button: remove a download from the list
 #. RSS feeds window: unsubscribe from the selected feed
+#. torrent search, adding a source: removes one of the sources added so far
 msgid "Remove"
 msgstr "Выдаліць"
 
@@ -10118,6 +10133,10 @@ msgstr "Перазапусціць MDM"
 #. button in the Options window; text in the Options window
 msgid "Restore the built-in categories"
 msgstr "Аднавіць убудаваныя катэгорыі"
+
+#. text in searchdlg.rs
+msgid "Result links contain:"
+msgstr ""
 
 #. text in a download's Properties window
 #. {result} = how the last attempt ended (a status or an error message)
@@ -12945,6 +12964,11 @@ msgstr "Праверка ботамі сайта (Cloudflare) адмовіла y
 msgid "The site's certificate isn't trusted, by yt-dlp nor by this computer: an antivirus's web filter or a proxy that reads HTTPS may be in the way. Turn its HTTPS scanning off, or add its certificate to the computer's, then look the page up again."
 msgstr "Сертыфікат сайта не з'яўляецца давераным ні для yt-dlp, ні для гэтага камп'ютара: вэб-фільтр антывіруса або проксі, які чытае HTTPS, можа перашкаджаць. Выключыце праверку HTTPS або дадайце сертыфікат проксі ў сховішча сертыфікатаў камп'ютара, затым зноў праверце старонку."
 
+#. text in searchdlg.rs
+#. torrent search, adding a source: what a web page source is
+msgid "The site's own search page: its magnet and .torrent links are taken, and its results' own pages are read for theirs."
+msgstr ""
+
 #. text in errors.rs
 msgid "the site's security certificate expired on {date}, so MDM can't be sure it's the real site (your browser warns about it too)"
 msgstr "тэрмін дзеяння сертыфіката бяспекі сайта скончыўся {date}, таму MDM не можа быць упэўнены, што гэта сапраўдны сайт (ваш браўзер таксама папярэджвае пра гэта)"
@@ -13895,11 +13919,6 @@ msgstr "Торэнты знаходзяць больш піраў і спамп�
 msgid "Torrents through the proxy"
 msgstr "Торэнты праз проксі"
 
-#. checkbox in searchdlg.rs
-#. torrent search, adding a source: the kind of answer the site gives (unticked: an RSS feed)
-msgid "Torznab (Jackett, Prowlarr, and the sites they search)"
-msgstr ""
-
 #. text in preview.rs
 #. label in the preview pane: the size of the selected downloads added up
 msgid "Total size:"
@@ -14252,11 +14271,6 @@ msgstr "Невядома"
 #. where a download's server is: an address the location table doesn't place
 msgid "unknown"
 msgstr "невядома"
-
-#. text in searchdlg.rs
-#. torrent search, adding a source: what an unticked Torznab box means
-msgid "Unticked: an RSS feed of torrents."
-msgstr ""
 
 #. text in phonesystem.rs
 #. the phone's queue page: a failed download is tried again with no limit
@@ -15301,6 +15315,10 @@ msgstr "Уласныя трэкеры"
 #. Own trackers: above the multi-line box
 msgid "Your own trackers for new public torrents, one address a line:"
 msgstr "Вашы ўласныя трэкеры для новых публічных торэнтаў, адзін адрас на радок:"
+
+#. text in searchdlg.rs
+msgid "Your sources:"
+msgstr ""
 
 #. text in the Download video window
 #. in Download video and the browser's video menu: the look-up failed with an error typical of an outdated yt-dlp, and MDM ran the computer's own copy (not MDM's auto-updated copy); yt-dlp is a program name

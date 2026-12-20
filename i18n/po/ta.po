@@ -1025,6 +1025,10 @@ msgstr "பிணையப் பிரச்சினை, சேவையகம
 msgid "A download that fails shows here, with Retry."
 msgstr "தோல்வியுற்ற பதிவிறக்கம் இங்கே மீண்டும் முயற்சிக்கும் விருப்பத்துடன் காட்டப்படும்."
 
+#. text in searchdlg.rs
+msgid "A feed of torrents (RSS or Atom) that takes a search."
+msgstr ""
+
 #. text in phoneforms.rs
 #. Move/Rename on a phone: a file name typed with a slash in it
 msgid "A file name can't hold / or \\"
@@ -6269,8 +6273,8 @@ msgid "Its sizes don't add up (the parts it lists don't match the data in it), s
 msgstr "இதன் அளவுகள் பொருந்தவில்லை (இதில் பட்டியலிடப்பட்ட பகுதிகள் உள்ளிருக்கும் தரவோடு பொருந்தவில்லை), எனவே இது இறக்குமதி செய்யப்படவில்லை."
 
 #. text in searchdlg.rs
-#. torrent search, adding a source: where a Torznab address comes from
-msgid "Jackett and Prowlarr give a Torznab address for each site they search."
+#. torrent search, adding a source: what a Torznab source is
+msgid "Jackett and Prowlarr give a Torznab address for each site they search; it brings seeds, peers and covers."
 msgstr ""
 
 #. text in countries.rs
@@ -8086,6 +8090,11 @@ msgstr "இப்போது உள்ளூர் பிணையம் இல
 msgid "No longer complete: Resume downloads the files ticked now"
 msgstr "இனி முழுமையடையவில்லை: இப்போது தேர்வுசெய்யப்பட்ட கோப்புகளை மீண்டும் தொடங்கு பதிவிறக்குகிறது"
 
+#. message or event log entry in the main window
+#. torrent search: a web page source whose page (and result pages) gave no magnet or .torrent link
+msgid "no magnet or .torrent links found on that page or its result pages"
+msgstr ""
+
 #. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 #. Tell a friend: Email found no mail program
 msgid "No mail app opened."
@@ -9160,6 +9169,11 @@ msgstr "பகுதி"
 msgid "Part of a name or folder; patterns: *.srt, *.mkv *.mp4 (any of them), Season 1/*.srt (in that folder); !*sample* leaves out; /e0[1-5]/ is a regular expression."
 msgstr "பெயர் அல்லது கோப்புறையின் பகுதி; வடிவங்கள்: *.srt, *.mkv *.mp4 (அவற்றில் ஏதேனும் ஒன்று), Season 1/*.srt (அந்தக் கோப்புறையில்); !*sample* தவிர்க்கும்; /e0[1-5]/ என்பது வழக்கமான வெளிப்பாடு."
 
+#. text in searchdlg.rs
+#. torrent search, adding a web page source: what to write in "Result links contain"
+msgid "Part of each result's own page address (look at one on the site). Empty: only links on the search page itself."
+msgstr ""
+
 #. text in the Batch download window; text in batchphone.rs; text in a dialog box; label in the Options window; text in the Options window; text in phonedl.rs; text in phoneoptions.rs; text in a download's Properties window
 msgid "Password"
 msgstr "கடவுச்சொல்"
@@ -9864,10 +9878,11 @@ msgstr "தொலைக்கட்டுப்பாட்டு முகவ�
 msgid "Remote control port"
 msgstr "தொலைக்கட்டுப்பாட்டு போர்ட்"
 
-#. text in a dialog box; button in the Options window; text in phoneoptions.rs; text in remote.rs; button in rssdlg.rs
+#. text in a dialog box; button in the Options window; text in phoneoptions.rs; text in remote.rs; button in rssdlg.rs; button in searchdlg.rs
 #. verb: remove the item
 #. remote control page (on a phone): button: remove a download from the list
 #. RSS feeds window: unsubscribe from the selected feed
+#. torrent search, adding a source: removes one of the sources added so far
 msgid "Remove"
 msgstr "அகற்று"
 
@@ -10032,6 +10047,10 @@ msgstr "MDM-ஐ மீண்டும் தொடங்கவும்"
 #. button in the Options window; text in the Options window
 msgid "Restore the built-in categories"
 msgstr "உள்ளமைக்கப்பட்ட வகைகளை மீட்டமைக்கவும்"
+
+#. text in searchdlg.rs
+msgid "Result links contain:"
+msgstr ""
 
 #. text in a download's Properties window
 #. {result} = how the last attempt ended (a status or an error message)
@@ -12859,6 +12878,11 @@ msgstr "தளத்தின் போட் சரிபார்ப்பு 
 msgid "The site's certificate isn't trusted, by yt-dlp nor by this computer: an antivirus's web filter or a proxy that reads HTTPS may be in the way. Turn its HTTPS scanning off, or add its certificate to the computer's, then look the page up again."
 msgstr "தளத்தின் சான்றிதழை yt-dlp-உம் இந்தக் கணினியும் நம்பவில்லை: வைரஸ் தடுப்பு நிரலின் வலை வடிகட்டி அல்லது HTTPS இணைப்புகளைப் படிக்கும் ப்ராக்ஸி குறுக்கிடக்கூடும். அதன் HTTPS ஸ்கேனிங்கை அணைக்கவும் அல்லது அதன் சான்றிதழைக் கணினியில் சேர்க்கவும், பின்னர் பக்கத்தை மீண்டும் சரிபார்க்கவும்."
 
+#. text in searchdlg.rs
+#. torrent search, adding a source: what a web page source is
+msgid "The site's own search page: its magnet and .torrent links are taken, and its results' own pages are read for theirs."
+msgstr ""
+
 #. text in errors.rs
 msgid "the site's security certificate expired on {date}, so MDM can't be sure it's the real site (your browser warns about it too)"
 msgstr "தளத்தின் பாதுகாப்புச் சான்றிதழ் {date} அன்று காலாவதியானது, எனவே இது உண்மையான தளம் என்று MDM உறுதிப்படுத்த முடியாது (உங்கள் உலாவியும் அதைப் பற்றி எச்சரிக்கிறது)"
@@ -13809,11 +13833,6 @@ msgstr "மற்ற கணினிகள் உங்களுடன் இண
 msgid "Torrents through the proxy"
 msgstr "பராக்ஸி வழியாக torrent-கள்"
 
-#. checkbox in searchdlg.rs
-#. torrent search, adding a source: the kind of answer the site gives (unticked: an RSS feed)
-msgid "Torznab (Jackett, Prowlarr, and the sites they search)"
-msgstr ""
-
 #. text in preview.rs
 #. label in the preview pane: the size of the selected downloads added up
 msgid "Total size:"
@@ -14166,11 +14185,6 @@ msgstr "அறியப்படாதது"
 #. where a download's server is: an address the location table doesn't place
 msgid "unknown"
 msgstr "அறியப்படாதது"
-
-#. text in searchdlg.rs
-#. torrent search, adding a source: what an unticked Torznab box means
-msgid "Unticked: an RSS feed of torrents."
-msgstr ""
 
 #. text in phonesystem.rs
 #. the phone's queue page: a failed download is tried again with no limit
@@ -15215,6 +15229,10 @@ msgstr "உங்கள் சொந்த டிராக்கர்கள்"
 #. Own trackers: above the multi-line box
 msgid "Your own trackers for new public torrents, one address a line:"
 msgstr "புதிய பொது டோரண்டுகளுக்கான உங்கள் சொந்த டிராக்கர்கள், ஒரு வரிக்கு ஒரு முகவரி:"
+
+#. text in searchdlg.rs
+msgid "Your sources:"
+msgstr ""
 
 #. text in the Download video window
 #. in Download video and the browser's video menu: the look-up failed with an error typical of an outdated yt-dlp, and MDM ran the computer's own copy (not MDM's auto-updated copy); yt-dlp is a program name

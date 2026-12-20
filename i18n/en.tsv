@@ -491,6 +491,8 @@
 #. message or event log entry in the main window
 #. the phone's empty Failed filter: under its title
 	A download that fails shows here, with Retry.	A download that fails shows here, with Retry.
+#. text in searchdlg.rs
+	A feed of torrents (RSS or Atom) that takes a search.	A feed of torrents (RSS or Atom) that takes a search.
 #. text in phoneforms.rs
 #. Move/Rename on a phone: a file name typed with a slash in it
 	A file name can't hold / or \\	A file name can't hold / or \\
@@ -3639,8 +3641,8 @@
 #. Import unfinished download refuses the file: the parts it lists don't match its data (outside the file, overlapping, or more or less data than they say)
 	Its sizes don't add up (the parts it lists don't match the data in it), so it isn't imported.	Its sizes don't add up (the parts it lists don't match the data in it), so it isn't imported.
 #. text in searchdlg.rs
-#. torrent search, adding a source: where a Torznab address comes from
-	Jackett and Prowlarr give a Torznab address for each site they search.	Jackett and Prowlarr give a Torznab address for each site they search.
+#. torrent search, adding a source: what a Torznab source is
+	Jackett and Prowlarr give a Torznab address for each site they search; it brings seeds, peers and covers.	Jackett and Prowlarr give a Torznab address for each site they search; it brings seeds, peers and covers.
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Jamaica	Jamaica
@@ -4728,6 +4730,9 @@
 #. message or event log entry in the main window
 #. event log entry: a finished torrent's Files tab got more files ticked; it waits, paused, and Resume downloads them
 	No longer complete: Resume downloads the files ticked now	No longer complete: Resume downloads the files ticked now
+#. message or event log entry in the main window
+#. torrent search: a web page source whose page (and result pages) gave no magnet or .torrent link
+	no magnet or .torrent links found on that page or its result pages	no magnet or .torrent links found on that page or its result pages
 #. text in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 #. Tell a friend: Email found no mail program
 	No mail app opened.	No mail app opened.
@@ -5368,6 +5373,9 @@
 #. text in filematch.rs
 #. tooltip of the search box over a torrent's files; keep the examples (*.srt, *.mkv *.mp4, Season 1/*.srt, !*sample*, /e0[1-5]/) exactly as they are
 	Part of a name or folder; patterns: *.srt, *.mkv *.mp4 (any of them), Season 1/*.srt (in that folder); !*sample* leaves out; /e0[1-5]/ is a regular expression.	Part of a name or folder; patterns: *.srt, *.mkv *.mp4 (any of them), Season 1/*.srt (in that folder); !*sample* leaves out; /e0[1-5]/ is a regular expression.
+#. text in searchdlg.rs
+#. torrent search, adding a web page source: what to write in "Result links contain"
+	Part of each result's own page address (look at one on the site). Empty: only links on the search page itself.	Part of each result's own page address (look at one on the site). Empty: only links on the search page itself.
 #. text in the Batch download window; text in batchphone.rs; text in a dialog box; label in the Options window; text in the Options window; text in phonedl.rs; text in phoneoptions.rs; text in a download's Properties window
 	Password	Password
 #. text in the Link grabber window; text in the Options window; text in phoneoptions.rs; text in requestedit.rs
@@ -5794,10 +5802,11 @@
 #. text in settingsnames.rs
 #. Import settings: Options → Remote: the remote control's port
 	Remote control port	Remote control port
-#. text in a dialog box; button in the Options window; text in phoneoptions.rs; text in remote.rs; button in rssdlg.rs
+#. text in a dialog box; button in the Options window; text in phoneoptions.rs; text in remote.rs; button in rssdlg.rs; button in searchdlg.rs
 #. verb: remove the item
 #. remote control page (on a phone): button: remove a download from the list
 #. RSS feeds window: unsubscribe from the selected feed
+#. torrent search, adding a source: removes one of the sources added so far
 	Remove	Remove
 #. text in phonedl.rs
 #. the phone's selection menu: take the download out of its queue
@@ -5899,6 +5908,8 @@
 	Restart MDM	Restart MDM
 #. button in the Options window; text in the Options window
 	Restore the built-in categories	Restore the built-in categories
+#. text in searchdlg.rs
+	Result links contain:	Result links contain:
 #. text in a download's Properties window
 #. {result} = how the last attempt ended (a status or an error message)
 	Result: {result}	Result: {result}
@@ -7591,6 +7602,9 @@
 #. text in the Download video window
 #. the Download video window: the site's certificate is trusted neither by yt-dlp nor by the computer (asked again with the computer's certificates, #955); usually an antivirus or a proxy that reads secure (HTTPS) connections signs sites with a certificate of its own
 	The site's certificate isn't trusted, by yt-dlp nor by this computer: an antivirus's web filter or a proxy that reads HTTPS may be in the way. Turn its HTTPS scanning off, or add its certificate to the computer's, then look the page up again.	The site's certificate isn't trusted, by yt-dlp nor by this computer: an antivirus's web filter or a proxy that reads HTTPS may be in the way. Turn its HTTPS scanning off, or add its certificate to the computer's, then look the page up again.
+#. text in searchdlg.rs
+#. torrent search, adding a source: what a web page source is
+	The site's own search page: its magnet and .torrent links are taken, and its results' own pages are read for theirs.	The site's own search page: its magnet and .torrent links are taken, and its results' own pages are read for theirs.
 #. text in errors.rs
 	the site's security certificate expired on {date}, so MDM can't be sure it's the real site (your browser warns about it too)	the site's security certificate expired on {date}, so MDM can't be sure it's the real site (your browser warns about it too)
 #. text in errors.rs
@@ -8159,9 +8173,6 @@
 #. text in settingsnames.rs
 #. Import settings: Torrent settings: torrents' connections through the proxy too
 	Torrents through the proxy	Torrents through the proxy
-#. checkbox in searchdlg.rs
-#. torrent search, adding a source: the kind of answer the site gives (unticked: an RSS feed)
-	Torznab (Jackett, Prowlarr, and the sites they search)	Torznab (Jackett, Prowlarr, and the sites they search)
 #. text in preview.rs
 #. label in the preview pane: the size of the selected downloads added up
 	Total size:	Total size:
@@ -8375,9 +8386,6 @@
 #. where a download's server is: not known (no address seen)
 #. where a download's server is: an address the location table doesn't place
 	unknown	unknown
-#. text in searchdlg.rs
-#. torrent search, adding a source: what an unticked Torznab box means
-	Unticked: an RSS feed of torrents.	Unticked: an RSS feed of torrents.
 #. text in phonesystem.rs
 #. the phone's queue page: a failed download is tried again with no limit
 	Until it works	Until it works
@@ -9010,6 +9018,8 @@
 #. text in the Add torrent window
 #. Own trackers: above the multi-line box
 	Your own trackers for new public torrents, one address a line:	Your own trackers for new public torrents, one address a line:
+#. text in searchdlg.rs
+	Your sources:	Your sources:
 #. text in the Download video window
 #. in Download video and the browser's video menu: the look-up failed with an error typical of an outdated yt-dlp, and MDM ran the computer's own copy (not MDM's auto-updated copy); yt-dlp is a program name
 	Your system's yt-dlp may be out of date; MDM updates its own copy.	Your system's yt-dlp may be out of date; MDM updates its own copy.
