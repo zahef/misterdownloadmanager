@@ -658,12 +658,12 @@ mod tests {
             url: "https://x.test/s?q={query}&n=20".into(),
             ..Provider::default()
         };
-        let paged = Provider {
+        let by_page = Provider {
             url: "https://x.test/search/{query}/{page}/".into(),
             ..Provider::default()
         };
-        assert!(paged(&paged) && !paged(&p));
-        assert_eq!(page_url(&paged, "a b", 2), "https://x.test/search/a%20b/2/");
+        assert!(paged(&by_page) && !paged(&p));
+        assert_eq!(page_url(&by_page, "a b", 2), "https://x.test/search/a%20b/2/");
         let url = query_url(&p, "rick astley & friends");
         assert!(url.starts_with("https://x.test/s?q="));
         assert!(!url.contains(' '));
