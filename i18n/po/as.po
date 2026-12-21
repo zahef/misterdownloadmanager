@@ -3227,10 +3227,11 @@ msgstr "মিৰৰ {host}-লৈ সংযোগ কৰি থকা হৈছ
 msgid "Connecting..."
 msgstr "সংযোগ কৰি আছে..."
 
-#. text in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonesettings.rs
+#. text in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonesettings.rs; text in the Add torrent window
 #. tab title: connection settings
 #. the phone's Home page: the network the phone is on
 #. the phone's browser, the lock's sheet: the connection's protocol and cipher ("TLSv1.3 · TLS_AES_128_GCM_SHA256")
+#. Torrent settings: tab title: how other peers reach MDM (incoming connections, port, proxy)
 msgid "Connection"
 msgstr "সংযোগ"
 
@@ -5379,10 +5380,11 @@ msgstr "gallery-dl {version}, এপটোত বিল্ট-ইন"
 msgid "Gambia"
 msgstr "গাম্বিয়া"
 
-#. message or event log entry in the main window; text in the download list (sizes, speeds, status); text in the Options window; text in phonesettings.rs; text in phonetorrent.rs; text in a download's progress window
+#. message or event log entry in the main window; text in the download list (sizes, speeds, status); text in the Options window; text in phonesettings.rs; text in phonetorrent.rs; text in a download's progress window; text in the Add torrent window
 #. category name: files of no particular kind
 #. tab title: general settings
 #. tab title: general information
+#. Torrent settings: tab title: what opens magnet links and .torrent files, and a watched folder
 msgid "General"
 msgstr "সাধাৰণ"
 
@@ -9299,8 +9301,9 @@ msgstr "সংযোগ সীমিত হৈ থকা সময়ত স্�
 msgid "Paused, waiting and failed downloads show here."
 msgstr "স্থগিত থকা, অপেক্ষাৰত আৰু বিফল হোৱা ডাউনলোডসমূহ ইয়াত দেখা যাব।"
 
-#. text in phonetorrent.rs; text in a download's progress window
+#. text in phonetorrent.rs; text in a download's progress window; text in the Add torrent window
 #. tab title: the other computers sharing the torrent
+#. Torrent settings: tab title: finding peers, encryption, blocked and banned peers
 msgid "Peers"
 msgstr "পিয়াৰসমূহ"
 
@@ -11519,8 +11522,14 @@ msgstr "yt-dlp {version} ({format}) ৰ সৈতে আৰম্ভ কৰা �
 msgid "Starting the queue \"{queue}\" at its start time"
 msgstr "নিৰ্ধাৰিত সময়ত \"{queue}\" শাৰীটো আৰম্ভ কৰা হৈছে"
 
-#. text in helpers.rs
+#. text in the download list (sizes, speeds, status); text in phonekit.rs
+#. a video download's status once its page is read, while the video tool chooses its streams and the first connection is made, before any byte comes
+msgid "Starting the video's download…"
+msgstr ""
+
+#. text in helpers.rs; text in the download list (sizes, speeds, status)
 #. the first start's video helpers: a helper's download has started, its size not known yet
+#. a video download's status in the list's narrow Status column, before its first byte (its page read, its streams chosen, the first connection made)
 #. the trailing ... means it is still going on: keep it
 msgid "Starting..."
 msgstr "আৰম্ভ হৈছে..."
@@ -12463,6 +12472,11 @@ msgstr "ফাইলটো বৰ্তমান ব্যৱহৃত হৈ �
 msgid "The file isn't on the server any more (404). Check the address."
 msgstr "ফাইলটো ছাৰ্ভাৰত আৰু নাই (404)। ঠিকনা পৰীক্ষা কৰক।"
 
+#. text in the download list (sizes, speeds, status)
+#. why a video download failed: the file it saved has no picture (only sound, or nothing to play), though the quality chosen is a video; {quality} = yt-dlp's format number and size, e.g. "2854 1920x1080"; {files} = the saved file's name, left in the download folder; "Also delete the file from disk" is the Delete box's choice
+msgid "the file it saved has no picture, though the quality chosen ({quality}) is a video. The file stays in the folder ({files}); deleting the download with \"Also delete the file from disk\" removes it"
+msgstr ""
+
 #. text in the Checksum window
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
 msgid "The file matches ({algorithm})"
@@ -13078,6 +13092,11 @@ msgstr "এই ফাইলটো যি ৱেব পৃষ্ঠাৰ পৰ�
 msgid "The whole guide"
 msgstr "সম্পূৰ্ণ নিৰ্দেশিকা"
 
+#. text in a dialog box
+#. button: download every video of the playlist the pasted link names
+msgid "The whole playlist"
+msgstr ""
+
 #. text in errors.rs
 #. why a file can't be taken out of a ZIP on its server (#1775): the ZIP was replaced on the server after its files were listed; Zip preview is the window that lists them
 msgid "the ZIP changed on the server since its files were listed: open its Zip preview again"
@@ -13393,6 +13412,11 @@ msgstr "এইটো এটা ZIP আৰ্কাইভ নহয় যিট�
 msgid "This isn't Mister Download Manager settings. Copy them with Copy as text, or save them with Export to a file, in the other MDM."
 msgstr "এইটো Mister Download Manager-ৰ ছেটিংছ নহয়। আনটো MDM-ত “পাঠ হিচাপে কপি কৰক” ব্যৱহাৰ কৰি কপি কৰক, বা “ফাইললৈ ৰপ্তানি কৰক” ব্যৱহাৰ কৰি সংৰক্ষণ কৰক।"
 
+#. text in a dialog box
+#. asked when a pasted YouTube link names a video and the playlist it was opened from: download the one video or every video of the playlist
+msgid "This link opens a video in a playlist. Download only this video, or every video of the playlist?"
+msgstr ""
+
 #. text in playlistdlg.rs
 #. in Download video, a playlist or channel that lists no video
 msgid "This list has no videos"
@@ -13541,6 +13565,11 @@ msgstr "Google Play-ৰ পৰা Mister Download Manager-ৰ এই সংস�
 #. text in errors.rs
 msgid "this version's helpers come with the app and are updated with it"
 msgstr "এই সংস্কৰণৰ সহায়কসমূহ এপৰ সৈতে আহে আৰু ইয়াৰ সৈতে আপডেট হয়"
+
+#. text in a dialog box
+#. button: download only the video the pasted link opens, not its playlist
+msgid "This video"
+msgstr ""
 
 #. text in videophone.rs
 #. the phone's Download video page: why Subtitles can't be chosen: the video has none
@@ -13867,8 +13896,9 @@ msgstr "ট্ৰেকাৰ {from} সলনি কৰি {to} কৰা হ�
 msgid "Tracker {tracker} removed"
 msgstr "ট্ৰেকাৰ {tracker} আঁতৰোৱা হ’ল"
 
-#. text in phonetorrent.rs; text in a download's progress window
+#. text in phonetorrent.rs; text in a download's progress window; text in the Add torrent window
 #. tab title: the servers that list the peers
+#. Torrent settings: tab title: the public tracker list and the user's own trackers
 msgid "Trackers"
 msgstr "ট্ৰেকাৰসমূহ"
 
@@ -14625,6 +14655,11 @@ msgstr "ভিডিঅ’ সহায়কসমূহ"
 #. a field of a playlist's file name template: the video's id on its site
 msgid "Video id"
 msgstr "ভিডিঅ’ ID"
+
+#. text in a dialog box
+#. title of the question asked when a pasted YouTube link names a video and its playlist
+msgid "Video in a playlist"
+msgstr ""
 
 #. text in the Download video window
 msgid "Video lookups use yt-dlp (about 23 MB, checked against its signature)."
@@ -19139,6 +19174,12 @@ msgstr "&প্ৰদৰ্শন"
 msgctxt "pane"
 msgid "Preview"
 msgstr "পূৰ্বদৰ্শন"
+
+#. text in the Add torrent window
+#. Torrent settings: tab title: settings about sharing/seeding (sharing finished torrents, where it stops, and the upload speed); a noun or heading, not the status "sharing now"
+msgctxt "tab"
+msgid "Sharing"
+msgstr ""
 
 #. text in phonesel.rs
 #. the phone's text selection toolbar: take the selected text out to the clipboard

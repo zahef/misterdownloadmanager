@@ -46,6 +46,8 @@ WinGet downloads the setup and installs MDM without the setup's questions.
 
 ### On Linux
 
+Step by step for your distribution, with connecting your browser: [Install MDM on Linux](linux.md) ([Ubuntu, Mint and Debian](linux-ubuntu-debian.md), [Fedora and openSUSE](linux-fedora-opensuse.md), [Arch](linux-arch.md), [the AppImage](linux-appimage.md)).
+
 MDM runs on 64-bit Linux with a desktop session. It is tested on Ubuntu 24.04, Debian 12 and
 Fedora, with GNOME, KDE Plasma, Xfce and Cinnamon, on X11 and in Wayland sessions. Pick one
 of these files (up to version 0.2.4, their names end in `-experimental`, as in
@@ -141,6 +143,8 @@ so you'd be among the first. Please
 | `...-macos-x86_64.dmg` | The same, for a Mac with an Intel processor (About This Mac shows a *Processor*). |
 
 Up to version 0.5.2, their names end in `-experimental`.
+
+Step by step, with pictures of each message macOS shows: [How do I install MDM on a Mac and start it the first time?](guide-install-mac.md)
 
 Browser integration is set up by MDM itself at each start (the browsers installed then are found); add the extension as in [Browser integration](browser-integration.md).
 

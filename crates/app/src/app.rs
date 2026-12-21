@@ -1554,6 +1554,20 @@ fn next_trim(done: u32) -> Duration {
     }
 }
 
+/// The hidden clock's wait while nothing goes on (#3538, `App::hidden_tick`): one look every
+/// 10 s, where it was two a second. A queue's start time cuts it short.
+const HIDDEN_IDLE_TICK: Duration = Duration::from_secs(10);
+
+/// The hidden clock's wait: a second while something goes on (`busy`), else until the next
+/// queue's start (`next_start`, at least a second away) or [`HIDDEN_IDLE_TICK`].
+fn hidden_tick(busy: bool, next_start: Option<Duration>) -> Duration {
+    const BUSY: Duration = Duration::from_secs(1);
+    if busy {
+        return BUSY;
+    }
+    next_start.map_or(HIDDEN_IDLE_TICK, |left| left.clamp(BUSY, HIDDEN_IDLE_TICK))
+}
+
 /// How long every window of MDM's must have been out of sight, with no command from outside
 /// either, before its memory is given back (#2446): the pages a click or a window that comes back
 /// needs are then not taken away under it.
@@ -2133,6 +2147,9 @@ pub struct App {
     checksums: Vec<crate::checksum::ChecksumDialog>,
     batch: Option<crate::batch::Batch>,
     video_dlg: Option<crate::videodlg::VideoDialog>,
+    /// A YouTube link naming a video and its playlist, asked about before Download video opens
+    /// for it (#2737, [`App::open_video_page`]).
+    video_or_playlist: Option<dialogs::VideoOrPlaylist>,
     /// The browser's quality menu's look-ups (videolookup.rs), shared with the command channel,
     /// which answers the look-ups and the questions about them itself ([`App::share_lookups`]).
     lookups: crate::videolookup::Menu,
@@ -3467,6 +3484,7 @@ impl App {
             checksums: Vec::new(),
             batch: None,
             video_dlg: None,
+            video_or_playlist: None,
             lookups: Default::default(),
             gallery_dlg: None,
             torrent_dlg: None,
@@ -3958,6 +3976,8 @@ impl App {
             },
             // Its server's checksum didn't match the file kept (#2064).
             warned: !extracting && it.checksum_warning_text(true).is_some(),
+            // A video before its first byte ("Starting..."): a turning ring, not a still icon.
+            busy: !extracting && it.video_start().is_some() && it.list_downloaded() == 0,
             icon: file_icon(&it.file_name),
             queued: queued.contains(&it.id),
             // A progress bar only while the download is in flight: a finished file is whole, and
@@ -3971,6 +3991,11 @@ impl App {
                     it.finishing(false)
                         .or_else(|| it.damaged_text(false))
                         .or_else(|| it.checksum_warning_text(false))
+                        .or_else(|| {
+                            it.video_start()
+                                .filter(|_| it.list_downloaded() == 0)
+                                .map(str::to_owned)
+                        })
                 })
                 .flatten(),
             // The limit holding it back (#1191), in the Transfer rate cell's tip.
@@ -4003,6 +4028,8 @@ impl App {
                 }
             }
             4 => it.time_left(),
+            // A video before its first byte ("Starting..."): nothing to measure, no 0 for it.
+            list::RATE if it.video_start().is_some() && it.list_downloaded() == 0 => String::new(),
             // Every byte in (#736): no rate, as once it is complete.
             list::RATE if it.live.is_some() && !it.past_last_byte() => model::rate(it.rate()),
             list::RATE => String::new(),
@@ -5787,16 +5814,17 @@ impl App {
                 } else {
                     self.run(Cmd::TorrentSettings, None, ctx);
                 }
-                if tab == "trackers"
-                    && let Some(t) = &mut self.torrent_settings
-                {
-                    t.open_own_trackers();
-                }
-                // torrent-settings:banned: its Banned peers window (#2738, the docs' screenshots).
-                if tab == "banned"
-                    && let Some(t) = &mut self.torrent_settings
-                {
-                    t.open_banned();
+                // torrent-settings:<tab> (general, sharing, connection, peers, trackers): that
+                // tab; :own-trackers and :banned: its Own trackers or Banned peers window over
+                // the tab with its button (#2738, the docs' screenshots).
+                if let Some(t) = &mut self.torrent_settings {
+                    match tab {
+                        "own-trackers" => t.open_own_trackers(),
+                        "banned" => t.open_banned(),
+                        _ => {
+                            t.open_tab(tab);
+                        }
+                    }
                 }
             }
             // The first download's Peers tab → Add peers... (a torrent, #2738); `add-peers:<a>,<b>`
@@ -5990,6 +6018,9 @@ impl App {
                 self.video_dlg = Some(self.video_dialog(Some((tab, cmd))));
             }
             "video-page" => self.run(Cmd::VideoPage, None, ctx),
+            // `video-link:<address>`: an address as Add URL takes a video's page, asking first
+            // when it names a video and its playlist (#2737; the question's screenshots).
+            "video-link" if !tab.is_empty() => self.open_video_page(tab, Default::default()),
             // Download video from a page → Helpers... (#51).
             "video-helpers" => {
                 self.run(Cmd::VideoPage, None, ctx);
@@ -6651,7 +6682,7 @@ impl App {
             && mdm_tools::pages::is_video_page(&url)
         {
             self.show_for_dialog(ctx);
-            self.video_dlg = Some(self.video_dialog(Some((url.as_str(), cmd))));
+            self.open_video_page(url.as_str(), cmd);
             return;
         }
         // A fresh address for a download waiting for one (its link expired): that download goes
@@ -8257,6 +8288,7 @@ impl App {
         #[cfg(target_os = "linux")]
         crate::unix::withdraw_main_window();
         self.hidden = true;
+        tracing::info!("hidden in the notification area");
         #[cfg(target_os = "macos")]
         if self.settings.hide_dock_on_close
             && self
@@ -8782,8 +8814,41 @@ impl App {
                     .is_some_and(|t| t.icon() == crate::tray::Icon::There);
                 crate::unix::macos_show_in_dock(!(self.settings.hide_dock_on_close && icon_there));
             }
-            ctx.request_repaint_after(Duration::from_secs(1));
+            ctx.request_repaint_after(self.hidden_tick());
         }
+    }
+
+    /// How often the clock runs while the window is hidden ([`HIDDEN_TICK`]): once a second
+    /// while anything goes on, else seldom (#3538: an idle MDM in the notification area ran its
+    /// clock twice a second, and never let the computer rest). Nothing in it is late for that:
+    /// what arrives (a browser's download, a copied link, the icon's menu) wakes the window, and
+    /// a queue's start time cuts the wait short. The end of each tick asks no sooner.
+    fn hidden_tick(&self) -> Duration {
+        let now = crate::clock::now().naive_local();
+        let next_start = self
+            .queues
+            .iter()
+            .filter(|q| !q.running)
+            .filter_map(|q| crate::wake::next_start(&q.schedule, now))
+            .min()
+            .and_then(|at| (at - now).to_std().ok());
+        hidden_tick(self.hidden_busy(), next_start)
+    }
+
+    /// Something goes on that the hidden clock follows each second: a download running or
+    /// finishing, a queue running, a torrent sharing with peers, a window (a progress window, a
+    /// notice) or one waiting to show.
+    fn hidden_busy(&self) -> bool {
+        self.busy_downloads() > 0
+            || self.queues.iter().any(|q| q.running)
+            || !self.progress.is_empty()
+            || self.notice.is_some()
+            || self.hold.next_pass(Instant::now()).is_some()
+            || self.items.iter().any(|i| {
+                i.torrent
+                    .as_ref()
+                    .is_some_and(|t| t.peers > 0 || t.up_speed > 0.0)
+            })
     }
 
     /// While an assistive technology is listening (a screen reader running, #131), every window
@@ -10459,6 +10524,38 @@ impl App {
                 ))
             }
         }
+    }
+
+    /// Download video for a video's page given by Add URL or a phone's Share (`context`),
+    /// looked up at once. A YouTube link that names a video and the playlist it was opened from
+    /// (`pages::video_in_playlist`) asks first, before anything is looked up, which one is
+    /// wanted (#2737); a playlist's own link is the playlist and asks nothing.
+    fn open_video_page(&mut self, page: &str, context: mdm_ipc::Command) {
+        let found = url::Url::parse(page)
+            .ok()
+            .and_then(|u| mdm_tools::pages::video_in_playlist(&u));
+        if let Some(found) = found {
+            tracing::info!("video or playlist: the link names a video and a playlist, asked which");
+            self.video_or_playlist = Some(dialogs::VideoOrPlaylist::new(page, found, context));
+            return;
+        }
+        self.video_dlg = Some(self.video_dialog(Some((page, context))));
+    }
+
+    /// [`App::open_video_page`]'s question answered: the video's link as it was given (looked
+    /// up as one video, as before the question), or the playlist's own page, which goes as a
+    /// link to the playlist alone does (its look-up finds a list, and Download video lists it).
+    fn video_or_playlist_answered(&mut self, d: dialogs::VideoOrPlaylist, whole: bool) {
+        tracing::info!(
+            "video or playlist: {}",
+            if whole {
+                "the whole playlist"
+            } else {
+                "this video"
+            }
+        );
+        let page = if whole { d.playlist } else { d.page };
+        self.video_dlg = Some(self.video_dialog(Some((&page, d.context))));
     }
 
     /// Download video from a page, opened for a page (looked up at once) or from the menu: Save
@@ -21341,8 +21438,7 @@ impl App {
                 // A video's page, not a file (YouTube, Vimeo…): the video window looks it up.
                 Outcome::Done(new) if mdm_tools::pages::is_video_page(&new.url) => {
                     self.add_url = None;
-                    self.video_dlg =
-                        Some(self.video_dialog(Some((new.url.as_str(), Default::default()))));
+                    self.open_video_page(new.url.as_str(), Default::default());
                 }
                 // An image gallery's page (Wikimedia Commons, Flickr…): gallery-dl (#58).
                 Outcome::Done(new) if mdm_tools::pages::is_gallery_page(&new.url) => {
@@ -21364,6 +21460,22 @@ impl App {
                 Outcome::Done(new) => {
                     self.add_url = None;
                     self.open_added_url(new, ctx);
+                }
+            }
+        }
+        // A YouTube link naming a video and its playlist (#2737): the one asked for opens in
+        // Download video, looked up there as any video's or playlist's page is.
+        if let Some(d) = &mut self.video_or_playlist {
+            match d.show(ctx) {
+                Outcome::Open => {}
+                Outcome::Closed => {
+                    tracing::info!("video or playlist: closed unanswered, nothing added");
+                    self.video_or_playlist = None;
+                }
+                Outcome::Done(whole) => {
+                    if let Some(d) = self.video_or_playlist.take() {
+                        self.video_or_playlist_answered(d, whole);
+                    }
                 }
             }
         }
@@ -22977,7 +23089,10 @@ impl App {
         if !self.headless {
             self.trim_tick(away, handled);
         }
-        ctx.request_repaint_after(Duration::from_secs(2));
+        // Hidden and idle, the hidden clock's wait (`hidden_tick`, #3538) is the only one.
+        if !(self.hidden && !self.headless) {
+            ctx.request_repaint_after(Duration::from_secs(2));
+        }
         crate::crash::logic_end();
     }
 
@@ -24250,6 +24365,26 @@ mod at_login_tests {
         // No icon at all (the tray couldn't be made): the grace from the start.
         assert_eq!(at_login(TRAY_GRACE, None, false), AtLogin::Minimize);
         assert_eq!(at_login(s(60), None, true), AtLogin::Minimize);
+    }
+}
+
+#[cfg(test)]
+mod hidden_tick_tests {
+    use super::{HIDDEN_IDLE_TICK, hidden_tick};
+    use std::time::Duration;
+
+    /// #3538: hidden and idle, the clock looks seldom; anything going on, each second; a queue's
+    /// start cuts the wait short, never under a second.
+    #[test]
+    fn an_idle_hidden_clock_waits() {
+        let s = Duration::from_secs;
+        assert_eq!(hidden_tick(false, None), HIDDEN_IDLE_TICK);
+        assert!(HIDDEN_IDLE_TICK >= s(10));
+        assert_eq!(hidden_tick(true, None), s(1));
+        assert_eq!(hidden_tick(true, Some(s(3600))), s(1));
+        assert_eq!(hidden_tick(false, Some(s(4))), s(4));
+        assert_eq!(hidden_tick(false, Some(Duration::from_millis(200))), s(1));
+        assert_eq!(hidden_tick(false, Some(s(3600))), HIDDEN_IDLE_TICK);
     }
 }
 
@@ -31868,6 +32003,52 @@ mod torrent_save_file_tests {
             app.items.iter().find(|i| i.id == 902).map(|i| i.status),
             Some(Status::Queued)
         );
+    }
+
+    /// #2737: a YouTube link naming a video and its playlist asks first, before any look-up;
+    /// "This video" opens Download video for the link as given, "The whole playlist" for the
+    /// playlist's own page, which is how a link to the playlist alone opens. A video alone or a
+    /// playlist alone opens Download video at once, as before.
+    #[test]
+    fn a_video_in_a_playlist_asks_which_first() {
+        let rt = runtime();
+        let ctx = egui::Context::default();
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = test_app(rt, Settings::default(), &dir);
+        let link = "https://www.youtube.com/watch?v=Tg6byXUo8RU&list=PLS37ZBSRa46&index=2";
+        let whole = "https://www.youtube.com/playlist?list=PLS37ZBSRa46";
+        for (answer, opened) in [(false, link), (true, whole)] {
+            app.open_video_page(link, Default::default());
+            assert!(
+                app.video_dlg.is_none(),
+                "nothing is looked up before the answer"
+            );
+            let asked = app.video_or_playlist.take().expect("the question");
+            assert_eq!(
+                (asked.page.as_str(), asked.playlist.as_str()),
+                (link, whole)
+            );
+            app.video_or_playlist_answered(asked, answer);
+            assert_eq!(
+                app.video_dlg.take().expect("Download video").test_page(),
+                opened
+            );
+        }
+        // A video alone, the playlist alone, a mix (its page can't be listed), another site.
+        for alone in [
+            "https://www.youtube.com/watch?v=Tg6byXUo8RU",
+            whole,
+            "https://www.youtube.com/watch?v=Tg6byXUo8RU&list=RDTg6byXUo8RU&start_radio=1",
+            "https://vimeo.com/76979871",
+        ] {
+            app.open_video_page(alone, Default::default());
+            assert!(app.video_or_playlist.is_none(), "{alone}");
+            assert_eq!(app.video_dlg.take().expect(alone).test_page(), alone);
+        }
+        // The window's command (`/show video-link:<address>`) goes the same way.
+        app.show_named(&format!("video-link:{link}"), &ctx);
+        assert!(app.video_dlg.is_none());
+        assert!(app.video_or_playlist.take().is_some());
     }
 
     #[test]

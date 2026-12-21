@@ -3134,10 +3134,11 @@ msgstr "Đang kết nối với máy chủ bản sao {host}..."
 msgid "Connecting..."
 msgstr "Đang kết nối..."
 
-#. text in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonesettings.rs
+#. text in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonesettings.rs; text in the Add torrent window
 #. tab title: connection settings
 #. the phone's Home page: the network the phone is on
 #. the phone's browser, the lock's sheet: the connection's protocol and cipher ("TLSv1.3 · TLS_AES_128_GCM_SHA256")
+#. Torrent settings: tab title: how other peers reach MDM (incoming connections, port, proxy)
 msgid "Connection"
 msgstr "Kết nối"
 
@@ -5286,10 +5287,11 @@ msgstr "gallery-dl {version}, tích hợp sẵn trong ứng dụng"
 msgid "Gambia"
 msgstr "Gambia"
 
-#. message or event log entry in the main window; text in the download list (sizes, speeds, status); text in the Options window; text in phonesettings.rs; text in phonetorrent.rs; text in a download's progress window
+#. message or event log entry in the main window; text in the download list (sizes, speeds, status); text in the Options window; text in phonesettings.rs; text in phonetorrent.rs; text in a download's progress window; text in the Add torrent window
 #. category name: files of no particular kind
 #. tab title: general settings
 #. tab title: general information
+#. Torrent settings: tab title: what opens magnet links and .torrent files, and a watched folder
 msgid "General"
 msgstr "Chung"
 
@@ -9206,8 +9208,9 @@ msgstr "Đã tạm dừng khi kết nối có tính phí theo lưu lượng"
 msgid "Paused, waiting and failed downloads show here."
 msgstr "Các mục tải xuống đã tạm dừng, đang chờ và thất bại sẽ hiển thị tại đây."
 
-#. text in phonetorrent.rs; text in a download's progress window
+#. text in phonetorrent.rs; text in a download's progress window; text in the Add torrent window
 #. tab title: the other computers sharing the torrent
+#. Torrent settings: tab title: finding peers, encryption, blocked and banned peers
 msgid "Peers"
 msgstr "Người ngang hàng"
 
@@ -11426,8 +11429,14 @@ msgstr "Đã bắt đầu với yt-dlp {version} ({format})"
 msgid "Starting the queue \"{queue}\" at its start time"
 msgstr "Bắt đầu hàng đợi \"{queue}\" vào đúng giờ bắt đầu"
 
-#. text in helpers.rs
+#. text in the download list (sizes, speeds, status); text in phonekit.rs
+#. a video download's status once its page is read, while the video tool chooses its streams and the first connection is made, before any byte comes
+msgid "Starting the video's download…"
+msgstr ""
+
+#. text in helpers.rs; text in the download list (sizes, speeds, status)
 #. the first start's video helpers: a helper's download has started, its size not known yet
+#. a video download's status in the list's narrow Status column, before its first byte (its page read, its streams chosen, the first connection made)
 #. the trailing ... means it is still going on: keep it
 msgid "Starting..."
 msgstr "Đang khởi động..."
@@ -12370,6 +12379,11 @@ msgstr "Tệp đang được sử dụng"
 msgid "The file isn't on the server any more (404). Check the address."
 msgstr "Tệp không còn trên máy chủ (404). Kiểm tra địa chỉ."
 
+#. text in the download list (sizes, speeds, status)
+#. why a video download failed: the file it saved has no picture (only sound, or nothing to play), though the quality chosen is a video; {quality} = yt-dlp's format number and size, e.g. "2854 1920x1080"; {files} = the saved file's name, left in the download folder; "Also delete the file from disk" is the Delete box's choice
+msgid "the file it saved has no picture, though the quality chosen ({quality}) is a video. The file stays in the folder ({files}); deleting the download with \"Also delete the file from disk\" removes it"
+msgstr ""
+
 #. text in the Checksum window
 #. {algorithm} = a checksum algorithm such as "SHA-256" (keep the braces as they are)
 msgid "The file matches ({algorithm})"
@@ -12985,6 +12999,11 @@ msgstr "Trang web mà từ đó tệp này được tải xuống:"
 msgid "The whole guide"
 msgstr "Toàn bộ hướng dẫn"
 
+#. text in a dialog box
+#. button: download every video of the playlist the pasted link names
+msgid "The whole playlist"
+msgstr ""
+
 #. text in errors.rs
 #. why a file can't be taken out of a ZIP on its server (#1775): the ZIP was replaced on the server after its files were listed; Zip preview is the window that lists them
 msgid "the ZIP changed on the server since its files were listed: open its Zip preview again"
@@ -13300,6 +13319,11 @@ msgstr "đây không phải là kho lưu trữ ZIP mà MDM có thể xem bên tr
 msgid "This isn't Mister Download Manager settings. Copy them with Copy as text, or save them with Export to a file, in the other MDM."
 msgstr "Đây không phải là cài đặt của Mister Download Manager. Hãy sao chép bằng Sao chép dưới dạng văn bản hoặc lưu bằng Xuất ra tệp trong MDM kia."
 
+#. text in a dialog box
+#. asked when a pasted YouTube link names a video and the playlist it was opened from: download the one video or every video of the playlist
+msgid "This link opens a video in a playlist. Download only this video, or every video of the playlist?"
+msgstr ""
+
 #. text in playlistdlg.rs
 #. in Download video, a playlist or channel that lists no video
 msgid "This list has no videos"
@@ -13448,6 +13472,11 @@ msgstr "Phiên bản Mister Download Manager này, từ Google Play, không tả
 #. text in errors.rs
 msgid "this version's helpers come with the app and are updated with it"
 msgstr "các trình hỗ trợ của phiên bản này đi kèm ứng dụng và được cập nhật cùng ứng dụng"
+
+#. text in a dialog box
+#. button: download only the video the pasted link opens, not its playlist
+msgid "This video"
+msgstr ""
 
 #. text in videophone.rs
 #. the phone's Download video page: why Subtitles can't be chosen: the video has none
@@ -13774,8 +13803,9 @@ msgstr "Tracker {from} đã đổi thành {to}"
 msgid "Tracker {tracker} removed"
 msgstr "Đã xóa tracker {tracker}"
 
-#. text in phonetorrent.rs; text in a download's progress window
+#. text in phonetorrent.rs; text in a download's progress window; text in the Add torrent window
 #. tab title: the servers that list the peers
+#. Torrent settings: tab title: the public tracker list and the user's own trackers
 msgid "Trackers"
 msgstr "Trình theo dõi"
 
@@ -14532,6 +14562,11 @@ msgstr "Trợ giúp video"
 #. a field of a playlist's file name template: the video's id on its site
 msgid "Video id"
 msgstr "ID video"
+
+#. text in a dialog box
+#. title of the question asked when a pasted YouTube link names a video and its playlist
+msgid "Video in a playlist"
+msgstr ""
 
 #. text in the Download video window
 msgid "Video lookups use yt-dlp (about 23 MB, checked against its signature)."
@@ -19046,6 +19081,12 @@ msgstr "&Xem"
 msgctxt "pane"
 msgid "Preview"
 msgstr "Xem trước"
+
+#. text in the Add torrent window
+#. Torrent settings: tab title: settings about sharing/seeding (sharing finished torrents, where it stops, and the upload speed); a noun or heading, not the status "sharing now"
+msgctxt "tab"
+msgid "Sharing"
+msgstr ""
 
 #. text in phonesel.rs
 #. the phone's text selection toolbar: take the selected text out to the clipboard

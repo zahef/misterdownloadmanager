@@ -1200,6 +1200,9 @@ fn cookie_file_in(dir: &Path, text: &str) -> std::io::Result<CookieFile> {
         std::process::id(),
         N.fetch_add(1, Ordering::Relaxed)
     ));
+    // The name holds this process's id, which no other running process has: a file already
+    // there is a killed process's of the same (reused) id, and would fail `create_new`.
+    let _ = std::fs::remove_file(&path);
     let mut open = std::fs::OpenOptions::new();
     open.write(true).create_new(true);
     // The temporary folder is the user's own on Windows; elsewhere it may be shared.
@@ -1949,6 +1952,56 @@ pub fn runtime_missing_failure(message: &str) -> bool {
     message
         .to_ascii_lowercase()
         .contains(&NO_JS_RUNTIME.to_ascii_lowercase())
+}
+
+/// Whether the program `exe` starts and ends well asked `arg` (its version) within `wait`, run as
+/// a helper is ([`spawn`]); else why not, in words: the system's reason it can't be started, or
+/// how it ended. #3540: on Windows a program a library of which is missing or blocked ends at once
+/// with a status code (0xC0000135), and yt-dlp, finding its ffmpeg so, joins nothing.
+pub fn starts(exe: &Path, arg: &str, wait: Duration) -> Result<(), String> {
+    let mut cmd = program(exe);
+    cmd.arg(arg);
+    let mut s = match spawn(cmd, "the program") {
+        Ok(s) => s,
+        Err(ProcError::Start(_, e)) => return Err(e.to_string()),
+        Err(e) => return Err(e.to_string()),
+    };
+    // What it says is read to the end, so a long answer never holds it on a full pipe.
+    if let Some(mut out) = s.child.stdout.take() {
+        std::thread::spawn(move || std::io::copy(&mut out, &mut std::io::sink()));
+    }
+    let until = Instant::now() + wait;
+    let status = loop {
+        match s.child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(20)),
+            Ok(None) => {
+                s.kill();
+                return Err(format!("it didn't answer within {} s", wait.as_secs()));
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    };
+    if status.success() {
+        return Ok(());
+    }
+    Err(match status.code() {
+        // Windows' status codes for a program that couldn't run (an NTSTATUS, as Windows ends
+        // it): the ones a program's own libraries cause, named.
+        Some(code) if code < 0 => {
+            let code = code as u32;
+            let what = match code {
+                0xC000_0135 => " (a library it needs is missing)",
+                0xC000_0142 => " (a library it needs couldn't start)",
+                0xC000_007B => " (a library it needs is for another processor)",
+                0xC000_0005 => " (it crashed)",
+                _ => "",
+            };
+            format!("it ended at once with status 0x{code:08X}{what}")
+        }
+        Some(code) => format!("it ended with code {code}"),
+        None => "it was ended by a signal".into(),
+    })
 }
 
 /// Start `cmd` supervised: no window, in the job, stdout piped for the caller, stderr kept as a
@@ -3967,6 +4020,32 @@ foreach ($d in $env:PATH.Split(';')) {
         let gone = dir.path().join("gone.txt");
         let (args, file) = plain.args_with(page, Some(&gone)).unwrap();
         assert!(!args.contains(&"--cookies".to_owned()) && file.is_none());
+    }
+
+    /// A cookie file a killed process left under the same process id (ids are reused) doesn't
+    /// fail the next run's.
+    #[test]
+    fn a_killed_runs_cookie_file_is_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = cookie_file_in(dir.path(), NETSCAPE).unwrap();
+        let name = first.0.file_name().unwrap().to_str().unwrap().to_owned();
+        let (id, n) = name
+            .trim_start_matches(COOKIE_FILE_PREFIX)
+            .trim_end_matches(".txt")
+            .split_once('-')
+            .unwrap();
+        let n: u64 = n.parse().unwrap();
+        // Every name the next runs could take, left behind as if by a killed run.
+        for k in 1..=200 {
+            std::fs::write(
+                dir.path()
+                    .join(format!("{COOKIE_FILE_PREFIX}{id}-{}.txt", n + k)),
+                "left behind",
+            )
+            .unwrap();
+        }
+        let next = cookie_file_in(dir.path(), NETSCAPE).unwrap();
+        assert_eq!(std::fs::read_to_string(&next.0).unwrap(), NETSCAPE);
     }
 
     /// Cookie files left by a run that never cleaned up are removed once old; a newer one, or a
