@@ -18,6 +18,10 @@ on:
         description: "Take this instead of the latest release (e.g. refs/heads/main for the developer's newest, unreleased work)"
         type: string
         default: ""
+      resolve:
+        description: 'Clashes to settle, as {"up": {"file": ["text between both sides", ...]}} ("OURS"/"THEIRS" per block)'
+        type: string
+        default: "{}"
 permissions:
   contents: write
   actions: write
@@ -30,10 +34,15 @@ jobs:
         with:
           ref: my-mdm-auto
           fetch-depth: 0
+      - name: resolver
+        run: echo "$RES" | base64 -d > "$RUNNER_TEMP/resolve.py"
+        env:
+          RES: IyBSZXNvbHZlIGNvbmZsaWN0IGJsb2NrcyBhcyAib3VycyArIGpvaW5lciArIHRoZWlycyIgKGJvdGggc2lkZXMga2VwdCksIHBlciBmaWxlIHBlciBodW5rLgppbXBvcnQganNvbiwgb3MsIHJlLCBzeXMsIHN1YnByb2Nlc3MKcGxhbiA9IGpzb24ubG9hZHMob3MuZW52aXJvblsnUkVTT0xWRSddKS5nZXQoc3lzLmFyZ3ZbMV0sIHt9KQpsZWZ0ID0gc3VicHJvY2Vzcy5ydW4oWydnaXQnLCdkaWZmJywnLS1uYW1lLW9ubHknLCctLWRpZmYtZmlsdGVyPVUnXSxjYXB0dXJlX291dHB1dD1UcnVlLHRleHQ9VHJ1ZSkuc3Rkb3V0LnNwbGl0KCkKZm9yIGYgaW4gbGVmdDoKICAgIGlmIGYgbm90IGluIHBsYW46IHN5cy5leGl0KGYnbm8gcGxhbiBmb3Ige2Z9JykKICAgICMgQSB3aG9sZSBmaWxlIGFzIHRoZSBtZXJnZWQgYnJhbmNoIGhhcyBpdCAoaXRzIG93biByZXdvcmsgb2YgdGhlIHNhbWUgY2hhbmdlKS4KICAgIGlmIHBsYW5bZl0gPT0gJ0ZJTEVfVEhFSVJTJzoKICAgICAgICBzdWJwcm9jZXNzLnJ1bihbJ2dpdCcsJ2NoZWNrb3V0JywnLS10aGVpcnMnLCctLScsZl0sY2hlY2s9VHJ1ZSkKICAgICAgICBzdWJwcm9jZXNzLnJ1bihbJ2dpdCcsJ2FkZCcsZl0sY2hlY2s9VHJ1ZSkKICAgICAgICBjb250aW51ZQogICAgcyA9IG9wZW4oZiwgZW5jb2Rpbmc9J3V0Zi04JykucmVhZCgpCiAgICBibG9ja3MgPSByZS5maW5kYWxsKHInPDw8PDw8PCBbXlxuXSpcbiguKj8pPT09PT09PVxuKC4qPyk+Pj4+Pj4+IFteXG5dKlxuJywgcywgcmUuUykKICAgIGpvaW5zID0gcGxhbltmXQogICAgIyBFdmVyeSBibG9jayBvZiB0aGUgZmlsZSBvbmUgd2F5LgogICAgaWYgaXNpbnN0YW5jZShqb2lucywgc3RyKToKICAgICAgICBqb2lucyA9IFtqb2luc10gKiBsZW4oYmxvY2tzKQogICAgYXNzZXJ0IGxlbihibG9ja3MpID09IGxlbihqb2lucyksIChmLCBsZW4oYmxvY2tzKSwgbGVuKGpvaW5zKSkKICAgIGl0ID0gaXRlcihqb2lucykKICAgIHMgPSByZS5zdWIocic8PDw8PDw8IFteXG5dKlxuKC4qPyk9PT09PT09XG4oLio/KT4+Pj4+Pj4gW15cbl0qXG4nLCBsYW1iZGEgbTogKGxhbWJkYSBqOiBtWzFdIGlmIGogPT0gJ09VUlMnIGVsc2UgbVsyXSBpZiBqID09ICdUSEVJUlMnIGVsc2UgbVsxXSArIGogKyBtWzJdKShuZXh0KGl0KSksIHMsIGZsYWdzPXJlLlMpCiAgICBvcGVuKGYsICd3JywgZW5jb2Rpbmc9J3V0Zi04JywgbmV3bGluZT0nJykud3JpdGUocykKICAgIHN1YnByb2Nlc3MucnVuKFsnZ2l0JywnYWRkJyxmXSxjaGVjaz1UcnVlKQpwcmludCgncmVzb2x2ZWQnLCBsZWZ0KQo=
       - name: Merge the developer's latest release
         id: merge
         env:
           GH_TOKEN: ${{ github.token }}
+          RESOLVE: ${{ inputs.resolve || '{}' }}
         run: |
           set -e
           git config user.name zahef
@@ -57,6 +66,7 @@ jobs:
               esac
             done
             left=$(git diff --name-only --diff-filter=U)
+            if [ -n "$left" ] && [ "$RESOLVE" != "{}" ] && python3 "$RUNNER_TEMP/resolve.py" up; then left=$(git diff --name-only --diff-filter=U); fi
             if [ -n "$left" ]; then
               echo "::error::Your edits clash with the developer's $tag in: $left"
               for f in $left; do echo "===== $f"; git diff -- "$f" | head -c 20000; done
