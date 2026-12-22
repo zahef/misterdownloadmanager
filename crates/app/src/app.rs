@@ -10526,7 +10526,10 @@ impl App {
     fn open_video_dialog(&mut self, page: String, context: mdm_ipc::Command) {
         if self.video_dlg.is_none() {
             self.video_dlg = Some(self.video_dialog(Some((&page, context))));
-        } else if !self.video_waiting.iter().any(|(p, _)| *p == page) {
+            return;
+        }
+        dialogs::raise(&self.ui_ctx, dialogs::dialog_viewport("video-page"));
+        if !self.video_waiting.iter().any(|(p, _)| *p == page) {
             self.video_waiting.push_back((page, context));
             tracing::info!(
                 "Download video is open: a video waits ({} waiting)",
@@ -25483,8 +25486,13 @@ mod add_batch_tests {
         );
         assert_eq!(
             app.video_dlg.as_ref().unwrap().test_page(),
+            "https://videos.test/watch?v=1",
+            "the video asked about stays"
+        );
+        assert_eq!(
+            app.video_waiting.front().unwrap().0,
             "https://videos.test/watch?v=another",
-            "an ordinary page button opens the page it requested"
+            "an ordinary page button's page waits for its turn"
         );
 
         let (retry_token, retry_choice, _) = seed_video_lookup(&mut app);

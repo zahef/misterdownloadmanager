@@ -7991,7 +7991,7 @@
 #. text in errors.rs
 #. {name} = a file name (keep the braces as they are)
 	this torrent has a file name that isn't safe to write, so it wasn't added: {name}	this torrent has a file name that isn't safe to write, so it wasn't added: {name}
-#. text in the Add torrent window
+#. message or event log entry in the main window; text in the Add torrent window
 	This torrent is already in the download list	This torrent is already in the download list
 #. text in the Add torrent window
 #. Add torrent, a question: the torrent added is already in the download list, and the new .torrent or magnet link has {n} trackers the list's copy doesn't; answered with the Add trackers button
