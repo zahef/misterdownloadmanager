@@ -25513,7 +25513,7 @@ mod add_batch_tests {
         assert_eq!(second.state, ipc::api::lookup::BUSY);
         assert_eq!(
             app.video_dlg.as_ref().unwrap().test_page(),
-            "https://videos.test/watch?v=another",
+            "https://videos.test/watch?v=1",
             "a busy quality-menu pick leaves the dialog alone"
         );
         let retry = app
