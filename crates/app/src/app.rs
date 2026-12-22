@@ -4256,7 +4256,7 @@ impl App {
             if let Some(k) = fi.take_kept() {
                 self.kept_answers.insert(id, k);
             }
-            self.start_new(id, true);
+            self.start(id, true);
         } else {
             // "Download Later": the main download queue (IDM's default), or the one picked.
             self.queue_later(vec![id], self.settings.queue_panel_later);
@@ -4307,7 +4307,7 @@ impl App {
         }
         self.selection.set(id);
         if matches!(start, Start::Now) {
-            self.start_new(id, true);
+            self.start(id, true);
         } else {
             self.queue_later(vec![id], self.settings.queue_panel_later);
         }
@@ -6737,7 +6737,7 @@ impl App {
             if later {
                 self.queues[queue].items.push(id);
             } else {
-                self.start_new(id, true);
+                self.start(id, true);
             }
         } else {
             self.open_file_info(dialogs::NewUrl { url, login: None }, cmd, ctx);
@@ -7163,30 +7163,6 @@ impl App {
         }
         self.dirty = true;
         true
-    }
-
-    /// A download just added to start now (Download File Info's Start, Add torrent, the
-    /// browser's, a video's, a gallery's, a paired device's): one in no queue joins the main
-    /// queue and waits its turn there, the queue running, as many at once as it allows (one
-    /// after another with one at a time). Every other start (Resume, a retry, the queue's own)
-    /// is [`Self::start`]'s, at once as before.
-    fn start_new(&mut self, id: u64, show: bool) {
-        if !self.queues.is_empty()
-            && !self.queues.iter().any(|q| q.items.contains(&id))
-            && self
-                .items
-                .iter()
-                .any(|i| i.id == id && i.status != Status::Complete)
-        {
-            self.queues[0].items.push(id);
-            if let Some(i) = self.item(id) {
-                i.status = Status::Queued;
-            }
-            self.dirty = true;
-            self.run_queue_for(0, &[id]);
-            return;
-        }
-        self.start(id, show);
     }
 
     fn start(&mut self, id: u64, show: bool) {
@@ -10646,7 +10622,7 @@ impl App {
         self.ask_video_place(id);
         self.selection.set(id);
         match goes {
-            VideoGoes::Start => self.start_new(id, true),
+            VideoGoes::Start => self.start(id, true),
             VideoGoes::AskQueue => self.queue_later(vec![id], true),
             VideoGoes::MainQueue => self.queue_later(vec![id], false),
         }
@@ -11020,7 +10996,7 @@ impl App {
         }
         self.selection.set(id);
         if add.start_now {
-            self.start_new(id, true);
+            self.start(id, true);
         } else {
             self.queue_later(vec![id], self.settings.queue_panel_later);
         }
@@ -11379,7 +11355,7 @@ impl App {
         }
         self.selection.set(id);
         if start_now {
-            self.start_new(id, true);
+            self.start(id, true);
         } else {
             self.queue_later(vec![id], self.settings.queue_panel_later);
         }
@@ -11693,7 +11669,7 @@ impl App {
         }
         self.selection.set(id);
         if add.start_now {
-            self.start_new(id, !add.quiet);
+            self.start(id, !add.quiet);
         }
         // Started now and a queue's member too (Link grabber's Start, #2678), or waiting in it.
         if let Some(q) = add.queue.filter(|q| *q < self.queues.len()) {
@@ -13169,7 +13145,7 @@ impl App {
         self.number_at_start(id);
         match queue {
             Some(q) => self.queues[q].items.push(id),
-            None => self.start_new(id, false),
+            None => self.start(id, false),
         }
         self.dirty = true;
         line(&AddAnswer {
@@ -31973,36 +31949,6 @@ mod torrent_save_file_tests {
             );
             app.file_infos.clear();
         }
-    }
-
-    /// A download started outside every queue joins the main queue and waits its turn there:
-    /// one at a time and one running, it is queued, not started.
-    #[test]
-    fn a_download_started_outside_the_queues_waits_its_turn_in_the_main_queue() {
-        let rt = runtime();
-        let dir = tempfile::tempdir().unwrap();
-        let mut app = test_app(rt, Settings::default(), &dir);
-        let item = |id: u64, status: Status| {
-            let mut i = Item::new(
-                id,
-                format!("http://127.0.0.1:9/f{id}.bin").parse().unwrap(),
-                dir.path().join(format!("f{id}.bin")),
-                Category::General,
-            );
-            i.status = status;
-            i
-        };
-        app.items.push(item(901, Status::Downloading));
-        app.items.push(item(902, Status::Stopped));
-        app.queues[0].files_at_once = 1;
-        app.queues[0].items.push(901);
-        app.start_new(902, false);
-        assert!(app.queues[0].items.contains(&902));
-        assert!(app.queues[0].running);
-        assert_eq!(
-            app.items.iter().find(|i| i.id == 902).map(|i| i.status),
-            Some(Status::Queued)
-        );
     }
 
     /// #2737: a YouTube link naming a video and its playlist asks first, before any look-up;
