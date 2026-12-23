@@ -10863,10 +10863,13 @@ mod tests {
         compared.same_etags.push("\"v2\"".to_owned());
         assert!(validators_match(&compared, &changed, &at, true));
         let mut compared = ours.clone();
-        compared.same_dates.push(lm2.to_owned());
-        assert!(validators_match(&compared, &changed, &at, true));
-        assert!(!validators_match(&compared, &changed, &at, false));
-        let third = copy_validators("\"v3\"", host, "Wed, 21 Oct 2015 07:45:00 GMT");
+        let lm3 = "Wed, 21 Oct 2015 07:45:00 GMT";
+        compared.same_dates.push(lm3.to_owned());
+        let copy = copy_validators("\"v2\"", host, lm3);
+        assert!(!validators_match(&ours, &copy, &at, true));
+        assert!(validators_match(&compared, &copy, &at, true));
+        assert!(!validators_match(&compared, &copy, &at, false));
+        let third = copy_validators("\"v3\"", host, "Wed, 21 Oct 2015 07:50:00 GMT");
         assert!(!validators_match(&compared, &third, &at, true));
         // The same with dates alone.
         let dated = |d: &str| Validators {
