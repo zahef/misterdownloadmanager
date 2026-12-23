@@ -16,7 +16,9 @@
 //! get (`--skip-unavailable-fragments`, its default, #3285): the stream is joined without it,
 //! the log saying which one. As in yt-dlp, the first piece is never skipped; nor are more than
 //! [`GONE_IN_A_ROW`] one after another (a list that no longer holds, not a piece lost here and
-//! there): those still fail the stream.
+//! there): those still fail the stream. A piece that still holds no media after its retries
+//! (answered with only a picture, or nothing, #3146) is skipped the same way, within the same
+//! limits.
 //!
 //! A piece refused as a program's (the site's bot check, Cloudflare's and others', or a 412:
 //! `browserlike::refuses_programs`, #1289) is asked again the way a browser connects, as the
@@ -868,6 +870,10 @@ enum PieceError {
     Forbidden(String),
     /// 404 or 410: the address is dead, or the piece gone for good from the server (#3285).
     Gone(String),
+    /// The piece holds no media (#3146): empty, or only the picture a server dresses its pieces
+    /// with. Asked again as `Again` is; still none after the retries, skipped as a piece gone
+    /// for good is ([`skip_gone`]).
+    Empty(String),
     Again(String),
     /// 429 or 503: the server wants fewer requests (for this long, when it says).
     Busy(String, Option<Duration>),
@@ -1110,6 +1116,7 @@ pub async fn download(
             PieceError::Dead(e)
             | PieceError::Forbidden(e)
             | PieceError::Gone(e)
+            | PieceError::Empty(e)
             | PieceError::Again(e)
             | PieceError::Down(e)
             | PieceError::Busy(e, _)
@@ -1138,7 +1145,7 @@ pub async fn download(
             let missing: Vec<usize> = run.gone.lock().unwrap().iter().copied().collect();
             if !missing.is_empty() {
                 shared.note(format!(
-                    "Joined without {} of {n} pieces, gone for good: {}",
+                    "Joined without {} of {n} pieces, gone for good or holding no media: {}",
                     missing.len(),
                     numbers(&missing)
                 ));
@@ -1352,11 +1359,23 @@ async fn connection(run: Arc<Run>, c: usize) -> Result<(), PieceError> {
                             continue;
                         }
                     }
-                    skip_gone(&run, i, &e, listed_again)?;
+                    let why = match listed_again {
+                        true => "in the new list too",
+                        false => "and no new list came",
+                    };
+                    skip_gone(&run, i, &e, why)?;
                     join_whole(&run).await;
                     break;
                 }
-                Err(PieceError::Again(e) | PieceError::Down(e)) => {
+                // Still no media in it once its retries are over (#3146): skipped as a piece
+                // gone for good is, within the same limits.
+                Err(PieceError::Empty(e)) if failures >= run.max_retries => {
+                    let why = format!("after {} tries", failures + 1);
+                    skip_gone(&run, i, &e, &why)?;
+                    join_whole(&run).await;
+                    break;
+                }
+                Err(PieceError::Again(e) | PieceError::Down(e) | PieceError::Empty(e)) => {
                     failures += 1;
                     if failures > run.max_retries {
                         return Err(PieceError::Again(format!("piece {}: {e}", i + 1)));
@@ -1374,12 +1393,13 @@ async fn connection(run: Arc<Run>, c: usize) -> Result<(), PieceError> {
     }
 }
 
-/// Piece `i`, gone for good (`e`: in a new list too when `listed_again`, else no new list came),
-/// skipped as yt-dlp's downloaders skip a fragment they can't get (#3285): the stream is joined
-/// without it, and the log says so. Not the first piece (yt-dlp fails the stream there: nothing
-/// to start the file with), nor one that with the pieces gone beside it makes more than
-/// [`GONE_IN_A_ROW`] one after another: those fail the stream (`PieceError::Gone`).
-fn skip_gone(run: &Run, i: usize, e: &str, listed_again: bool) -> Result<(), PieceError> {
+/// Piece `i`, gone for good (`e`, and `why` it is given up: in a new list too, no new list came)
+/// or still holding no media after its retries (#3146), skipped as yt-dlp's downloaders skip a
+/// fragment they can't get (#3285): the stream is joined without it, and the log says so. Not
+/// the first piece (yt-dlp fails the stream there: nothing to start the file with), nor one that
+/// with the pieces gone beside it makes more than [`GONE_IN_A_ROW`] one after another: those
+/// fail the stream (`PieceError::Gone`).
+fn skip_gone(run: &Run, i: usize, e: &str, why: &str) -> Result<(), PieceError> {
     let n = run.pieces.lock().unwrap().len();
     if i == 0 {
         return Err(PieceError::Gone(format!("piece 1: {e}")));
@@ -1400,10 +1420,6 @@ fn skip_gone(run: &Run, i: usize, e: &str, listed_again: bool) -> Result<(), Pie
             )));
         }
     }
-    let why = match listed_again {
-        true => "in the new list too",
-        false => "and no new list came",
-    };
     run.shared.note(format!(
         "Piece {} of {n}: {e} {why}; skipped, as yt-dlp skips a piece it can't get: the video misses it",
         i + 1
@@ -1713,6 +1729,17 @@ fn piece_media(data: &[u8]) -> Option<&[u8]> {
     media.then_some(rest)
 }
 
+/// Whether `body` starts as an HTML page does. Subtitles in XML (TTML) don't.
+fn is_web_page(body: &[u8]) -> bool {
+    let start = body.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(body);
+    let start = start.trim_ascii_start();
+    [&b"<!doctype html"[..], b"<html"].iter().any(|tag| {
+        start
+            .get(..tag.len())
+            .is_some_and(|s| s.eq_ignore_ascii_case(tag))
+    })
+}
+
 /// Whether `body`, a piece that came without a length (a connection closed early ends it as if
 /// whole), came short as far as it can tell: encrypted, not whole AES blocks; MPEG-TS, not whole
 /// 188-byte packets.
@@ -1848,6 +1875,15 @@ async fn fetch_piece(
             return Err(PieceError::Again(format!("{} {e}", run.one())));
         }
     };
+    // A web page (a sign-in wall, an error page answered with a 200) instead of the piece: no
+    // media in it either (#3146), looked at before a key is tried on it.
+    if run.files.is_none() && is_web_page(&body) {
+        undo(got);
+        return Err(PieceError::Empty(format!(
+            "{} holds no media: a web page came instead ({got} bytes)",
+            run.one()
+        )));
+    }
     // No length said: a connection closed early looks like the end. A gallery's file is
     // gallery-dl's to check.
     if len.is_none()
@@ -1873,9 +1909,10 @@ async fn fetch_piece(
     };
     // #3146: a piece holding no media (empty, or only the picture a server dresses its pieces
     // with, answered with a 200) is asked again rather than saved as it is; when the retries
-    // are over the download fails (in `connection`) instead of finishing silently shorter. A
-    // picture in front of real media is taken off. A piece a playlist asks for zero bytes
-    // holds none by design, and a gallery's file is gallery-dl's to check.
+    // are over it is skipped as a piece gone for good is (in `connection`, `skip_gone`), the log
+    // saying so, instead of being joined into a file silently broken. A picture in front of
+    // real media is taken off. A piece a playlist asks for zero bytes holds none by design, and
+    // a gallery's file is gallery-dl's to check.
     if run.files.is_none() && !piece.range.is_some_and(|(_, len)| len == 0) {
         match piece_media(&data) {
             Some(media) => {
@@ -1889,7 +1926,7 @@ async fn fetch_piece(
             }
             None => {
                 undo(got);
-                return Err(PieceError::Again(format!(
+                return Err(PieceError::Empty(format!(
                     "{} holds no media: {} bytes came, and no media in them",
                     run.one(),
                     got
@@ -2264,17 +2301,44 @@ mod tests {
         assert_eq!(pictures, 3, "{:?}", lab.log());
     }
 
-    /// #3146: a piece always answered with only a picture fails the download, saying so,
-    /// instead of being saved as it is (a file silently shorter than the stream).
+    /// #3146: a piece answered with only a picture on every try is skipped once its retries are
+    /// over, as a piece gone for good is (#3285): the stream is joined without it, and the log
+    /// says which piece it left out, where the download used to fail. The same limits as for a
+    /// piece gone: the first piece isn't skipped, it fails the stream, saying why.
     #[test]
-    fn a_piece_that_is_only_a_picture_fails_the_download() {
+    fn a_piece_that_stays_only_a_picture_is_skipped() {
         let rt = tokio::runtime::Runtime::new().unwrap();
         let lab = rt
             .block_on(mdm_labserver::LabServer::start(Default::default()))
             .unwrap();
-        let (list, _) = lab_playlist(&lab, 2, "picture=1");
+        let (mut list, whole) = lab_playlist(&lab, 6, "rate=4M");
+        list[2].url = Url::parse(&lab.url("/gen/96K/s2.ts?seed=102&picture=1")).unwrap();
         let dir = tempfile::tempdir().unwrap();
-        let (ended, notes, relisted) = pieces_of(list, dir.path(), 1, None);
+        let (ended, notes, relisted) = pieces_of(list, dir.path(), 2, None);
+        assert!(matches!(ended, Ended::Done(_)), "{ended:?} {notes:?}");
+        let got = std::fs::read(dir.path().join("v.ts")).unwrap();
+        assert!(
+            got == without(&whole, &[2]),
+            "{} bytes {notes:?}",
+            got.len()
+        );
+        assert_eq!(relisted, 0, "{notes:?}");
+        assert!(
+            notes.iter().any(|n| n.starts_with("Piece 3 of 6")
+                && n.contains("holds no media")
+                && n.contains("skipped")),
+            "{notes:?}"
+        );
+        assert!(
+            notes
+                .iter()
+                .any(|n| n.starts_with("Joined without 1 of 6 pieces") && n.ends_with(": 3")),
+            "{notes:?}"
+        );
+        // The first piece only a picture: nothing to start the file with, as for one gone.
+        let (list, _) = lab_playlist(&lab, 2, "picture=1");
+        let first = tempfile::tempdir().unwrap();
+        let (ended, notes, _) = pieces_of(list, first.path(), 1, None);
         match &ended {
             Ended::Failed(e) => {
                 assert!(e.contains("holds no media"), "{e}");
@@ -2282,8 +2346,43 @@ mod tests {
             }
             other => panic!("expected a failure, got {other:?} ({notes:?})"),
         }
-        assert_eq!(relisted, 0, "{notes:?}");
-        assert!(!dir.path().join("v.ts").exists());
+        assert!(!first.path().join("v.ts").exists());
+    }
+
+    /// #3146: a piece answered with a web page (200) on every try is asked again, then skipped,
+    /// the log saying so, instead of the page joined into the video.
+    #[test]
+    fn a_piece_that_stays_a_web_page_is_skipped() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let lab = rt
+            .block_on(mdm_labserver::LabServer::start(Default::default()))
+            .unwrap();
+        for body in ["", "&html_body=challenge"] {
+            let (mut list, whole) = lab_playlist(&lab, 6, "rate=4M");
+            let page = format!("/gen/96K/s2.ts?seed=102&html=1{body}");
+            list[2].url = Url::parse(&lab.url(&page)).unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            let (ended, notes, _) = pieces_of(list, dir.path(), 2, None);
+            assert!(matches!(ended, Ended::Done(_)), "{ended:?} {notes:?}");
+            let got = std::fs::read(dir.path().join("v.ts")).unwrap();
+            assert!(got == without(&whole, &[2]), "{} bytes", got.len());
+            assert!(
+                notes.iter().any(|n| n.starts_with("Piece 3 of 6")
+                    && n.contains("a web page came instead")
+                    && n.contains("skipped")),
+                "{notes:?}"
+            );
+        }
+        rt.block_on(lab.settled());
+        let pages = lab
+            .log()
+            .iter()
+            .filter(|e| e.outcome == "fault:html")
+            .count();
+        assert!(pages > 2, "asked again: {:?}", lab.log());
+        assert!(is_web_page(b"\xEF\xBB\xBF\r\n<!DOCTYPE HTML PUBLIC>"));
+        assert!(!is_web_page(b"<?xml version=\"1.0\"?><tt>"));
+        assert!(!is_web_page(b"<htm"));
     }
 
     /// The pieces of `list` joined into a file in `dir` with up to `connections` at once; how it
