@@ -602,6 +602,8 @@ impl AddonsWindow {
                 } else {
                     self.note.clone()
                 };
+                let at = r(o, 12.0, H - 52.0, W - 24.0, 16.0);
+                winui::readable_live(ui, at, "addons-note", &said);
                 let p = ui.painter();
                 let said = winui::ellipsize(p, &winui::tahoma(), &said, W - 24.0);
                 winui::text(p, o.x + 12.0, o.y + H - 44.0, &said, colors.muted);
@@ -1081,6 +1083,8 @@ fn rows_in(
         }
         opened |= resp.double_clicked();
         let chosen = place.chosen == Some(i);
+        let said = format!("{name}  {more}");
+        winui::expose(&resp, egui::Role::ListBoxOption, &said, true, Some(chosen));
         if chosen {
             p.rect_filled(row, 0.0, colors.selection);
         } else if resp.hovered() {

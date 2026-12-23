@@ -156,14 +156,15 @@ pub fn link(given: &str) -> Result<Link, String> {
 
 /// The addon named on its page of a list of addons: the first `…/manifest.json` address there.
 pub fn link_on_page(page: &str) -> Option<String> {
-    let end = page.find("/manifest.json")?;
-    let from = page[..end].rfind("https://")?;
-    let base = &page[from..end];
-    let plain = !base.contains(|c: char| c.is_whitespace() || "\"'<>\\".contains(c));
-    match link(base) {
-        Ok(Link::Addon(a)) if plain => Some(a),
-        _ => None,
-    }
+    // A page's own scripts name "/manifest.json" too, with no address before it.
+    page.match_indices("/manifest.json").find_map(|(end, _)| {
+        let base = &page[page[..end].rfind("https://")?..end];
+        let plain = !base.contains(|c: char| c.is_whitespace() || "\"'<>\\".contains(c));
+        match link(base) {
+            Ok(Link::Addon(a)) if plain => Some(a),
+            _ => None,
+        }
+    })
 }
 
 /// The addons a file names: a list exported from a player (`transportUrl` of each), a list of
@@ -691,7 +692,7 @@ mod tests {
         ] {
             assert!(link(bad).is_err(), "{bad}");
         }
-        let page = r#"<a href="/x">y</a> <b data-u="https://addon.example/manifest.json">"#;
+        let page = r#"<a href="https://t.example/x"><link href="/manifest.json"><b data-u="https://addon.example/manifest.json">"#;
         assert_eq!(link_on_page(page).as_deref(), Some("https://addon.example"));
         assert_eq!(link_on_page("nothing"), None);
     }
