@@ -748,6 +748,10 @@ enum Cmd {
     RssFeeds(bool),
     /// Torrent search: the window that asks the sources.
     TorrentSearch,
+    /// Tasks → Addons: the window of the addons added.
+    Addons,
+    /// Right-click → Find subtitles, for a finished video.
+    FindSubtitles,
     /// Right-click → Refresh download address: open the source page, edit the address.
     RefreshAddress,
     /// Right-click → Verify checksum… (beyond IDM).
@@ -795,6 +799,29 @@ async fn search_page_text(url: url::Url) -> Result<String, String> {
         Ok(None) => Err(crate::i18n::t("too large an answer to read").to_owned()),
         Err(e) => Err(e),
     }
+}
+
+/// A picture an address gives, fetched through MDM's own network settings and made small.
+async fn small_picture(url: &str) -> Result<egui::ColorImage, String> {
+    let net = crate::settings::own_net();
+    let bytes = mdm_tools::cover::fetch(&[url.to_owned()], &net).await?;
+    tokio::task::spawn_blocking(move || {
+        let img = image::load_from_memory(&bytes).map_err(|e| e.to_string())?;
+        let small = img.thumbnail(300, 450).to_rgba8();
+        let size = [small.width() as usize, small.height() as usize];
+        Ok(egui::ColorImage::from_rgba_unmultiplied(
+            size,
+            small.as_raw(),
+        ))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// What comes back for the Addons window.
+enum AddonEvent {
+    Came(crate::addonsdlg::Want, Result<Vec<u8>, String>),
+    Picture(String, Result<egui::ColorImage, String>),
 }
 
 /// What a search source sends back to the app (the torrent search window).
@@ -2210,6 +2237,8 @@ pub struct App {
     /// Torrent search: what the sources answered, for the window.
     search_events: std::sync::Arc<std::sync::Mutex<Vec<SearchEvent>>>,
     search_dlg: Option<crate::searchdlg::SearchWindow>,
+    addon_events: std::sync::Arc<std::sync::Mutex<Vec<AddonEvent>>>,
+    addons_dlg: Option<crate::addonsdlg::AddonsWindow>,
     /// Torrent settings' watched folder (#2738): the .torrent files handled.
     torrent_watch: crate::torrentwatch::Watch,
     /// Its files added without asking, looked up off the window's thread (`watch_tick`).
@@ -3520,6 +3549,8 @@ impl App {
             rss_events: Default::default(),
             search_events: Default::default(),
             search_dlg: None,
+            addon_events: Default::default(),
+            addons_dlg: None,
             torrent_watch: Default::default(),
             watch_events: Default::default(),
             torrent_resync: HashMap::new(),
@@ -5520,6 +5551,21 @@ impl App {
             "addurl" => self.run(Cmd::AddUrl, None, ctx),
             // Tasks → Torrent search, by name (off-screen pictures and checks).
             "torrent-search" => self.run(Cmd::TorrentSearch, None, ctx),
+            // Tasks → Addons, by name (off-screen pictures and checks): `addons:add=<link>` as if
+            // typed, `addons:accept`, `addons:open=<place in the list>`.
+            "addons" => {
+                self.run(Cmd::Addons, None, ctx);
+                if let Some(w) = &mut self.addons_dlg {
+                    if let Some(link) = tab.strip_prefix("add=") {
+                        w.add_link(link);
+                    } else if let Some(n) = tab.strip_prefix("open=") {
+                        w.open_nth(n.parse().unwrap_or(0));
+                    } else if tab == "accept" {
+                        w.accept();
+                    }
+                }
+            }
+            "find-subtitles" if first.is_some() => self.run(Cmd::FindSubtitles, first, ctx),
             // The running download of that file name stopped, as its own Pause does
             // (`pause:<file name>`; screenshots of a paused download beside running ones).
             "pause" => {
@@ -12004,26 +12050,73 @@ impl App {
     fn search_cover(&mut self, url: String) {
         let out = self.search_events.clone();
         let ctx = self.ui_ctx.clone();
-        let net = crate::settings::own_net();
         self.rt.spawn(async move {
-            let res = match mdm_tools::cover::fetch(std::slice::from_ref(&url), &net).await {
-                Ok(bytes) => tokio::task::spawn_blocking(move || {
-                    let img = image::load_from_memory(&bytes).map_err(|e| e.to_string())?;
-                    let small = img.thumbnail(300, 450).to_rgba8();
-                    let size = [small.width() as usize, small.height() as usize];
-                    Ok(egui::ColorImage::from_rgba_unmultiplied(
-                        size,
-                        small.as_raw(),
-                    ))
-                })
-                .await
-                .map_err(|e| e.to_string())
-                .and_then(|r| r),
-                Err(e) => Err(e),
-            };
+            let res = small_picture(&url).await;
             out.lock().unwrap().push(SearchEvent::Cover(url, res));
             ctx.request_repaint();
         });
+    }
+
+    /// Addons: fetches what the window wants, through MDM's own network settings.
+    fn addon_ask(&self, ask: crate::addonsdlg::Ask) {
+        use crate::addonsdlg::Want;
+        let (out, ctx) = (self.addon_events.clone(), self.ui_ctx.clone());
+        self.rt.spawn(async move {
+            let ev = if let Want::Picture = ask.want {
+                let res = small_picture(&ask.url).await;
+                AddonEvent::Picture(ask.url, res)
+            } else {
+                let res = async {
+                    let url = url::Url::parse(&ask.url).map_err(|e| e.to_string())?;
+                    let remote = crate::torrents::Remote {
+                        url,
+                        parts: crate::app::RequestParts {
+                            headers: Default::default(),
+                            opts: crate::settings::own_net(),
+                        },
+                    };
+                    crate::torrents::fetch_small(remote, crate::search::MAX_ANSWER)
+                        .await?
+                        .ok_or_else(|| crate::i18n::t("too large an answer to read").to_owned())
+                }
+                .await;
+                AddonEvent::Came(ask.want, res)
+            };
+            out.lock().unwrap().push(ev);
+            ctx.request_repaint();
+        });
+    }
+
+    /// Addons: its window, what came for it, and what it asks of the app.
+    fn addons_window(&mut self, ctx: &egui::Context) {
+        let events = std::mem::take(&mut *self.addon_events.lock().unwrap());
+        let Some(mut w) = self.addons_dlg.take() else {
+            return;
+        };
+        for ev in events {
+            match ev {
+                AddonEvent::Came(want, res) => w.came(want, res),
+                AddonEvent::Picture(url, res) => w.picture_came(url, res),
+            }
+        }
+        let outcome = w.show(ctx);
+        for ask in std::mem::take(&mut w.asks) {
+            self.addon_ask(ask);
+        }
+        if !matches!(outcome, Outcome::Closed) {
+            self.addons_dlg = Some(w);
+        }
+        match outcome {
+            Outcome::Done(crate::addonsdlg::Act::Download(page)) => {
+                if page.starts_with("magnet:") {
+                    self.open_torrent_dialog_with(Some(page), None, ctx);
+                } else {
+                    self.open_video_page(&page, Default::default());
+                }
+            }
+            Outcome::Done(crate::addonsdlg::Act::Play(page)) => crate::launch::open_page(&page),
+            _ => {}
+        }
     }
 
     /// Torrent search: what the sources answered goes to the window.
@@ -14854,6 +14947,23 @@ impl App {
                     ));
                 }
             }
+            Cmd::Addons if phone::active(ctx) => {}
+            Cmd::Addons => {
+                self.addons_dlg
+                    .get_or_insert_with(crate::addonsdlg::AddonsWindow::new);
+            }
+            Cmd::FindSubtitles if phone::active(ctx) => {}
+            Cmd::FindSubtitles => {
+                let video = target
+                    .and_then(|id| self.items.iter().find(|i| i.id == id))
+                    .filter(|i| subtitled(i))
+                    .map(|i| i.dest.clone());
+                if let Some(video) = video {
+                    self.addons_dlg
+                        .get_or_insert_with(crate::addonsdlg::AddonsWindow::new)
+                        .find_subtitles(video);
+                }
+            }
             Cmd::TorrentRecheck => {
                 if let Some(id) = target {
                     self.torrent_act(id, crate::torrents::Act::Recheck);
@@ -16080,6 +16190,8 @@ impl App {
                 // i18n: Tasks menu: the RSS feeds window (feeds of torrents, and rules that add them)
                 I("&RSS feeds...", Cmd::RssFeeds(false), true, false),
                 I("Torrent &search...", Cmd::TorrentSearch, true, false),
+                // i18n: Tasks menu: the Addons window (web services added by link: channels, catalogues, subtitles)
+                I("Add&ons...", Cmd::Addons, true, false),
                 Sep,
                 I(
                     "Show &drop target",
@@ -17016,6 +17128,13 @@ impl App {
             I("Open with...", Cmd::OpenWith, done, false),
             // i18n: verb: plays a file that is still downloading (it then downloads in order)
             I("Preview", Cmd::Preview, previewable, false),
+            // i18n: right-click menu of a finished video: finds subtitles for it with the addons added
+            I(
+                "Find subtitles...",
+                Cmd::FindSubtitles,
+                it.is_some_and(subtitled),
+                false,
+            ),
             // A torrent's folder is there while it downloads (#354).
             I(
                 "Open folder",
@@ -21926,6 +22045,7 @@ impl App {
                 }
             }
         }
+        self.addons_window(ctx);
         // Torrent search: its window, and what it asks of the app.
         if let Some(mut w) = self.search_dlg.take() {
             let outcome = w.show(ctx);
@@ -31321,6 +31441,17 @@ fn preview_file(i: &Item) -> PathBuf {
         .as_ref()
         .and_then(|l| l.dl.snapshot().file)
         .unwrap_or_else(|| i.dest.clone())
+}
+
+/// Whether Find subtitles is offered for `i`: a finished video file.
+fn subtitled(i: &Item) -> bool {
+    const VIDEO: [&str; 11] = [
+        "mp4", "mkv", "avi", "mov", "webm", "wmv", "m4v", "ts", "flv", "mpg", "mpeg",
+    ];
+    let ext = i.dest.extension().and_then(|e| e.to_str());
+    i.status == Status::Complete
+        && i.remote.is_none()
+        && ext.is_some_and(|e| VIDEO.iter().any(|v| e.eq_ignore_ascii_case(v)))
 }
 
 /// Whether Preview is offered for unfinished download `i` (#1682): a torrent's video or sound
