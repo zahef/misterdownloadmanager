@@ -5559,6 +5559,9 @@
 #. button in the Options window
 #. verb: plays the sound
 	Play	Play
+#. text in addonsdlg.rs
+#. Addons: a film's torrent is chosen: what the Play button does
+	Play downloads the film and opens it once enough of it is here.	Play downloads the film and opens it once enough of it is here.
 #. text in settingsnames.rs
 #. Import settings: the template a playlist's videos are named with (Download video, File names)
 	Playlist file names	Playlist file names
@@ -5592,9 +5595,6 @@
 #. text in debrid.rs
 #. Options → Accounts: a debrid account's state; {days} the days of premium left
 	premium, {days} days left	premium, {days} days left
-#. text in addonsdlg.rs
-#. Addons: a film's torrent is chosen: how to watch it
-	Press Download, then right-click it in the list and choose Preview to watch while it downloads.	Press Download, then right-click it in the list and choose Preview to watch while it downloads.
 #. text in the Options window
 #. Options → General: shown inside the shortcut recorder box while waiting for the user to press a 2-key or 3-key shortcut (#558)
 #. the trailing ... means it is still going on: keep it
@@ -7500,6 +7500,9 @@
 #. text in torrent downloads
 #. error when deleting a torrent added by an older MDM that saved no record of its files: they stay on the disk
 	The files were kept because this older download has no ownership record	The files were kept because this older download has no ownership record
+#. message or event log entry in the main window
+#. Addons: a film is downloading after Play; {percent} of the part needed to open it is here
+	The film opens once enough of it is here: {percent}%	The film opens once enough of it is here: {percent}%
 #. text in a dialog box
 #. {error} = an error message (keep the braces as they are)
 	The folder could not be created: {error}	The folder could not be created: {error}
