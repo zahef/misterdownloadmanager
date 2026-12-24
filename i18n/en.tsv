@@ -3977,7 +3977,7 @@
 #. Video helpers: MDM is asking the JavaScript runtimes on the computer (Node.js, Deno...) for their versions, to see which one yt-dlp can use
 #. the trailing ... means it is still going on: keep it
 	Looking for a JavaScript runtime on this computer...	Looking for a JavaScript runtime on this computer...
-#. text in the Add torrent window
+#. message or event log entry in the main window; text in the Add torrent window
 #. while a magnet link's file list is fetched, before any peer is found
 #. the trailing ... means it is still going on: keep it
 	Looking for peers...	Looking for peers...
@@ -5560,7 +5560,6 @@
 #. verb: plays the sound
 	Play	Play
 #. text in addonsdlg.rs
-#. Addons: a film's torrent is chosen: what the Play button does
 	Play downloads the film and opens it once enough of it is here.	Play downloads the film and opens it once enough of it is here.
 #. text in settingsnames.rs
 #. Import settings: the template a playlist's videos are named with (Download video, File names)
