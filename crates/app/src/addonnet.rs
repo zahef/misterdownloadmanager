@@ -1,0 +1,285 @@
+//! What addons' servers answer ([`crate::addons`]), fetched through MDM's own network settings:
+//! each request given up after [`WAIT`], so a slow or dead addon holds nobody up, and the answers
+//! that keep (manifests, catalogues, what is in an entry) kept in memory and on the disk. An
+//! addon that is down is answered for by its last kept answer.
+//!
+//! An addon's address may hold its user's own settings or key: the log names its host only.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime};
+
+/// How long one addon is waited for.
+pub const WAIT: Duration = Duration::from_secs(8);
+/// How long a kept answer is given without asking again.
+pub const MANIFEST: Duration = Duration::from_secs(24 * 3600);
+pub const CATALOG: Duration = Duration::from_secs(3600);
+pub const META: Duration = Duration::from_secs(6 * 3600);
+/// How old a kept answer may be when the addon doesn't answer; older ones are removed.
+const OLDEST: Duration = Duration::from_secs(30 * 24 * 3600);
+/// Answers kept in memory.
+const IN_MEMORY: usize = 64;
+
+/// Answers by their address, each with when it came.
+type Memory = HashMap<String, (SystemTime, Arc<Vec<u8>>)>;
+
+/// Kept answers: in memory, and as files in `dir`.
+struct Kept {
+    memory: Mutex<Memory>,
+    dir: Option<PathBuf>,
+}
+
+impl Kept {
+    fn new(dir: Option<PathBuf>) -> Kept {
+        if let Some(dir) = &dir {
+            sweep(dir);
+        }
+        Kept {
+            memory: Mutex::default(),
+            dir,
+        }
+    }
+
+    fn file(&self, url: &str) -> Option<PathBuf> {
+        use md5::Digest;
+        let name = md5::Md5::digest(url.as_bytes());
+        let name: String = name.iter().map(|b| format!("{b:02x}")).collect();
+        Some(self.dir.as_ref()?.join(format!("{name}.json")))
+    }
+
+    /// The answer kept for `url`, when it is no older than `most`.
+    fn get(&self, url: &str, most: Duration) -> Option<Vec<u8>> {
+        let young = |at: SystemTime| at.elapsed().unwrap_or_default() <= most;
+        if let Some((at, body)) = self.memory.lock().unwrap().get(url) {
+            return young(*at).then(|| body.to_vec());
+        }
+        let file = self.file(url)?;
+        let at = std::fs::metadata(&file).ok()?.modified().ok()?;
+        if !young(at) {
+            return None;
+        }
+        let body = std::fs::read(&file).ok()?;
+        // One cut short by a full disk or a crash isn't an answer.
+        if !is_json(&body) {
+            let _ = std::fs::remove_file(&file);
+            return None;
+        }
+        self.remember(url, at, &body);
+        Some(body)
+    }
+
+    fn put(&self, url: &str, body: &[u8]) {
+        self.remember(url, SystemTime::now(), body);
+        let Some(file) = self.file(url) else { return };
+        let saved = file
+            .parent()
+            .map_or(Ok(()), std::fs::create_dir_all)
+            .and_then(|()| std::fs::write(&file, body));
+        if let Err(e) = saved {
+            tracing::warn!("addons: an answer can't be kept on the disk: {e}");
+        }
+    }
+
+    fn remember(&self, url: &str, at: SystemTime, body: &[u8]) {
+        let mut all = self.memory.lock().unwrap();
+        if all.len() >= IN_MEMORY {
+            all.clear();
+        }
+        all.insert(url.to_owned(), (at, Arc::new(body.to_vec())));
+    }
+}
+
+/// Removes the answers too old to be given.
+fn sweep(dir: &Path) {
+    for f in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let old = f
+            .metadata()
+            .and_then(|m| m.modified())
+            .is_ok_and(|at| at.elapsed().unwrap_or_default() > OLDEST);
+        if old && f.path().extension().is_some_and(|e| e == "json") {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
+}
+
+fn is_json(body: &[u8]) -> bool {
+    serde_json::from_slice::<serde::de::IgnoredAny>(body).is_ok()
+}
+
+fn kept() -> &'static Kept {
+    static KEPT: std::sync::OnceLock<Kept> = std::sync::OnceLock::new();
+    KEPT.get_or_init(|| Kept::new(mdm_ipc::data_dir().map(|d| d.join("addon-cache"))))
+}
+
+fn host(url: &str) -> String {
+    let host = url::Url::parse(url).ok();
+    host.and_then(|u| u.host_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+/// What `url` answers. An answer that keeps (`keep`) is JSON, given from the kept
+/// one while that is younger, and from an older one when the addon fails.
+pub async fn get(url: &str, keep: Option<Duration>) -> Result<Vec<u8>, String> {
+    get_with(url, keep.map(|k| (k, kept())), WAIT).await
+}
+
+async fn get_with(
+    url: &str,
+    keep: Option<(Duration, &Kept)>,
+    wait: Duration,
+) -> Result<Vec<u8>, String> {
+    if let Some(body) = keep.and_then(|(most, k)| k.get(url, most)) {
+        return Ok(body);
+    }
+    let started = std::time::Instant::now();
+    let res = ask(url, wait).await.and_then(|body| {
+        if keep.is_some() && !is_json(&body) {
+            return Err(crate::i18n::t("The addon's answer can't be read.").to_owned());
+        }
+        Ok(body)
+    });
+    let ms = started.elapsed().as_millis() as u64;
+    match (&res, keep) {
+        (Ok(body), _) => {
+            tracing::debug!(host = host(url), ms, bytes = body.len(), "addons: answered");
+            if let Some((_, k)) = keep {
+                k.put(url, body);
+            }
+        }
+        (Err(e), Some((_, k))) => {
+            let old = k.get(url, OLDEST);
+            let old_used = old.is_some();
+            tracing::warn!(host = host(url), ms, old_used, "addons: failed: {e}");
+            if let Some(old) = old {
+                return Ok(old);
+            }
+        }
+        (Err(e), None) => tracing::warn!(host = host(url), ms, "addons: failed: {e}"),
+    }
+    res
+}
+
+async fn ask(url: &str, wait: Duration) -> Result<Vec<u8>, String> {
+    let url = url::Url::parse(url).map_err(|e| e.to_string())?;
+    let mut opts = crate::settings::own_net();
+    // Someone waits: a server that errs is asked once more, not until the time is up.
+    opts.max_retries = 1;
+    let remote = crate::torrents::Remote {
+        url,
+        parts: crate::app::RequestParts {
+            headers: Default::default(),
+            opts,
+        },
+    };
+    crate::torrents::fetch_within(remote, crate::search::MAX_ANSWER, wait)
+        .await?
+        .ok_or_else(|| crate::i18n::t("too large an answer to read").to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn an_answer_is_kept_in_memory_and_on_the_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let k = Kept::new(Some(dir.path().join("c")));
+        let hour = Duration::from_secs(3600);
+        assert_eq!(k.get("https://a.example/1", hour), None);
+        k.put("https://a.example/1", b"{}");
+        assert_eq!(k.get("https://a.example/1", hour).unwrap(), b"{}");
+        // The next start reads it from the disk; another address isn't it.
+        let k = Kept::new(k.dir);
+        assert_eq!(k.get("https://a.example/1", hour).unwrap(), b"{}");
+        assert_eq!(k.get("https://a.example/2", hour), None);
+        // One cut short is no answer, and goes.
+        let k = Kept::new(k.dir);
+        let file = k.file("https://a.example/1").unwrap();
+        std::fs::write(&file, b"{\"metas\":[").unwrap();
+        assert_eq!(k.get("https://a.example/1", hour), None);
+        assert!(!file.exists());
+        // Too old for its use, then too old to be there at all.
+        k.put("https://a.example/3", b"[]");
+        let file = k.file("https://a.example/3").unwrap();
+        let age = |by: Duration| {
+            let f = std::fs::File::options().write(true).open(&file).unwrap();
+            f.set_modified(SystemTime::now() - by).unwrap();
+        };
+        age(2 * hour);
+        let k = Kept::new(k.dir);
+        assert_eq!(k.get("https://a.example/3", hour), None);
+        assert_eq!(k.get("https://a.example/3", OLDEST).unwrap(), b"[]");
+        age(2 * OLDEST);
+        Kept::new(k.dir);
+        assert!(!file.exists());
+    }
+
+    /// A server that answers the first `good` requests, then fails; `/slow` never answers.
+    fn server(good: usize) -> (String, Arc<AtomicUsize>) {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = format!("http://{}", l.local_addr().unwrap());
+        let asked = Arc::new(AtomicUsize::new(0));
+        let n = asked.clone();
+        std::thread::spawn(move || {
+            for s in l.incoming().flatten() {
+                let n = n.clone();
+                std::thread::spawn(move || {
+                    let mut s = s;
+                    let mut head = [0u8; 4096];
+                    let got = s.read(&mut head).unwrap_or(0);
+                    let head = String::from_utf8_lossy(&head[..got]).into_owned();
+                    if head.starts_with("GET /slow") {
+                        std::thread::sleep(Duration::from_secs(20));
+                        return;
+                    }
+                    let up = n.fetch_add(1, Ordering::SeqCst) < good;
+                    let (status, body) = if up {
+                        ("200 OK", r#"{"a":1}"#)
+                    } else {
+                        ("404 Not Found", "gone")
+                    };
+                    let _ = write!(
+                        s,
+                        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                });
+            }
+        });
+        (at, asked)
+    }
+
+    #[test]
+    fn a_dead_addon_is_answered_for_and_a_slow_one_given_up() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let k = Kept::new(Some(dir.path().to_owned()));
+        let (at, asked) = server(1);
+        let url = format!("{at}/catalog.json");
+        let ten = Duration::from_secs(10);
+        let hour = Duration::from_secs(3600);
+        rt.block_on(async {
+            let one = get_with(&url, Some((hour, &k)), ten).await;
+            assert_eq!(one.unwrap(), br#"{"a":1}"#);
+            let after = asked.load(Ordering::SeqCst);
+            assert!(get_with(&url, Some((hour, &k)), ten).await.is_ok());
+            assert_eq!(asked.load(Ordering::SeqCst), after, "the kept one");
+            // No longer young, and the server fails now: the old answer all the same.
+            let none = Duration::ZERO;
+            assert!(get_with(&url, Some((none, &k)), ten).await.is_ok());
+            assert!(asked.load(Ordering::SeqCst) > after);
+            assert!(get_with(&url, None, ten).await.is_err());
+
+            // Two slow ones side by side are given up in the time of one.
+            let slow = format!("{at}/slow");
+            let started = std::time::Instant::now();
+            let second = Duration::from_secs(1);
+            let (a, b) = tokio::join!(get_with(&slow, None, second), get_with(&slow, None, second));
+            assert!(a.is_err() && b.is_err());
+            assert!(started.elapsed() < Duration::from_secs(6));
+        });
+    }
+}

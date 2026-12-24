@@ -1,7 +1,9 @@
 //! Mister Download Manager's app as a library: `main.rs` is the desktop program that runs it.
 
+mod addonnet;
 mod addons;
 mod addonsdlg;
+mod addonstreams;
 mod app;
 mod archtest;
 mod batch;
@@ -139,6 +141,7 @@ mod tray;
 mod traypanel;
 // Mini mode (#2689): a small window of the running downloads, beside the hidden main window.
 mod minimode;
+mod player;
 // Android's platform calls (re-exported by unix.rs), also built here for their tests.
 #[cfg(any(target_os = "android", feature = "android-core"))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]

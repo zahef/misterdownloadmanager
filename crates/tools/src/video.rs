@@ -796,10 +796,17 @@ fn finish_external_subs(
             &ext_subs.browser,
             &by.engine.opts,
         )) else {
+            note(progress, "A chosen subtitle couldn't be fetched".into());
             continue;
         };
         let tag = sanitize_sub_tag(sub, idx);
-        let ext = normalized_sub_ext(sub.ext.as_deref().unwrap_or(""));
+        // Known by what it holds, and UTF-8 (which ffmpeg and players expect); a format not read
+        // here (TTML) stays as it came.
+        let lang = sub.lang.as_deref().unwrap_or_default();
+        let (bytes, ext) = match crate::subtext::read(&bytes, lang) {
+            Some(s) => (s.text.into_bytes(), s.ext),
+            None => (bytes, normalized_sub_ext(sub.ext.as_deref().unwrap_or(""))),
+        };
         let raw_path = free_sub_path(dir, &stem, &tag, ext, idx);
         if std::fs::write(&raw_path, &bytes).is_err() {
             continue;

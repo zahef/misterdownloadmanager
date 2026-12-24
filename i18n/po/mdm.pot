@@ -657,6 +657,15 @@ msgid_plural "{n} sites saved to the file."
 msgstr[0] ""
 msgstr[1] ""
 
+#. count in addonsdlg.rs
+#. Addons: streams an addon gave that are torrents; MDM takes torrents only from the public domain films' addon
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} torrent left out: only public domain films' are used."
+msgid_plural "{n} torrents left out: only public domain films' are used."
+msgstr[0] ""
+msgstr[1] ""
+
 #. count in the main window
 #. event log entry: trackers were added to the torrent
 #. {n} = a number (keep the braces as they are)
@@ -1286,7 +1295,8 @@ msgstr ""
 msgid "Ad blocking starts soon"
 msgstr ""
 
-#. text in batchphone.rs; text in phoneoptions.rs; text in remote.rs
+#. button in addonsdlg.rs; text in batchphone.rs; text in phoneoptions.rs; text in remote.rs
+#. Addons: the button that adds the addon whose link is in the box
 #. the phone's Batch download: its button while the pattern makes no file
 #. verb: a form's button that adds what it was filled with
 #. remote control page (on a phone): button: add the download
@@ -1366,6 +1376,10 @@ msgstr ""
 #. window title in the Options window; text in phoneoptions.rs; text in phonesettings.rs
 #. window title: adding a debrid service account (Real-Debrid…)
 msgid "Add an account"
+msgstr ""
+
+#. text in addonsdlg.rs
+msgid "Add an addon that has subtitles first (Back, then paste its link)."
 msgstr ""
 
 #. text in phoneoptions.rs
@@ -1547,6 +1561,11 @@ msgstr ""
 msgid "Add trackers..."
 msgstr ""
 
+#. text in addonsdlg.rs
+#. Addons: asked before the addons read from a link or a file are added
+msgid "Add what is listed here?"
+msgstr ""
+
 #. text in playlistdlg.rs; text in playlistphone.rs
 #. asked before a playlist adds many downloads at once; {n} is how many
 #. {n} = a number (keep the braces as they are)
@@ -1598,6 +1617,15 @@ msgstr ""
 #. text in preview.rs
 #. label in the preview pane: when the download was added to the list
 msgid "Added:"
+msgstr ""
+
+#. window title in addonsdlg.rs; message or event log entry in the main window
+#. the Addons window's title
+msgid "Addons"
+msgstr ""
+
+#. item in the Categories tree in addons.rs
+msgid "addons"
 msgstr ""
 
 #. text in the Batch download window; text in batchphone.rs; text in a dialog box; label in the Options window; text in the Options window; text in phoneoptions.rs; text in a download's progress window
@@ -1732,6 +1760,16 @@ msgstr ""
 
 #. message or event log entry in the main window; text in the Options window; text in settingsio.rs; text in standard windows
 msgid "All files"
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons: a catalogue's genres: every one of them
+msgid "All genres"
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons, Find subtitles: subtitles in every language
+msgid "All languages"
 msgstr ""
 
 #. text in galleryphone.rs
@@ -2159,6 +2197,11 @@ msgstr ""
 #. message or event log entry in the main window
 #. event log entry: the torrent's trackers were asked for peers again (Reannounce)
 msgid "Asked the trackers for peers again"
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons: an addon's server is being asked
+msgid "Asking the addon"
 msgstr ""
 
 #. text in the Options window; text in phoneoptions.rs
@@ -2630,6 +2673,15 @@ msgstr ""
 msgid "Capture downloads from the following browsers:"
 msgstr ""
 
+#. item in the Categories tree in addons.rs
+msgid "catalogs"
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons: what an addon has: lists of titles
+msgid "Catalogues"
+msgstr ""
+
 #. text in extension.rs
 #. the headline of the window that offers the browser extension
 msgid "Catch downloads from your browser"
@@ -2752,6 +2804,11 @@ msgstr ""
 #. text in playlistdlg.rs
 #. a field of a playlist's file name template: the video's channel or uploader
 msgid "Channel"
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons: what an addon has: video channels
+msgid "Channels"
 msgstr ""
 
 #. text in startcheck.rs
@@ -4531,6 +4588,11 @@ msgstr ""
 msgid "Event"
 msgstr ""
 
+#. text in addonsdlg.rs
+#. Addons: in the list of catalogues: a search of every addon's
+msgid "Every addon"
+msgstr ""
+
 #. text in the Options window
 #. Options → Remote → aria2 RPC, at the bottom: what programs can and can't do
 msgid "Every call needs the secret. Programs can add, pause and remove downloads and see the list; they never run anything on this computer."
@@ -4687,6 +4749,10 @@ msgstr ""
 
 #. text in categories.rs
 msgid "Extensions separated by spaces, for example MP4 MKV R0*"
+msgstr ""
+
+#. item in the Categories tree in addons.rs
+msgid "extra"
 msgstr ""
 
 #. button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); text in phonedl.rs
@@ -5387,6 +5453,14 @@ msgstr ""
 msgid "General"
 msgstr ""
 
+#. item in the Categories tree in addons.rs
+msgid "genre"
+msgstr ""
+
+#. item in the Categories tree in addons.rs
+msgid "genres"
+msgstr ""
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Georgia"
@@ -5732,6 +5806,10 @@ msgstr ""
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Iceland"
+msgstr ""
+
+#. item in the Categories tree in addons.rs
+msgid "idPrefixes"
 msgstr ""
 
 #. text in the Options window; text in settingsnames.rs
@@ -6278,6 +6356,11 @@ msgstr ""
 msgid "Its sizes don't add up (the parts it lists don't match the data in it), so it isn't imported."
 msgstr ""
 
+#. message or event log entry in the main window
+#. a download's log: the subtitle chosen with it couldn't be fetched; {why} = the error
+msgid "Its subtitle couldn't be saved: {why}"
+msgstr ""
+
 #. text in searchdlg.rs
 #. torrent search, adding a source: what a Torznab source is
 msgid "Jackett and Prowlarr give a Torznab address for each site they search; it brings seeds, peers and covers."
@@ -6636,6 +6719,11 @@ msgstr ""
 msgid "Link grabber"
 msgstr ""
 
+#. text in addonsdlg.rs
+#. Addons: the label of the box an addon's link is pasted in
+msgid "Link:"
+msgstr ""
+
 #. text in the Link grabber window
 #. Link grabber's first tab: the list of links to tick
 #. what a screen reader calls Link grabber's list
@@ -6651,6 +6739,11 @@ msgstr ""
 #. text in phonebrowser.rs
 #. the phone's browser: a button in the tab switcher, show the tabs as a list
 msgid "List"
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons: the kinds of file that can be chosen
+msgid "List of addons"
 msgstr ""
 
 #. text in a dialog box
@@ -6763,7 +6856,7 @@ msgstr ""
 msgid "Looking for a JavaScript runtime on this computer..."
 msgstr ""
 
-#. text in the Add torrent window
+#. message or event log entry in the main window; text in the Add torrent window
 #. while a magnet link's file list is fetched, before any peer is found
 #. the trailing ... means it is still going on: keep it
 msgid "Looking for peers..."
@@ -7254,6 +7347,10 @@ msgstr ""
 #. text in softgl.rs
 #. the software renderer's window, once Mesa's llvmpipe is downloaded and checked
 msgid "Mesa's software renderer is installed. MDM draws with it from its next start."
+msgstr ""
+
+#. item in the Categories tree in addons.rs
+msgid "metas"
 msgstr ""
 
 #. text in countries.rs
@@ -7915,8 +8012,37 @@ msgstr ""
 msgid "No accounts yet"
 msgstr ""
 
+#. text in addonsdlg.rs
+#. Addons: Search all with no addon whose catalogues can be searched
+msgid "No addon here has a catalogue that can be searched."
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons: the chosen film or episode: none of the addons added supplies streams for it
+msgid "No addon here has streams for it. Add one that does."
+msgstr ""
+
+#. text in addonsdlg.rs
+msgid "No addon here lists its videos. For films and series, add Cinemeta: v3-cinemeta.strem.io"
+msgstr ""
+
+#. text in addons.rs
+#. Addons: the file chosen holds no addon's link
+msgid "No addon links were found in that file."
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons: the list before any addon was added
+msgid "No addons yet. Paste an addon's link above and press Add."
+msgstr ""
+
 #. text in a dialog box
 msgid "No addresses yet"
+msgstr ""
+
+#. text in torrent downloads
+#. a web service (an addon's server) was given up: it took too long
+msgid "no answer in time"
 msgstr ""
 
 #. text in the Options window
@@ -7948,7 +8074,8 @@ msgstr ""
 msgid "No certificates allowed"
 msgstr ""
 
-#. text in torrent downloads
+#. text in addons.rs; text in player.rs; text in torrent downloads
+#. MDM has no folder for its data
 #. an error: the app has no folder for its own data
 msgid "no data folder"
 msgstr ""
@@ -8176,6 +8303,15 @@ msgstr ""
 #. text in the Options window
 #. Site rules window: the title in the empty list of rules
 msgid "No site rules yet"
+msgstr ""
+
+#. text in addonsdlg.rs
+msgid "No streams were found for it."
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons: beside a stream: no subtitle goes with it
+msgid "No subtitles"
 msgstr ""
 
 #. text in the Options window
@@ -8502,6 +8638,11 @@ msgstr ""
 msgid "Nothing finished yet"
 msgstr ""
 
+#. text in addonsdlg.rs
+#. Addons: a catalogue or a search that gave nothing
+msgid "Nothing found."
+msgstr ""
+
 #. text in searchdlg.rs
 #. torrent search: a search that found nothing
 msgid "Nothing found. Try other words, or tick more sources under Search in."
@@ -8592,6 +8733,11 @@ msgstr ""
 #. Options → Sites Logins → Cookies for video sites: don't read any browser's cookies (the default)
 #. Import settings: an on/off setting's value: off
 msgid "Off"
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons: an addon that is turned off
+msgid "off"
 msgstr ""
 
 #. text in the Add torrent window
@@ -9021,6 +9167,10 @@ msgstr ""
 msgid "Options"
 msgstr ""
 
+#. item in the Categories tree in addons.rs
+msgid "options"
+msgstr ""
+
 #. text in a download's progress window
 #. tab title: what happens when the download finishes
 msgid "Options on completion"
@@ -9374,6 +9524,10 @@ msgstr ""
 #. button in the Options window
 #. verb: plays the sound
 msgid "Play"
+msgstr ""
+
+#. text in addonsdlg.rs
+msgid "Play downloads the film and opens it once enough of it is here."
 msgstr ""
 
 #. text in settingsnames.rs
@@ -10051,6 +10205,10 @@ msgstr ""
 msgid "Reset statistics..."
 msgstr ""
 
+#. item in the Categories tree in addons.rs
+msgid "resources"
+msgstr ""
+
 #. text in crashui.rs
 #. crash report window button: start MDM again
 msgid "Restart MDM"
@@ -10323,7 +10481,8 @@ msgstr ""
 msgid "Save to:"
 msgstr ""
 
-#. text in a download's progress window
+#. text in addonsdlg.rs; text in a download's progress window
+#. Addons: a subtitle was saved ("Saved: Film.eng.srt")
 #. status shown in green beside the Rename box once the new name is saved
 msgid "Saved"
 msgstr ""
@@ -10373,7 +10532,7 @@ msgstr ""
 msgid "Script address"
 msgstr ""
 
-#. button in searchdlg.rs
+#. button in addonsdlg.rs; button in searchdlg.rs
 #. torrent search: the button that asks the sources
 msgid "Search"
 msgstr ""
@@ -10404,6 +10563,11 @@ msgstr ""
 #. text in phonebrowser.rs
 #. the phone's browser: the address bar's hint
 msgid "Search or type an address"
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons, Find subtitles: before a search; what is sent, and to whom
+msgid "Search sends the title to Stremio's list of titles. Your addons get its number and the file's name, size and hash."
 msgstr ""
 
 #. text in filetreeview.rs; text in langpick.rs
@@ -10597,6 +10761,10 @@ msgstr ""
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Serbia"
+msgstr ""
+
+#. checkbox in addonsdlg.rs
+msgid "Series"
 msgstr ""
 
 #. text in a dialog box; text in the Options window; text in phoneoptions.rs; text in a download's progress window
@@ -11733,6 +11901,15 @@ msgstr ""
 msgid "Straight into the archive's folder"
 msgstr ""
 
+#. text in addonsdlg.rs
+#. Addons: what an addon has: where a film or an episode can be played or downloaded from
+msgid "Streams"
+msgstr ""
+
+#. item in the Categories tree in addons.rs; item in the Categories tree in addonstreams.rs
+msgid "streams"
+msgstr ""
+
 #. text in the Scheduler window
 #. Sunday, as short as a calendar's column head (two letters in English)
 msgid "Su"
@@ -11743,15 +11920,26 @@ msgstr ""
 msgid "Subfolder levels read"
 msgstr ""
 
+#. message or event log entry in the main window
+#. a download's log: the subtitle chosen with it is saved beside it; {name} = the file's name
+#. {name} = a file name (keep the braces as they are)
+msgid "Subtitle saved: {name}"
+msgstr ""
+
 #. text in videolookup.rs
 #. fallback label in the video subtitle list when a captured track has no name or language ({n} = 1, 2…, {ext} = VTT, SRT…)
 #. {n} = a number (keep the braces as they are)
 msgid "Subtitle {n} ({ext})"
 msgstr ""
 
-#. text in settingsnames.rs; text in the Download video window; text in videophone.rs
+#. text in addonsdlg.rs; text in settingsnames.rs; text in the Download video window; text in videophone.rs
+#. Addons: what an addon has
 #. label before the list of a video's subtitle languages
 msgid "Subtitles"
+msgstr ""
+
+#. item in the Categories tree in addons.rs; item in the Categories tree in addonstreams.rs
+msgid "subtitles"
 msgstr ""
 
 #. text in the download list (sizes, speeds, status)
@@ -11990,6 +12178,11 @@ msgstr ""
 msgid "Thailand"
 msgstr ""
 
+#. text in addonsdlg.rs
+#. Addons: the file chosen is too large to be a list of addons
+msgid "That file is too large to be a list of addons."
+msgstr ""
+
 #. text in the Batch download window
 #. why Batch download's OK is greyed
 msgid "That is more than 100,000 files: make the range smaller"
@@ -12005,6 +12198,11 @@ msgstr ""
 msgid "That isn't 7-Zip's command line program (7z.exe)."
 msgstr ""
 
+#. text in addons.rs; text in player.rs
+#. Addons: the link typed isn't a web address
+msgid "That isn't an addon's link."
+msgstr ""
+
 #. message or event log entry in the main window
 #. error in the Refresh download address window when a video download gets a link that is neither its stream's new address nor its page
 msgid "That link is not this video's stream or page."
@@ -12013,6 +12211,11 @@ msgstr ""
 #. text in the Refresh download address window
 #. error in the Refresh download address window when the new link leads to an HTML page
 msgid "That link leads to a web page, not the file."
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons: the page given doesn't name its addon's address
+msgid "That page doesn't give the addon's link."
 msgstr ""
 
 #. text in the Download video window
@@ -12029,6 +12232,15 @@ msgstr ""
 #. text in torrent downloads
 #. an error: the copy of the .torrent file the app keeps is missing
 msgid "the .torrent file kept for it is gone"
+msgstr ""
+
+#. text in addonnet.rs; text in addons.rs
+msgid "The addon's answer can't be read."
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons: what may be pasted as an addon's link
+msgid "The addon's link, or its page on stremio-addons.net. Add only addons you trust."
 msgstr ""
 
 #. text in a download's Properties window
@@ -12545,6 +12757,11 @@ msgstr ""
 msgid "The files were kept because this older download has no ownership record"
 msgstr ""
 
+#. message or event log entry in the main window
+#. Addons: a film is downloading after Play; {percent} of the part needed to open it is here
+msgid "The film opens once enough of it is here: {percent}%"
+msgstr ""
+
 #. text in a dialog box
 #. {error} = an error message (keep the braces as they are)
 msgid "The folder could not be created: {error}"
@@ -12967,6 +13184,11 @@ msgstr ""
 msgid "The statistics were reset."
 msgstr ""
 
+#. text in addons.rs
+#. Addons: the subtitle's link gave a web page or nothing
+msgid "The subtitle's link didn't give a subtitle."
+msgstr ""
+
 #. text in crashui.rs
 #. crash report window: the symbols couldn't be downloaded; the report still works
 msgid "The symbols couldn't be fetched: some lines of the report show addresses instead of names (the developers can still read them)."
@@ -13125,6 +13347,11 @@ msgstr ""
 msgid "Then resume the downloads that failed."
 msgstr ""
 
+#. text in addons.rs
+#. Addons: a hundred subtitles of that name are beside the video already
+msgid "There are too many subtitles beside that video already."
+msgstr ""
+
 #. text in categories.rs
 msgid "There is already a category with this name"
 msgstr ""
@@ -13132,6 +13359,11 @@ msgstr ""
 #. text in the Scheduler window
 #. why OK is greyed when naming a new queue
 msgid "There is already a queue with this name"
+msgstr ""
+
+#. text in addons.rs
+#. Addons: the address given answers, but not as an addon
+msgid "There is no addon at that link."
 msgstr ""
 
 #. message or event log entry in the main window
@@ -13189,6 +13421,11 @@ msgstr ""
 #. text in errors.rs
 #. error when opening a .torrent file whose piece size or list of pieces doesn't fit its files (damaged, or made wrong); it isn't added
 msgid "this .torrent file is damaged: its pieces don't match its files"
+msgstr ""
+
+#. text in addons.rs
+#. Addons: an addon refused: it has nothing of what MDM asks addons for
+msgid "This addon has no catalogues, streams or subtitles for MDM to use."
 msgstr ""
 
 #. text in search.rs
@@ -13302,6 +13539,11 @@ msgstr ""
 #. {error} is why, in English (a file that isn't a theme or a colour scheme, a colour missing)
 #. {error} = an error message (keep the braces as they are)
 msgid "This file can't be used as a theme: {error}"
+msgstr ""
+
+#. text in addons.rs
+#. Addons: the file chosen is one addon's own description (manifest.json), which doesn't say where the addon is
+msgid "This file describes an addon but doesn't say its address. Paste the addon's link instead."
 msgstr ""
 
 #. text in errors.rs
@@ -13517,6 +13759,11 @@ msgstr ""
 msgid "This site's certificate isn't valid. The page wasn't loaded."
 msgstr ""
 
+#. text in player.rs
+#. Addons: Play on a stream whose server wants request headers of its own, and no player here can send them; {players} = program names
+msgid "This stream's server wants headers the player here can't send. Install {players}, or download it."
+msgstr ""
+
 #. text in a download's progress window
 msgid "This system has no dial-up connections to hang up"
 msgstr ""
@@ -13526,7 +13773,7 @@ msgstr ""
 msgid "this torrent has a file name that isn't safe to write, so it wasn't added: {name}"
 msgstr ""
 
-#. text in the Add torrent window
+#. message or event log entry in the main window; text in the Add torrent window
 msgid "This torrent is already in the download list"
 msgstr ""
 
@@ -13706,6 +13953,11 @@ msgstr ""
 msgid "Title"
 msgstr ""
 
+#. text in addonsdlg.rs
+#. Addons, Find subtitles: the film's or series' title
+msgid "Title:"
+msgstr ""
+
 #. text in videophone.rs
 #. the phone's Download video page, Only a part: where the part ends
 msgid "To"
@@ -13772,7 +14024,7 @@ msgstr ""
 msgid "Tonga"
 msgstr ""
 
-#. message or event log entry in the main window
+#. text in addonnet.rs; message or event log entry in the main window
 #. torrent search: an answer too large to read
 msgid "too large an answer to read"
 msgstr ""
@@ -13905,6 +14157,10 @@ msgstr ""
 #. Add trackers: above the box; {name} is the torrent's name
 #. {name} = a file name (keep the braces as they are)
 msgid "Trackers to add to {name}, one address a line:"
+msgstr ""
+
+#. text in addons.rs
+msgid "Trailer"
 msgstr ""
 
 #. text in phone.rs; text in phonetorrent.rs; text in a download's progress window
@@ -14116,6 +14372,11 @@ msgstr ""
 msgid "Type the queue's name"
 msgstr ""
 
+#. text in addonsdlg.rs
+#. Addons: Find subtitles for a series without its season and episode
+msgid "Type the season and the episode."
+msgstr ""
+
 #. text in the Download video window
 #. why Download Now is greyed in Download video: a Part box holds something that isn't a time
 msgid "Type the times as 1:30 or 1:02:03"
@@ -14132,6 +14393,11 @@ msgstr ""
 msgid "Type what to find, and tick at least one place to look"
 msgstr ""
 
+#. text in addonsdlg.rs
+#. Addons: a catalogue that only answers a search
+msgid "Type what to look for and press Search."
+msgstr ""
+
 #. text in searchdlg.rs
 #. torrent search: what to do before anything is searched
 msgid "Type what you are looking for and press Search."
@@ -14139,6 +14405,10 @@ msgstr ""
 
 #. text in a download's Properties window
 msgid "Type:"
+msgstr ""
+
+#. item in the Categories tree in addons.rs
+msgid "types"
 msgstr ""
 
 #. text in countries.rs
@@ -14211,7 +14481,8 @@ msgstr ""
 msgid "United States Minor Outlying Islands"
 msgstr ""
 
-#. text in phone.rs; text in phonebrowser.rs; text in a download's Properties window
+#. text in addonsdlg.rs; text in phone.rs; text in phonebrowser.rs; text in a download's Properties window
+#. Addons: a subtitle whose language isn't said
 #. the phone's Home page: the storage's free space could not be read
 #. the phone's browser, the lock's sheet: a value that couldn't be read
 #. the web page is not known
@@ -14683,6 +14954,10 @@ msgstr ""
 #. what a screen reader calls the list of a playlist's videos
 #. Statistics window: a kind of download: videos from a page (yt-dlp)
 msgid "Videos"
+msgstr ""
+
+#. item in the Categories tree in addons.rs
+msgid "videos"
 msgstr ""
 
 #. group box title in the Options window; text in settingsnames.rs
@@ -18263,6 +18538,14 @@ msgid "Add trackers..."
 msgstr ""
 
 #. menu command in the main window
+#. Tasks menu: the Addons window (web services added by link: channels, catalogues, subtitles)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "Add&ons..."
+msgstr ""
+
+#. menu command in the main window
 #. View → Theme: a style theme's name (GNOME's look, the Linux desktop), a name: keep "Adwaita" as written
 msgctxt "menu"
 msgid "Adwaita"
@@ -18558,6 +18841,13 @@ msgstr ""
 #. menu command in the main window
 msgctxt "menu"
 msgid "Find Next (F3)"
+msgstr ""
+
+#. menu command in the main window
+#. right-click menu of a finished video: finds subtitles for it with the addons added
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "Find subtitles..."
 msgstr ""
 
 #. menu command in the main window

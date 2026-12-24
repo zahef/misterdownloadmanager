@@ -284,6 +284,10 @@
 #. count in the Options window
 #. {n} = a number (keep the braces as they are)
 @plural	{n} site saved to the file.|{n} sites saved to the file.	{n} site saved to the file.|{n} sites saved to the file.
+#. count in addonsdlg.rs
+#. Addons: streams an addon gave that are torrents; MDM takes torrents only from the public domain films' addon
+#. {n} = a number (keep the braces as they are)
+@plural	{n} torrent left out: only public domain films' are used.|{n} torrents left out: only public domain films' are used.	{n} torrent left out: only public domain films' are used.|{n} torrents left out: only public domain films' are used.
 #. count in the main window
 #. event log entry: trackers were added to the torrent
 #. {n} = a number (keep the braces as they are)
@@ -843,7 +847,7 @@
 #. text in preview.rs
 #. label in the preview pane: when the download was added to the list
 	Added:	Added:
-#. window title in addonsdlg.rs
+#. window title in addonsdlg.rs; message or event log entry in the main window
 #. the Addons window's title
 	Addons	Addons
 #. item in the Categories tree in addons.rs
@@ -2626,6 +2630,9 @@
 	Ethiopia	Ethiopia
 #. text in the Options window
 	Event	Event
+#. text in addonsdlg.rs
+#. Addons: in the list of catalogues: a search of every addon's
+	Every addon	Every addon
 #. text in the Options window
 #. Options → Remote → aria2 RPC, at the bottom: what programs can and can't do
 	Every call needs the secret. Programs can add, pause and remove downloads and see the list; they never run anything on this computer.	Every call needs the secret. Programs can add, pause and remove downloads and see the list; they never run anything on this computer.
@@ -3139,6 +3146,8 @@
 #. Torrent settings: tab title: what opens magnet links and .torrent files, and a watched folder
 	General	General
 #. item in the Categories tree in addons.rs
+	genre	genre
+#. item in the Categories tree in addons.rs
 	genres	genres
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -3351,6 +3360,8 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Iceland	Iceland
+#. item in the Categories tree in addons.rs
+	idPrefixes	idPrefixes
 #. text in the Options window; text in settingsnames.rs
 	If a duplicate download link is added:	If a duplicate download link is added:
 #. text in the Options window
@@ -3677,9 +3688,9 @@
 #. text in partpack.rs
 #. Import unfinished download refuses the file: the parts it lists don't match its data (outside the file, overlapping, or more or less data than they say)
 	Its sizes don't add up (the parts it lists don't match the data in it), so it isn't imported.	Its sizes don't add up (the parts it lists don't match the data in it), so it isn't imported.
-#. text in addonsdlg.rs
-#. Addons: beside what an addon has, when it also supplies streams, which MDM doesn't use
-	its streams aren't used	its streams aren't used
+#. message or event log entry in the main window
+#. a download's log: the subtitle chosen with it couldn't be fetched; {why} = the error
+	Its subtitle couldn't be saved: {why}	Its subtitle couldn't be saved: {why}
 #. text in searchdlg.rs
 #. torrent search, adding a source: what a Torznab source is
 	Jackett and Prowlarr give a Torznab address for each site they search; it brings seeds, peers and covers.	Jackett and Prowlarr give a Torznab address for each site they search; it brings seeds, peers and covers.
@@ -4671,6 +4682,14 @@
 #. text in the Options window; text in phoneoptions.rs
 #. Options → Accounts: the title in the empty list of debrid service accounts
 	No accounts yet	No accounts yet
+#. text in addonsdlg.rs
+#. Addons: Search all with no addon whose catalogues can be searched
+	No addon here has a catalogue that can be searched.	No addon here has a catalogue that can be searched.
+#. text in addonsdlg.rs
+#. Addons: the chosen film or episode: none of the addons added supplies streams for it
+	No addon here has streams for it. Add one that does.	No addon here has streams for it. Add one that does.
+#. text in addonsdlg.rs
+	No addon here lists its videos. For films and series, add Cinemeta: v3-cinemeta.strem.io	No addon here lists its videos. For films and series, add Cinemeta: v3-cinemeta.strem.io
 #. text in addons.rs
 #. Addons: the file chosen holds no addon's link
 	No addon links were found in that file.	No addon links were found in that file.
@@ -4679,6 +4698,9 @@
 	No addons yet. Paste an addon's link above and press Add.	No addons yet. Paste an addon's link above and press Add.
 #. text in a dialog box
 	No addresses yet	No addresses yet
+#. text in torrent downloads
+#. a web service (an addon's server) was given up: it took too long
+	no answer in time	no answer in time
 #. text in the Options window
 #. Options → Proxy / Socks: Test got no answer in time
 	No answer within 20 seconds.	No answer within 20 seconds.
@@ -4696,7 +4718,7 @@
 #. text in phoneoptions.rs
 #. the phone's Settings → Allowed certificates: the list is empty
 	No certificates allowed	No certificates allowed
-#. text in addons.rs; text in torrent downloads
+#. text in addons.rs; text in player.rs; text in torrent downloads
 #. MDM has no folder for its data
 #. an error: the app has no folder for its own data
 	no data folder	no data folder
@@ -4833,6 +4855,11 @@
 #. text in the Options window
 #. Site rules window: the title in the empty list of rules
 	No site rules yet	No site rules yet
+#. text in addonsdlg.rs
+	No streams were found for it.	No streams were found for it.
+#. text in addonsdlg.rs
+#. Addons: beside a stream: no subtitle goes with it
+	No subtitles	No subtitles
 #. text in the Options window
 #. Options → Accounts: no system keyring/keychain answered (none runs, e.g. a desktop without one), so the sign-ins stay in MDM's settings folder, which only the user's account may read
 	No system keyring answered, so sign-ins and passwords are kept in MDM's settings, which only you can read.	No system keyring answered, so sign-ins and passwords are kept in MDM's settings, which only you can read.
@@ -6194,7 +6221,7 @@
 	Search or type an address	Search or type an address
 #. text in addonsdlg.rs
 #. Addons, Find subtitles: before a search; what is sent, and to whom
-	Search sends the title to Stremio's list of titles, then its number to your addons.	Search sends the title to Stremio's list of titles, then its number to your addons.
+	Search sends the title to Stremio's list of titles. Your addons get its number and the file's name, size and hash.	Search sends the title to Stremio's list of titles. Your addons get its number and the file's name, size and hash.
 #. text in filetreeview.rs; text in langpick.rs
 #. the label before a search box
 	Search:	Search:
@@ -6992,7 +7019,10 @@
 #. text in the Options window; text in phoneoptions.rs
 #. Options → Archives: where extracted files go
 	Straight into the archive's folder	Straight into the archive's folder
-#. item in the Categories tree in addons.rs
+#. text in addonsdlg.rs
+#. Addons: what an addon has: where a film or an episode can be played or downloaded from
+	Streams	Streams
+#. item in the Categories tree in addons.rs; item in the Categories tree in addonstreams.rs
 	streams	streams
 #. text in the Scheduler window
 #. Sunday, as short as a calendar's column head (two letters in English)
@@ -7000,6 +7030,10 @@
 #. text in settingsnames.rs
 #. Import settings: Link grabber: how many levels of subfolders a folder given to it is read into
 	Subfolder levels read	Subfolder levels read
+#. message or event log entry in the main window
+#. a download's log: the subtitle chosen with it is saved beside it; {name} = the file's name
+#. {name} = a file name (keep the braces as they are)
+	Subtitle saved: {name}	Subtitle saved: {name}
 #. text in videolookup.rs
 #. fallback label in the video subtitle list when a captured track has no name or language ({n} = 1, 2…, {ext} = VTT, SRT…)
 #. {n} = a number (keep the braces as they are)
@@ -7008,7 +7042,7 @@
 #. Addons: what an addon has
 #. label before the list of a video's subtitle languages
 	Subtitles	Subtitles
-#. item in the Categories tree in addons.rs
+#. item in the Categories tree in addons.rs; item in the Categories tree in addonstreams.rs
 	subtitles	subtitles
 #. text in the download list (sizes, speeds, status)
 #. after a video download: {language} = a language's name; its subtitles were to go inside the video, but came on a second try, so they're a separate file beside it
@@ -7162,7 +7196,7 @@
 #. text in the Options window
 #. Options → Archives, in red: the program chosen with "Use another program..." isn't 7-Zip's command line program (an archiver's window was picked instead); 7z.exe is that program's file name
 	That isn't 7-Zip's command line program (7z.exe).	That isn't 7-Zip's command line program (7z.exe).
-#. text in addons.rs
+#. text in addons.rs; text in player.rs
 #. Addons: the link typed isn't a web address
 	That isn't an addon's link.	That isn't an addon's link.
 #. message or event log entry in the main window
@@ -7184,13 +7218,7 @@
 #. text in torrent downloads
 #. an error: the copy of the .torrent file the app keeps is missing
 	the .torrent file kept for it is gone	the .torrent file kept for it is gone
-#. text in addonsdlg.rs
-#. Addons: a channel or a title with no videos listed
-	The addon lists no videos for it.	The addon lists no videos for it.
-#. text in addonsdlg.rs
-#. Addons: the chosen video has no page MDM can play or download it from (only its name is listed)
-	The addon only lists this one: there is nothing to play or download.	The addon only lists this one: there is nothing to play or download.
-#. text in addons.rs
+#. text in addonnet.rs; text in addons.rs
 	The addon's answer can't be read.	The addon's answer can't be read.
 #. text in addonsdlg.rs
 #. Addons: what may be pasted as an addon's link
@@ -7896,11 +7924,8 @@
 #. error when opening a .torrent file whose piece size or list of pieces doesn't fit its files (damaged, or made wrong); it isn't added
 	this .torrent file is damaged: its pieces don't match its files	this .torrent file is damaged: its pieces don't match its files
 #. text in addons.rs
-#. Addons: an addon refused: it has no catalogue and no subtitles
-	This addon has no channels, catalogues or subtitles for MDM to use.	This addon has no channels, catalogues or subtitles for MDM to use.
-#. text in addons.rs
-#. Addons: an addon refused: all it has are torrents or film streams
-	This addon only supplies torrents or film streams, which MDM doesn't use.	This addon only supplies torrents or film streams, which MDM doesn't use.
+#. Addons: an addon refused: it has nothing of what MDM asks addons for
+	This addon has no catalogues, streams or subtitles for MDM to use.	This addon has no catalogues, streams or subtitles for MDM to use.
 #. text in search.rs
 	this address gives a web page, not a Torznab or RSS feed	this address gives a web page, not a Torznab or RSS feed
 #. text in a dialog box
@@ -8100,6 +8125,9 @@
 #. text in phonebrowser.rs
 #. the phone's browser: the security indicator: a certificate error
 	This site's certificate isn't valid. The page wasn't loaded.	This site's certificate isn't valid. The page wasn't loaded.
+#. text in player.rs
+#. Addons: Play on a stream whose server wants request headers of its own, and no player here can send them; {players} = program names
+	This stream's server wants headers the player here can't send. Install {players}, or download it.	This stream's server wants headers the player here can't send. Install {players}, or download it.
 #. text in a download's progress window
 	This system has no dial-up connections to hang up	This system has no dial-up connections to hang up
 #. text in errors.rs
@@ -8256,7 +8284,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Tonga	Tonga
-#. message or event log entry in the main window
+#. text in addonnet.rs; message or event log entry in the main window
 #. torrent search: an answer too large to read
 	too large an answer to read	too large an answer to read
 #. text in errors.rs
@@ -8338,7 +8366,6 @@
 #. {name} = a file name (keep the braces as they are)
 	Trackers to add to {name}, one address a line:	Trackers to add to {name}, one address a line:
 #. text in addons.rs
-#. Addons: a film's or series' trailer, in the list of its videos
 	Trailer	Trailer
 #. text in phone.rs; text in phonetorrent.rs; text in a download's progress window
 #. the phone's summary card: over the speed of every running download together
@@ -8486,6 +8513,8 @@
 	Type what you are looking for and press Search.	Type what you are looking for and press Search.
 #. text in a download's Properties window
 	Type:	Type:
+#. item in the Categories tree in addons.rs
+	types	types
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Türkiye	Türkiye

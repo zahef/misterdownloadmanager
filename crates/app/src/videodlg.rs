@@ -1326,7 +1326,8 @@ impl VideoDialog {
                 }
                 subs
             },
-            remember: (!self.subs.is_empty()).then_some(chosen),
+            // One chosen in the Addons window is that stream's own.
+            remember: (!self.subs.is_empty() && !self.context.sub_chosen).then_some(chosen),
             // The browser's look-up for this choice (#1114), else the window's own (#2201).
             preloaded: self
                 .preloaded
@@ -3981,11 +3982,19 @@ pub(crate) fn look_up_kept(
 
 /// yt-dlp's view of the browser's request context.
 pub fn from_browser(c: &mdm_ipc::Command) -> mdm_tools::proc::FromBrowser {
+    let mut headers = c.headers.clone();
+    let mut own = |name: &str| {
+        let at = headers
+            .iter()
+            .position(|(n, _)| n.eq_ignore_ascii_case(name))?;
+        Some(headers.remove(at).1)
+    };
     mdm_tools::proc::FromBrowser {
         private: c.private,
-        referer: c.referer.clone(),
+        referer: own("referer").or_else(|| c.referer.clone()),
         origin: c.origin.clone(),
-        user_agent: c.user_agent.clone(),
+        user_agent: own("user-agent").or_else(|| c.user_agent.clone()),
+        headers,
         cookies: c.cookies.clone(),
         jar: c.cookie_jar.clone(),
         google: c.google_account.clone(),
@@ -3997,7 +4006,11 @@ pub fn from_browser(c: &mdm_ipc::Command) -> mdm_tools::proc::FromBrowser {
 pub fn from_item(item: &crate::model::Item) -> mdm_tools::proc::FromBrowser {
     mdm_tools::proc::FromBrowser {
         private: item.is_private_window(),
-        ..from_browser(&item.context)
+        // Its own headers are saved with it, the context isn't.
+        ..from_browser(&mdm_ipc::Command {
+            headers: item.own.headers.clone(),
+            ..item.context.clone()
+        })
     }
 }
 
@@ -4057,6 +4070,7 @@ fn direct_size(
             headers.insert(name, v);
         }
     }
+    crate::requestedit::add_headers(&mut headers, &mut None, &browser.headers);
     let mut opts = crate::settings::own_net();
     if let Some(agent) = &browser.user_agent {
         opts.speak_as(agent.clone());

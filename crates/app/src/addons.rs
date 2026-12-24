@@ -2,19 +2,21 @@
 //! the user adds by their link or from a file. An addon is an address: `<address>/manifest.json`
 //! says what it has, and its answers are JSON.
 //!
-//! MDM uses three of the protocol's parts: catalogues (channels, titles), what is in one of their
-//! entries (a channel's videos, a title's trailers), and subtitles. The `stream` part, where an
-//! addon supplies torrents or film streams, is asked only of the addons in [`FREE`], whose films
-//! are free to share: another with nothing else is refused, and one with more is taken without
-//! it. Any other video is played or downloaded only when it is a YouTube one, through its own
-//! page there.
+//! MDM uses the protocol's four parts: catalogues (channels, titles), what is in one of their
+//! entries (a channel's videos, a series' episodes, a title's trailers), the streams of a video
+//! ([`crate::addonstreams`]), and subtitles. Each is asked of every addon that says it has it for
+//! that type and number ([`Addon::has`]). Of the torrents addons supply, only those of the addons
+//! in [`FREE`] are used, whose films are free to share.
 //!
-//! This file holds no window and asks nothing: addresses, answers read, files saved.
+//! This file holds no window and asks nothing: addresses, answers read, files saved. What is
+//! asked goes through [`crate::addonnet`].
 
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::addonstreams::Stream;
 
 /// The catalogue a film's or an episode's number is looked up in (subtitles are asked by it).
 pub const TITLES: &str = "https://v3-cinemeta.strem.io";
@@ -31,16 +33,50 @@ pub struct Addon {
     pub url: String,
     pub name: String,
     #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub version: String,
+    #[serde(default)]
     pub about: String,
     #[serde(default)]
     pub catalogs: Vec<Catalog>,
+    /// What it has. Empty in a list saved before this was kept, until its manifest is read again.
     #[serde(default)]
-    pub subtitles: bool,
-    /// It also supplies streams, which MDM leaves out.
+    pub resources: Vec<Resource>,
+    /// The types and the numbers' beginnings it has them for, where a resource doesn't say.
     #[serde(default)]
-    pub left_out: bool,
+    pub types: Vec<String>,
+    #[serde(default)]
+    pub prefixes: Vec<String>,
     #[serde(default)]
     pub off: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Resource {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub types: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefixes: Option<Vec<String>>,
+}
+
+impl Addon {
+    /// Whether it is on and has `what` (`meta`, `stream`, `subtitles`) at all.
+    pub fn gives(&self, what: &str) -> bool {
+        !self.off && self.resources.iter().any(|r| r.name == what)
+    }
+
+    /// Whether it is on and has `what` for the video numbered `id` of type `kind`.
+    pub fn has(&self, what: &str, kind: &str, id: &str) -> bool {
+        let fits = |r: &Resource| {
+            let types = r.types.as_ref().unwrap_or(&self.types);
+            let prefixes = r.prefixes.as_ref().unwrap_or(&self.prefixes);
+            (types.is_empty() || types.iter().any(|t| t == kind))
+                && (prefixes.is_empty() || prefixes.iter().any(|p| id.starts_with(p.as_str())))
+        };
+        !self.off && self.resources.iter().any(|r| r.name == what && fits(r))
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -56,6 +92,9 @@ pub struct Catalog {
     pub search_only: bool,
     #[serde(default)]
     pub genres: Vec<String>,
+    /// It answers only for one of its genres.
+    #[serde(default)]
+    pub genre_only: bool,
     #[serde(default)]
     pub pages: bool,
 }
@@ -72,13 +111,25 @@ pub struct Entry {
 }
 
 /// A video of an entry.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Video {
+    /// The number its streams and subtitles are asked by; empty for a trailer.
+    pub id: String,
     pub title: String,
     pub date: String,
-    /// Its page on YouTube, or a free film's magnet link; without one it is only listed.
+    pub about: String,
+    /// Its page on YouTube; without one its streams are asked for.
     pub page: Option<String>,
     pub picture: Option<String>,
+    /// The streams named with it: no addon is asked for others then.
+    pub streams: Vec<Stream>,
+}
+
+/// What an addon says of an entry.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Meta {
+    pub about: String,
+    pub videos: Vec<Video>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -97,7 +148,7 @@ pub enum Link {
     Page(String),
 }
 
-fn text(v: &Value, key: &str) -> String {
+pub fn text(v: &Value, key: &str) -> String {
     match v.get(key) {
         Some(Value::String(s)) => s.trim().to_owned(),
         Some(Value::Number(n)) => n.to_string(),
@@ -105,7 +156,7 @@ fn text(v: &Value, key: &str) -> String {
     }
 }
 
-fn list<'a>(v: &'a Value, key: &str) -> &'a [Value] {
+pub fn list<'a>(v: &'a Value, key: &str) -> &'a [Value] {
     v.get(key).and_then(Value::as_array).map_or(&[], |a| a)
 }
 
@@ -114,7 +165,13 @@ fn web(s: String) -> Option<String> {
     matches!(u.scheme(), "http" | "https").then_some(s)
 }
 
-fn json(body: &str) -> Result<Value, String> {
+/// `url` when it is a web address the addon at `base` may name: not one of this computer or its
+/// network, unless the addon is there too.
+pub fn reachable(url: &str, base: &str) -> Option<String> {
+    mdm_ipc::capture::web_target_allowed(url, base).then(|| url.to_owned())
+}
+
+pub fn json(body: &str) -> Result<Value, String> {
     // i18n: Addons: an addon's server answered with something that isn't an addon's answer
     serde_json::from_str(body)
         .map_err(|_| crate::i18n::t("The addon's answer can't be read.").to_owned())
@@ -212,38 +269,50 @@ pub fn free(base: &str) -> bool {
 /// An addon from its manifest, or why MDM can't use it.
 pub fn read(base: &str, body: &str) -> Result<Addon, String> {
     let v = json(body)?;
-    let has = |what: &str| {
-        list(&v, "resources")
-            .iter()
-            .any(|r| r.as_str() == Some(what) || text(r, "name") == what)
-    };
-    let catalogs: Vec<Catalog> = list(&v, "catalogs").iter().filter_map(catalog).collect();
     let addon = Addon {
         url: base.to_owned(),
         name: text(&v, "name"),
+        id: text(&v, "id"),
+        version: text(&v, "version"),
         about: text(&v, "description"),
-        catalogs,
-        subtitles: has("subtitles"),
-        left_out: has("stream") && !free(base),
+        catalogs: list(&v, "catalogs").iter().filter_map(catalog).collect(),
+        resources: list(&v, "resources").iter().filter_map(resource).collect(),
+        types: strings(list(&v, "types")),
+        prefixes: strings(list(&v, "idPrefixes")),
         off: false,
     };
     if addon.name.is_empty() {
         // i18n: Addons: the address given answers, but not as an addon
         return Err(crate::i18n::t("There is no addon at that link.").to_owned());
     }
-    if addon.catalogs.is_empty() && !addon.subtitles {
-        return Err(if addon.left_out {
-            // i18n: Addons: an addon refused: all it has are torrents or film streams
-            crate::i18n::t(
-                "This addon only supplies torrents or film streams, which MDM doesn't use.",
-            )
-        } else {
-            // i18n: Addons: an addon refused: it has no catalogue and no subtitles
-            crate::i18n::t("This addon has no channels, catalogues or subtitles for MDM to use.")
-        }
+    let some = ["meta", "stream", "subtitles"]
+        .iter()
+        .any(|w| addon.gives(w));
+    if addon.catalogs.is_empty() && !some {
+        // i18n: Addons: an addon refused: it has nothing of what MDM asks addons for
+        return Err(crate::i18n::t(
+            "This addon has no catalogues, streams or subtitles for MDM to use.",
+        )
         .to_owned());
     }
     Ok(addon)
+}
+
+fn strings(a: &[Value]) -> Vec<String> {
+    a.iter()
+        .filter_map(|s| s.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// `"stream"`, or `{"name":"stream","types":["movie"],"idPrefixes":["tt"]}`.
+fn resource(v: &Value) -> Option<Resource> {
+    let some = |key: &str| v.get(key)?.as_array().map(|a| strings(a));
+    let name = v.as_str().map_or_else(|| text(v, "name"), str::to_owned);
+    (!name.is_empty()).then(|| Resource {
+        name,
+        types: some("types"),
+        prefixes: some("idPrefixes"),
+    })
 }
 
 fn catalog(v: &Value) -> Option<Catalog> {
@@ -251,11 +320,6 @@ fn catalog(v: &Value) -> Option<Catalog> {
     if kind.is_empty() || id.is_empty() {
         return None;
     }
-    let strings = |a: &[Value]| -> Vec<String> {
-        a.iter()
-            .filter_map(|s| s.as_str().map(str::to_owned))
-            .collect()
-    };
     let mut c = Catalog {
         kind,
         id,
@@ -287,14 +351,14 @@ fn take_extra(c: &mut Catalog, name: &str, required: bool) -> Option<()> {
             c.search_only |= required;
         }
         "skip" => c.pages = true,
-        "genre" => {}
+        "genre" => c.genre_only |= required,
         _ if required => return None,
         _ => {}
     }
     Some(())
 }
 
-fn enc(s: &str) -> String {
+pub fn enc(s: &str) -> String {
     url::form_urlencoded::byte_serialize(s.as_bytes())
         .collect::<String>()
         .replace('+', "%20")
@@ -302,6 +366,12 @@ fn enc(s: &str) -> String {
 
 pub fn catalog_url(base: &str, c: &Catalog, search: &str, genre: &str, skip: usize) -> String {
     let mut extra = Vec::new();
+    let first = c.genres.first().filter(|_| c.genre_only);
+    let genre = if genre.is_empty() {
+        first.map_or("", String::as_str)
+    } else {
+        genre
+    };
     if !search.trim().is_empty() {
         extra.push(format!("search={}", enc(search.trim())));
     } else if !genre.is_empty() {
@@ -318,41 +388,50 @@ pub fn catalog_url(base: &str, c: &Catalog, search: &str, genre: &str, skip: usi
     format!("{base}/catalog/{}/{}{extra}.json", enc(&c.kind), enc(&c.id))
 }
 
-/// Where an entry's videos are asked: a free film's torrents ([`free`]), else what the addon
-/// says of it.
-pub fn entry_url(base: &str, e: &Entry) -> String {
-    let what = if free(base) { "stream" } else { "meta" };
-    format!("{base}/{what}/{}/{}.json", enc(&e.kind), enc(&e.id))
-}
-
-/// A free film's torrents ([`free`]).
-pub fn torrents(body: &str, film: &str) -> Result<Vec<Video>, String> {
-    let v = json(body)?;
-    Ok(list(&v, "streams")
-        .iter()
-        .filter_map(|s| {
-            let hash = text(s, "infoHash");
-            let whole = hash.len() == 40 && hash.bytes().all(|b| b.is_ascii_hexdigit());
-            let size = text(s, "title");
-            let size = size.trim_start_matches(|c: char| !c.is_ascii_alphanumeric());
-            whole.then(|| Video {
-                title: format!("{film}  {}", text(s, "name")).trim_end().to_owned(),
-                date: size.lines().next().unwrap_or_default().to_owned(),
-                page: Some(format!("magnet:?xt=urn:btih:{hash}&dn={}", enc(film))),
-                picture: None,
-            })
-        })
-        .collect())
-}
-
-/// The subtitles of a film, or of a series' episode. Only its number is asked with: not the
-/// file's name.
-pub fn subtitles_url(base: &str, title: &Entry, episode: Option<(u32, u32)>) -> String {
-    let id = match episode {
-        Some((s, e)) => format!("{}:{s}:{e}", title.id),
-        None => title.id.clone(),
+/// Where `what` (`meta`, `stream`, `subtitles`) is asked for the video numbered `id`, with
+/// `extra` as [`subtitle_extra`] writes it.
+pub fn asked(base: &str, what: &str, kind: &str, id: &str, extra: &str) -> String {
+    let extra = if extra.is_empty() {
+        String::new()
+    } else {
+        format!("/{extra}")
     };
-    format!("{base}/subtitles/{}/{}.json", enc(&title.kind), enc(&id))
+    format!("{base}/{what}/{}/{}{extra}.json", enc(kind), enc(id))
+}
+
+/// What a video's file is known by, for subtitles that fit it: what isn't known isn't said.
+pub fn subtitle_extra(file: &str, size: Option<u64>, hash: &str) -> String {
+    let mut all = Vec::new();
+    if !hash.is_empty() {
+        all.push(format!("videoHash={}", enc(hash)));
+    }
+    all.extend(size.map(|n| format!("videoSize={n}")));
+    if !file.is_empty() {
+        all.push(format!("filename={}", enc(file)));
+    }
+    all.join("&")
+}
+
+/// The hash subtitle sites know a video's file by (OpenSubtitles'): its size and the 64-bit words
+/// of its first and last 64 KB, added up. With its size; none for a file too small.
+pub fn video_hash(file: &Path) -> std::io::Result<Option<(String, u64)>> {
+    use std::io::{Read, Seek, SeekFrom};
+    const PART: u64 = 64 * 1024;
+    let mut f = std::fs::File::open(file)?;
+    let size = f.metadata()?.len();
+    if size < 2 * PART {
+        return Ok(None);
+    }
+    let mut sum = size;
+    for at in [0, size - PART] {
+        f.seek(SeekFrom::Start(at))?;
+        let mut part = Vec::new();
+        Read::by_ref(&mut f).take(PART).read_to_end(&mut part)?;
+        for w in part.as_chunks().0 {
+            sum = sum.wrapping_add(u64::from_le_bytes(*w));
+        }
+    }
+    Ok(Some((format!("{sum:016x}"), size)))
 }
 
 pub fn entries(body: &str) -> Result<Vec<Entry>, String> {
@@ -371,7 +450,7 @@ pub fn entries(body: &str) -> Result<Vec<Entry>, String> {
         .collect())
 }
 
-fn youtube(id: &str) -> Option<String> {
+pub fn youtube(id: &str) -> Option<String> {
     let ok = id.len() == 11
         && id
             .bytes()
@@ -379,83 +458,161 @@ fn youtube(id: &str) -> Option<String> {
     ok.then(|| format!("https://www.youtube.com/watch?v={id}"))
 }
 
-/// An entry's videos: a channel's, the newest first; a title's trailers, then its episodes.
-pub fn videos(body: &str) -> Result<Vec<Video>, String> {
+/// What the addon named `from` at `base` says of `entry`, and its videos: a channel's, the newest
+/// first; a title's trailers, then its episodes, or the title itself, whose streams can be asked
+/// for.
+pub fn meta(body: &str, base: &str, from: &str, entry: &Entry) -> Result<Meta, String> {
     let v = json(body)?;
-    let Some(m) = v.get("meta") else {
-        return Ok(Vec::new());
+    let Some(m) = v.get("meta").filter(|m| m.is_object()) else {
+        return Ok(Meta::default());
     };
-    let mut out: Vec<Video> = Vec::new();
+    let mut trailers: Vec<Video> = Vec::new();
     for (key, id) in [("trailerStreams", "ytId"), ("trailers", "source")] {
         for t in list(m, key) {
             let Some(page) = youtube(&text(t, id)) else {
                 continue;
             };
-            if out.iter().all(|o| o.page.as_ref() != Some(&page)) {
-                out.push(Video {
+            if trailers.iter().all(|o| o.page.as_ref() != Some(&page)) {
+                trailers.push(Video {
                     // i18n: Addons: a film's or series' trailer, in the list of its videos
-                    title: format!("{}: {}", crate::i18n::t("Trailer"), text(m, "name")),
-                    date: String::new(),
+                    title: format!(
+                        "{}: {}",
+                        crate::i18n::t("Trailer"),
+                        crate::i18n::isolate(&entry.name)
+                    ),
                     page: Some(page),
-                    picture: None,
+                    ..Video::default()
                 });
             }
         }
     }
-    let mut all: Vec<Video> = list(m, "videos")
+    let mut videos: Vec<Video> = list(m, "videos")
         .iter()
-        .map(|x| {
-            let id = text(x, "id");
-            let of_channel = id
-                .strip_prefix("yt_id:")
-                .and_then(|rest| rest.rsplit(':').next())
-                .and_then(youtube);
-            let page = of_channel
-                .or_else(|| youtube(&text(x, "ytId")))
-                .or_else(|| {
-                    list(x, "streams")
-                        .iter()
-                        .find_map(|s| youtube(&text(s, "ytId")))
-                });
-            let name = Some(text(x, "title")).filter(|t| !t.is_empty());
-            let name = name.unwrap_or_else(|| text(x, "name"));
-            let (s, e) = (text(x, "season"), text(x, "episode"));
-            Video {
-                title: if s.is_empty() || e.is_empty() {
-                    name
-                } else {
-                    format!("{s}x{e:0>2}  {name}")
-                },
-                date: text(x, "released").chars().take(10).collect(),
-                page,
-                picture: web(text(x, "thumbnailHigh")).or_else(|| web(text(x, "thumbnail"))),
-            }
-        })
+        .map(|x| video(x, base, from, entry))
         .filter(|x| !x.title.is_empty())
         .collect();
-    if text(m, "type") == "channel" {
-        all.sort_by(|a, b| b.date.cmp(&a.date));
+    if entry.kind == "channel" {
+        videos.sort_by(|a, b| b.date.cmp(&a.date));
     }
-    out.extend(all);
-    Ok(out)
+    if videos.is_empty() && !["channel", "series"].contains(&entry.kind.as_str()) {
+        let hints = m.get("behaviorHints").unwrap_or(&Value::Null);
+        let id = Some(text(hints, "defaultVideoId")).filter(|i| !i.is_empty());
+        let mut whole = itself(entry);
+        whole.id = id.unwrap_or(whole.id);
+        videos.push(whole);
+    }
+    // A film is what is looked for; a series' trailers stand before its many episodes.
+    if videos.len() == 1 {
+        videos.append(&mut trailers);
+    } else {
+        trailers.append(&mut videos);
+        videos = trailers;
+    }
+    Ok(Meta {
+        about: about(m),
+        videos,
+    })
 }
 
-pub fn subtitles(body: &str) -> Result<Vec<Subtitle>, String> {
-    let v = json(body)?;
-    Ok(list(&v, "subtitles")
-        .iter()
+/// An entry as its own one video: a film, a station, a song.
+pub fn itself(e: &Entry) -> Video {
+    Video {
+        id: e.id.clone(),
+        title: e.name.clone(),
+        date: e.year.clone(),
+        picture: e.picture.clone(),
+        ..Video::default()
+    }
+}
+
+fn video(x: &Value, base: &str, from: &str, entry: &Entry) -> Video {
+    let id = text(x, "id");
+    let of_channel = id
+        .strip_prefix("yt_id:")
+        .and_then(|rest| rest.rsplit(':').next())
+        .and_then(youtube);
+    let name = Some(text(x, "title")).filter(|t| !t.is_empty());
+    let name = name.unwrap_or_else(|| text(x, "name"));
+    let (s, e) = (text(x, "season"), text(x, "episode"));
+    let title = if s.is_empty() || e.is_empty() {
+        name
+    } else {
+        format!("{s}x{e:0>2}  {name}")
+    };
+    let given = list(x, "streams");
+    let streams = crate::addonstreams::of_list(given, base, from, &entry.kind, &title).streams;
+    let about = Some(text(x, "overview")).filter(|t| !t.is_empty());
+    Video {
+        title,
+        date: text(x, "released").chars().take(10).collect(),
+        about: about.unwrap_or_else(|| text(x, "description")),
+        page: of_channel.or_else(|| youtube(&text(x, "ytId"))),
+        picture: web(text(x, "thumbnailHigh")).or_else(|| web(text(x, "thumbnail"))),
+        streams,
+        id,
+    }
+}
+
+/// When it came out, how long it is, its genres and its rating on a line, then its description.
+fn about(m: &Value) -> String {
+    let genres = [list(m, "genres"), list(m, "genre")];
+    let genres = genres.iter().find(|g| !g.is_empty()).copied();
+    let rating = text(m, "imdbRating");
+    let facts = [
+        text(m, "releaseInfo"),
+        text(m, "runtime"),
+        strings(genres.unwrap_or_default()).join(", "),
+        if rating.is_empty() {
+            rating
+        } else {
+            format!("IMDb {rating}")
+        },
+    ];
+    let facts: Vec<&str> = facts.iter().map(String::as_str).collect();
+    let facts: Vec<&str> = facts.into_iter().filter(|f| !f.is_empty()).collect();
+    let said = [facts.join(" - "), text(m, "description")];
+    let said: Vec<&str> = said.iter().map(String::as_str).collect();
+    let said: Vec<&str> = said.into_iter().filter(|s| !s.is_empty()).collect();
+    said.join("\n")
+}
+
+pub fn subtitles(body: &str, base: &str) -> Result<Vec<Subtitle>, String> {
+    Ok(subtitle_list(list(&json(body)?, "subtitles"), base))
+}
+
+pub fn subtitle_list(all: &[Value], base: &str) -> Vec<Subtitle> {
+    all.iter()
         .filter_map(|s| {
             let named = ["subtitleFileName", "movieReleaseName", "title", "id"]
                 .iter()
                 .map(|k| text(s, k))
                 .find(|n| !n.is_empty());
             Some(Subtitle {
-                url: web(text(s, "url"))?,
+                url: reachable(&text(s, "url"), base)?,
                 lang: text(s, "lang"),
                 name: named.unwrap_or_default(),
             })
         })
-        .collect())
+        .collect()
+}
+
+/// The subtitles found, each once, by language, and in a language those named most like the
+/// video's file `file` first; else in the order they came.
+pub fn ranked_subtitles(found: &mut Vec<(Subtitle, String)>, file: &str) {
+    let mut seen = std::collections::HashSet::new();
+    found.retain(|(s, _)| seen.insert(s.url.clone()));
+    let words = |s: &str| -> std::collections::HashSet<String> {
+        s.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    let of_file = words(file);
+    found.sort_by_cached_key(|(s, _)| {
+        let alike = words(&s.name).intersection(&of_file).count();
+        (language(&s.lang).to_owned(), std::cmp::Reverse(alike))
+    });
 }
 
 /// A subtitle language's name in English; its code when it isn't one of the common ones.
@@ -563,22 +720,18 @@ fn episode_of(w: &str) -> Option<(u32, u32)> {
     (small(s) && small(&e)).then(|| (s.parse().unwrap_or(0), e.parse().unwrap_or(0)))
 }
 
+/// A subtitle's file, its text UTF-8 whatever it came in.
+pub fn read_subtitle(sub: &Subtitle, bytes: &[u8]) -> Result<mdm_tools::subtext::Subtitle, String> {
+    mdm_tools::subtext::read(bytes, &sub.lang).ok_or_else(|| {
+        // i18n: Addons: the subtitle's link gave a web page or nothing
+        crate::i18n::t("The subtitle's link didn't give a subtitle.").to_owned()
+    })
+}
+
 /// Saves a subtitle beside its video, named as it (`Film.eng.srt`), so players load it; never
 /// over a file that is there.
 pub fn save_subtitle(video: &Path, sub: &Subtitle, bytes: &[u8]) -> Result<PathBuf, String> {
-    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]).to_lowercase();
-    let head = head.trim_start_matches('\u{feff}').trim_start();
-    if head.is_empty() || head.starts_with("<!doctype") || head.starts_with("<html") {
-        // i18n: Addons: the subtitle's link gave a web page or nothing
-        return Err(crate::i18n::t("The subtitle's link didn't give a subtitle.").to_owned());
-    }
-    let ext = if head.starts_with("webvtt") {
-        "vtt"
-    } else if head.starts_with("[script info]") {
-        "ass"
-    } else {
-        "srt"
-    };
+    let read = read_subtitle(sub, bytes)?;
     let lang: String = sub
         .lang
         .chars()
@@ -601,14 +754,15 @@ pub fn save_subtitle(video: &Path, sub: &Subtitle, bytes: &[u8]) -> Result<PathB
         } else {
             format!(".{n}")
         };
-        let to = video.with_file_name(format!("{stem}.{lang}{more}.{ext}"));
+        let to = video.with_file_name(format!("{stem}.{lang}{more}.{}", read.ext));
         let made = std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&to);
         match made {
             Ok(mut f) => {
-                std::io::Write::write_all(&mut f, bytes).map_err(|e| e.to_string())?;
+                std::io::Write::write_all(&mut f, read.text.as_bytes())
+                    .map_err(|e| e.to_string())?;
                 return Ok(to);
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
@@ -729,52 +883,58 @@ mod tests {
         );
         assert!(y.catalogs[0].search && !y.catalogs[0].search_only && y.catalogs[0].pages);
         assert_eq!(y.catalogs[0].genres, ["Music", "News & Politics"]);
-        assert!(y.catalogs[1].search_only && !y.subtitles && !y.left_out);
-        let s = r#"{"name":"S","resources":[{"name":"subtitles","types":["movie"]},"stream"],"catalogs":[]}"#;
-        let s = read("https://s.example", s).unwrap();
-        assert!(s.subtitles && s.left_out);
+        assert!(y.catalogs[1].search_only && y.gives("meta") && !y.gives("subtitles"));
+        assert_eq!((y.id.as_str(), y.about.as_str()), ("a", "d"));
     }
 
-    /// Streams (torrents, films) are never used: an addon with nothing else isn't taken.
+    /// Each is asked only for what it says it has: its types and its numbers, a resource's own
+    /// before the addon's.
     #[test]
-    fn an_addon_of_streams_only_is_refused() {
-        for r in [r#"["stream"]"#, r#"[{"name":"stream","types":["movie"]}]"#] {
-            let m = format!(r#"{{"name":"T","resources":{r},"catalogs":[]}}"#);
-            assert!(
-                read("https://t.example", &m)
-                    .unwrap_err()
-                    .contains("streams")
-            );
+    fn an_addon_is_asked_only_for_what_it_has() {
+        let s = r#"{"name":"S","version":"1.2.3","types":["movie","series"],"idPrefixes":["tt"],
+          "resources":["stream",{"name":"subtitles","types":["movie"],"idPrefixes":["kitsu:"]}]}"#;
+        let mut s = read("https://s.example", s).unwrap();
+        assert_eq!(s.version, "1.2.3");
+        for (what, kind, id, has) in [
+            ("stream", "movie", "tt1", true),
+            ("stream", "series", "tt1:1:2", true),
+            ("stream", "channel", "tt1", false),
+            ("stream", "movie", "yt_id:x", false),
+            ("subtitles", "movie", "kitsu:1", true),
+            ("subtitles", "movie", "tt1", false),
+            ("subtitles", "series", "kitsu:1", false),
+            ("meta", "movie", "tt1", false),
+        ] {
+            assert_eq!(s.has(what, kind, id), has, "{what} {kind} {id}");
         }
-        assert!(read("https://t.example", "<html>").is_err());
-        assert!(read("https://t.example", "{}").is_err());
+        s.off = true;
+        assert!(!s.has("stream", "movie", "tt1") && !s.gives("stream"));
+        let any = read(
+            "https://s.example",
+            r#"{"name":"S","resources":["stream"]}"#,
+        )
+        .unwrap();
+        assert!(any.has("stream", "tv", "x"), "one that doesn't say has any");
     }
 
-    /// Public domain films' torrents are used, from the addon known to list only those.
     #[test]
-    fn a_free_film_gives_its_torrent() {
-        let m = r#"{"name":"P","resources":["catalog","stream"],"catalogs":[{"type":"movie","id":"p"}]}"#;
-        assert!(!read(FREE[0], m).unwrap().left_out);
-        for other in ["https://t.example", "https://caching.stremio.net.t.example"] {
-            assert!(read(other, m).unwrap().left_out);
+    fn what_is_no_addon_or_has_nothing_is_refused() {
+        let nothing = r#"{"name":"T","resources":["addon_catalog"],"catalogs":[]}"#;
+        let why = read("https://t.example", nothing).unwrap_err();
+        assert!(why.contains("no catalogues"), "{why}");
+        for bad in ["<html>", "{}", "[]", r#"{"name":"#] {
+            assert!(read("https://t.example", bad).is_err(), "{bad}");
         }
-        let e = entries(r#"{"metas":[{"id":"tt1","type":"movie","name":"One Week"}]}"#).unwrap();
-        assert!(entry_url(FREE[0], &e[0]).contains("/stream/movie/tt1"));
-        assert!(entry_url("https://t.example", &e[0]).contains("/meta/movie/tt1"));
-        let hash = "5d640678eae57c72c0d096904fd7d7405ece6653";
-        let s = format!(
-            r#"{{"streams":[{{"infoHash":"{hash}","title":"💾 1.5 GB","name":"1080p"}},{{"infoHash":"x"}},{{"url":"https://f.example"}}]}}"#
-        );
-        let v = torrents(&s, "One Week").unwrap();
-        assert_eq!(v.len(), 1);
-        assert_eq!(
-            (v[0].title.as_str(), v[0].date.as_str()),
-            ("One Week  1080p", "1.5 GB")
-        );
+    }
+
+    #[test]
+    fn a_films_torrent_is_known_by_its_hash() {
+        let hash = "5D640678eae57c72c0d096904fd7d7405ece6653";
         let link = format!("magnet:?xt=urn:btih:{hash}&dn=One%20Week");
         assert_eq!(film_hash(&link), Some(hash.to_ascii_lowercase()));
         assert_eq!(film_hash("https://www.youtube.com/watch?v=x"), None);
-        assert_eq!(v[0].page.as_ref(), Some(&link));
+        assert!(free(FREE[0]));
+        assert!(!free("https://caching.stremio.net.t.example"));
     }
 
     #[test]
@@ -794,26 +954,46 @@ mod tests {
             at("a+b c", "Music", 0),
             "https://y.example/catalog/channel/top/search=a%2Bb%20c.json"
         );
-        let e = Entry {
+        let old = r#"{"name":"O","catalogs":[{"type":"movie","id":"g","genres":["Drama","War"],"extraSupported":["genre","skip"],"extraRequired":["genre"]}]}"#;
+        let old = read("https://o.example", old).unwrap();
+        assert_eq!(
+            catalog_url("https://o.example", &old.catalogs[0], "", "", 0),
+            "https://o.example/catalog/movie/g/genre=Drama.json",
+            "one that needs a genre gets its first"
+        );
+        assert_eq!(
+            asked("https://s.example", "stream", "series", "tt1:1:2", ""),
+            "https://s.example/stream/series/tt1%3A1%3A2.json"
+        );
+        let extra = subtitle_extra("A & B.mkv", Some(7), "00ff");
+        assert_eq!(
+            asked("https://s.example", "subtitles", "movie", "tt1", &extra),
+            "https://s.example/subtitles/movie/tt1/videoHash=00ff&videoSize=7&filename=A%20%26%20B.mkv.json"
+        );
+        assert_eq!(subtitle_extra("", None, ""), "");
+    }
+
+    fn entry(kind: &str) -> Entry {
+        Entry {
             id: "tt1".into(),
-            kind: "series".into(),
+            kind: kind.into(),
             name: "N".into(),
-            year: String::new(),
+            year: "2020".into(),
             about: String::new(),
             picture: None,
-        };
-        assert_eq!(
-            subtitles_url("https://s.example", &e, Some((1, 2))),
-            "https://s.example/subtitles/series/tt1%3A1%3A2.json"
-        );
+        }
     }
 
     #[test]
     fn a_channel_and_a_title_give_their_videos() {
+        let of = |body: &str, kind: &str| {
+            let m = meta(body, "https://m.example", "M", &entry(kind));
+            m.expect("an answer")
+        };
         let c = r#"{"meta":{"type":"channel","name":"C","videos":[
           {"id":"yt_id:UC1:aaaaaaaaaaa","title":"Old","released":"2020-01-02T00:00:00.000Z","thumbnail":"https://i.example/1.jpg"},
           {"id":"yt_id:UC1:bbbbbbbbbbb","title":"New","released":"2022-01-02T00:00:00.000Z"}]}}"#;
-        let v = videos(c).unwrap();
+        let v = of(c, "channel").videos;
         assert_eq!(
             (v[0].title.as_str(), v[0].date.as_str()),
             ("New", "2022-01-02")
@@ -822,14 +1002,65 @@ mod tests {
             v[0].page.as_deref(),
             Some("https://www.youtube.com/watch?v=bbbbbbbbbbb")
         );
-        // An episode with a stream that isn't YouTube's is only listed.
-        let s = r#"{"meta":{"type":"series","name":"S","trailers":[{"source":"ccccccccccc"}],"trailerStreams":[{"ytId":"ccccccccccc"}],
-          "videos":[{"id":"tt1:1:2","season":1,"episode":2,"name":"Two","streams":[{"infoHash":"00"},{"url":"https://f.example/x.mp4"}]}]}}"#;
-        let v = videos(s).unwrap();
-        assert_eq!(v.len(), 2);
-        assert!(v[0].page.is_some());
-        assert_eq!((v[1].title.as_str(), &v[1].page), ("1x02  Two", &None));
-        assert!(videos("{}").unwrap().is_empty());
+        // A series: its trailer, then its episodes, each with its number and its own streams.
+        let s = r#"{"meta":{"type":"series","name":"S","releaseInfo":"2011-2019","runtime":"60 min","genres":["Drama"],"imdbRating":"9.2","description":"Long.",
+          "trailers":[{"source":"ccccccccccc"}],"trailerStreams":[{"ytId":"ccccccccccc"}],
+          "videos":[{"id":"tt1:1:2","season":1,"episode":2,"name":"Two","overview":"O","streams":[{"infoHash":"00"},{"url":"https://f.example/x.mp4"}]}]}}"#;
+        let m = of(s, "series");
+        assert_eq!(m.about, "2011-2019 - 60 min - Drama - IMDb 9.2\nLong.");
+        let two = m.videos.iter().find(|v| v.id == "tt1:1:2").unwrap();
+        assert_eq!((two.title.as_str(), &two.page), ("1x02  Two", &None));
+        assert_eq!((two.about.as_str(), two.streams.len()), ("O", 1));
+        assert!(m.videos.iter().any(|v| v.page.is_some() && v.id.is_empty()));
+        // A film is itself, by the number the addon plays it by.
+        let f = r#"{"meta":{"behaviorHints":{"defaultVideoId":"tt9"}}}"#;
+        let v = of(f, "movie").videos;
+        assert_eq!((v[0].id.as_str(), v[0].title.as_str()), ("tt9", "N"));
+        assert!(of(r#"{"meta":null}"#, "movie").videos.is_empty());
+        assert!(meta("<html>", "https://m.example", "M", &entry("movie")).is_err());
+    }
+
+    /// The hash of the sites' own example: a file of zeros is its size.
+    #[test]
+    fn a_video_is_known_by_its_hash() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("v.mkv");
+        std::fs::write(&f, [0u8; 1000]).unwrap();
+        assert_eq!(video_hash(&f).unwrap(), None, "too small");
+        let mut all = vec![0u8; 200_000];
+        std::fs::write(&f, &all).unwrap();
+        assert_eq!(
+            video_hash(&f).unwrap(),
+            Some(("0000000000030d40".into(), 200_000))
+        );
+        // One word of the start, one of the end; the middle isn't read.
+        all[0] = 1;
+        all[100_000] = 9;
+        all[199_999] = 0xff;
+        std::fs::write(&f, &all).unwrap();
+        assert_eq!(video_hash(&f).unwrap().unwrap().0, "ff00000000030d41");
+        assert!(video_hash(&dir.path().join("none")).is_err());
+    }
+
+    #[test]
+    fn subtitles_like_the_file_come_first() {
+        let sub = |url: &str, lang: &str, name: &str| {
+            let s = Subtitle {
+                url: url.into(),
+                lang: lang.into(),
+                name: name.into(),
+            };
+            (s, String::new())
+        };
+        let mut all = vec![
+            sub("1", "eng", "Film.2020.WEB"),
+            sub("2", "eng", "Film.2020.BluRay-X"),
+            sub("1", "eng", "again"),
+            sub("3", "ara", "Film"),
+        ];
+        ranked_subtitles(&mut all, "Film.2020.1080p.BluRay-X.mkv");
+        let urls: Vec<&str> = all.iter().map(|(s, _)| s.url.as_str()).collect();
+        assert_eq!(urls, ["3", "2", "1"]);
     }
 
     #[test]
@@ -855,7 +1086,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let video = dir.path().join("Film.2020.mkv");
         let s = r#"{"subtitles":[{"id":"1","url":"https://s.example/1","lang":"eng"},{"id":"2","url":"file:///c:/x","lang":"eng"}]}"#;
-        let mut subs = subtitles(s).unwrap();
+        let mut subs = subtitles(s, "https://s.example").unwrap();
         assert_eq!(subs.len(), 1);
         let name = |p: PathBuf| p.file_name().unwrap().to_string_lossy().into_owned();
         let srt = b"1\n00:00:01,000 --> 00:00:02,000\nHi\n";
@@ -869,7 +1100,10 @@ mod tests {
         );
         subs[0].lang = "../../x".into();
         assert_eq!(
-            name(save_subtitle(&video, &subs[0], b"WEBVTT\n").unwrap()),
+            name(
+                save_subtitle(&video, &subs[0], b"WEBVTT\n\n00:01.000 --> 00:02.000\nHi\n")
+                    .unwrap()
+            ),
             "Film.2020.x.vtt"
         );
         assert!(save_subtitle(&video, &subs[0], b"<!DOCTYPE html>").is_err());
@@ -881,6 +1115,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let f = dir.path().join("addons.json");
         assert!(load_from(&f).is_empty());
+        // One saved by an earlier version is read; what it has comes with its manifest.
+        let old = r#"[{"url":"https://y.example","name":"Y","subtitles":true,"left_out":false,"off":true}]"#;
+        std::fs::write(&f, old).unwrap();
+        let was = load_from(&f);
+        assert!(was.len() == 1 && was[0].off && was[0].resources.is_empty());
         let all = vec![read("https://y.example", YOUTUBE).unwrap()];
         save_to(&f, &all).unwrap();
         save_to(&f, &all).unwrap();

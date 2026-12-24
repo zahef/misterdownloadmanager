@@ -630,14 +630,27 @@ pub async fn fetch_torrent(remote: Remote) -> Result<Vec<u8>, String> {
 /// `remote` says, into memory: None when it is bigger than `max` bytes (stopped there). Its
 /// temporary file, resume state and part file are removed.
 pub async fn fetch_small(remote: Remote, max: u64) -> Result<Option<Vec<u8>>, String> {
+    fetch_within(remote, max, std::time::Duration::MAX).await
+}
+
+/// [`fetch_small`], given up when it isn't here `within` that time.
+pub async fn fetch_within(
+    remote: Remote,
+    max: u64,
+    within: std::time::Duration,
+) -> Result<Option<Vec<u8>>, String> {
     use mdm_engine::download::{Destination, Download, Request};
+    // Several start in the same tick of the clock.
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let started = std::time::Instant::now();
     let dir = state_dir().ok_or(crate::i18n::t("no data folder"))?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(format!(
-        "fetched-{}.part-of-mdm",
+        "fetched-{}-{}.part-of-mdm",
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos())
+            .map_or(0, |d| d.as_nanos()),
+        N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     ));
     let dl = Download::start(
         Request {
@@ -647,8 +660,14 @@ pub async fn fetch_small(remote: Remote, max: u64) -> Result<Option<Vec<u8>>, St
         },
         remote.parts.opts,
     );
+    let mut late = false;
     let too_big = loop {
         let s = dl.snapshot();
+        if started.elapsed() > within {
+            dl.cancel();
+            late = true;
+            break false;
+        }
         if s.size.is_some_and(|z| z > max) || s.downloaded > max {
             dl.cancel();
             break true;
@@ -661,6 +680,9 @@ pub async fn fetch_small(remote: Remote, max: u64) -> Result<Option<Vec<u8>>, St
     let res = dl.wait().await;
     let bytes = if too_big {
         Ok(None)
+    } else if late {
+        // i18n: a web service (an addon's server) was given up: it took too long
+        Err(crate::i18n::t("no answer in time").to_owned())
     } else {
         match res {
             Ok(_) => std::fs::read(&path)

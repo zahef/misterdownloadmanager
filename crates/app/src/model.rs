@@ -960,6 +960,10 @@ pub struct Item {
     /// resume after a restart asks the same way.
     #[serde(default, skip_serializing_if = "OwnRequest::is_empty")]
     pub own: OwnRequest,
+    /// The subtitle chosen with a film's file in the Addons window, saved beside it once it is
+    /// here (a video from a page has its own, `VideoSpec::external_subs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<mdm_ipc::ExternalSub>,
     /// Added by a program that speaks aria2's RPC (#2171, aria2.rs), or shown to one: the GID
     /// it was given, and whether its result was cleared from aria2's view (MDM's list keeps it).
     /// Saved with the list, so a program asks for the same GID after a restart.
@@ -2072,6 +2076,7 @@ impl Item {
             private_window: false,
             file_url: None,
             own: OwnRequest::default(),
+            subtitle: None,
             aria2: None,
             from_package: false,
             live: None,

@@ -189,6 +189,16 @@ pub struct Command {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schemars(skip)]
     pub external_subs: Vec<ExternalSub>,
+    /// Addons (from inside the app, never read from a request): the first of `external_subs` was
+    /// chosen by the user, for a video (`video_page`) or a file (`url`).
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub sub_chosen: bool,
+    /// Addons (from inside the app, never read from a request): the headers a stream's server
+    /// wants, sent as they are (a Cookie goes in `cookies`, which is never saved).
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub headers: Vec<(String, String)>,
     /// From that button's menu: never show it on this site (a host name) again.
     pub panel_hide_site: Option<String>,
     /// From that button's "Turn on" (after "Never on <site>"): show it on this site again.

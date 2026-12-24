@@ -1503,6 +1503,7 @@ mod tests {
             }],
             google: None,
             agent: Default::default(),
+            headers: Vec::new(),
         }
     }
 

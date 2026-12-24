@@ -421,6 +421,7 @@ impl Lookups {
                 && r.key.jar == cmd.cookie_jar
                 && r.key.referer.as_ref() == referer
                 && r.key.origin == cmd.origin
+                && cmd.headers.is_empty()
                 && r.key.user_agent == cmd.user_agent
                 && r.key.merge == merge
                 && match &*lock(&r.found) {

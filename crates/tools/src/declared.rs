@@ -40,6 +40,7 @@ impl Declared {
             private: from.private,
             referer: Some(self.page.clone()),
             origin: None,
+            headers: Vec::new(),
             user_agent: from.user_agent.clone(),
             cookies: None,
             jar: from.jar.clone(),
@@ -456,6 +457,7 @@ mod tests {
             jar: Vec::new(),
             google: None,
             agent: Default::default(),
+            headers: Vec::new(),
         };
         let asked = d.browser(&browser);
         assert!(asked.private);

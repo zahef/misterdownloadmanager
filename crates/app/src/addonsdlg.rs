@@ -2,51 +2,94 @@
 //! is in their catalogues, and subtitles for a video that is here ([`crate::addons`]).
 //!
 //! The window fetches nothing itself: it leaves what it wants in [`AddonsWindow::asks`], the app
-//! fetches it through MDM's own network settings and hands it back ([`AddonsWindow::came`]). A
-//! video opens Download video on its page, or the page in the browser.
+//! fetches it ([`crate::addonnet`]) and hands it back ([`AddonsWindow::came`]). What several
+//! addons have is asked of all of them at once, and listed as each answers: their order in the
+//! list says whose comes first, and one that fails is only named in the note.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
+use std::time::Duration;
 
 use egui::{Align2, FontId, Pos2, Rect, Sense, Stroke, Ui};
 
-use crate::addons::{self, Addon, Entry, Link, Subtitle, Video};
+use crate::addonnet;
+use crate::addons::{self, Addon, Catalog, Entry, Link, Subtitle, Video};
+use crate::addonstreams::{self, Source, Stream};
 use crate::dialogs::{Outcome, window};
 use crate::winui::{self, ButtonKind, r};
 
 /// What the window asks of the app beside what it wants fetched.
 pub enum Act {
     /// Download video from this page, or Add torrent on this magnet link (a free film's).
-    Download(String),
+    Download(String, Option<Subtitle>),
     /// This page in the browser, or the film of this magnet link: downloaded, and opened once
     /// enough of it is there.
-    Play(String),
+    Play(String, Option<Subtitle>),
+    /// A stream on the web.
+    Stream(Box<Chosen>),
 }
 
-/// What an answer is for. The number is the view's it was asked by: an answer that comes after
-/// the user moved on is dropped.
+/// A stream chosen, with what it is of and the subtitle to go with it.
+pub struct Chosen {
+    pub stream: Stream,
+    pub title: String,
+    pub subtitle: Option<Subtitle>,
+    /// Played, not downloaded.
+    pub play: bool,
+}
+
+/// What an answer is for. The first number is the view's it was asked by: an answer that comes
+/// after the user moved on is dropped. The second is the addon's place in the list.
 #[derive(Clone, Debug)]
 pub enum Want {
     /// An addon's page on a list of addons.
     Page,
     /// The manifest of the addon at this address.
     Manifest(String),
-    /// A catalogue's entries, in place of those listed or (true) after them.
-    Entries(u64, bool),
-    Videos(u64),
+    /// The same of an addon that is in the list: it may have changed since.
+    Refresh(String),
+    /// A catalogue's entries, after those listed.
+    Entries(u64, usize),
+    /// What is in an entry; whether from the addon whose catalogue listed it.
+    Meta(u64, usize, bool),
+    Streams(u64, usize),
     /// The titles a video may be.
     Titles(u64),
-    /// Subtitles from the addon of this name.
-    Subtitles(u64, String),
-    /// A subtitle itself.
+    Subtitles(u64, usize),
+    /// A subtitle itself, to save.
     File(u64, Subtitle),
+    /// A subtitle itself, to look at.
+    Look(u64, Subtitle),
     /// A picture, by its address.
     Picture,
 }
 
 pub struct Ask {
     pub want: Want,
-    pub url: String,
+    url: String,
+    /// The answer keeps this long ([`addonnet::get`]).
+    pub keep: Option<Duration>,
+    /// The video here that subtitles are asked for.
+    file: Option<PathBuf>,
+}
+
+impl Ask {
+    /// The address asked: for a video's subtitles with what its file is known by, which is read
+    /// from the disk (never on the window's thread).
+    pub fn address(&self) -> String {
+        let Some(file) = &self.file else {
+            return self.url.clone();
+        };
+        let known = addons::video_hash(file).unwrap_or_else(|e| {
+            tracing::warn!("addons: the video can't be read for its hash: {e}");
+            None
+        });
+        let (hash, size) = known.unzip();
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        let extra = addons::subtitle_extra(&name, size, &hash.unwrap_or_default());
+        let base = self.url.strip_suffix(".json").unwrap_or(&self.url);
+        format!("{base}/{extra}.json")
+    }
 }
 
 const W: f32 = 820.0;
@@ -54,6 +97,8 @@ const H: f32 = 500.0;
 const ROW_H: f32 = 20.0;
 /// The list beside a picture; without one it takes the window's width.
 const LIST_W: f32 = 560.0;
+/// Lines of a subtitle shown before it is saved.
+const LOOK: usize = 30;
 /// Pictures kept (a long look through a catalogue doesn't fill the memory).
 const PICTURES: usize = 60;
 
@@ -71,7 +116,71 @@ struct Place {
     chosen: Option<usize>,
 }
 
-/// An addon's catalogues, and one entry's videos when it is open.
+/// An entry that is open: what is in it.
+#[derive(Default)]
+struct Opened {
+    entry: Option<Entry>,
+    about: String,
+    videos: Vec<Video>,
+    /// Whose answer is shown: the least is the best.
+    rank: Option<usize>,
+    place: Place,
+}
+
+/// A video's streams, and the subtitles that may go with one.
+#[derive(Default)]
+struct Streams {
+    title: String,
+    kind: String,
+    id: String,
+    picture: Option<String>,
+    /// Each addon's, by its place.
+    got: BTreeMap<usize, Vec<Stream>>,
+    list: Vec<Stream>,
+    left_out: usize,
+    place: Place,
+    /// The stream `subs` are ranked for.
+    of: Option<Source>,
+    found: Vec<(Subtitle, String)>,
+    subs: Vec<(Subtitle, String)>,
+    /// What subtitles were asked with ([`addons::subtitle_extra`]).
+    asked: HashSet<String>,
+    chosen: Option<Subtitle>,
+    look: Option<(Subtitle, String)>,
+}
+
+impl Streams {
+    fn stream(&self) -> Option<&Stream> {
+        self.list.get(self.place.chosen?)
+    }
+
+    /// The list again as an addon answered; the row chosen stays the same one.
+    fn rank(&mut self) {
+        let was = self.stream().map(|s| s.source.clone());
+        self.list = addonstreams::ranked(self.got.values().flatten());
+        self.place.chosen = was.and_then(|w| self.list.iter().position(|s| s.source == w));
+    }
+
+    /// The subtitles for the stream chosen: its own and the addons', those named like it first.
+    fn rank_subtitles(&mut self) {
+        let stream = self.stream().cloned();
+        let own = stream.iter().flat_map(|s| {
+            let from = s.from.clone();
+            s.subtitles.iter().map(move |x| (x.clone(), from.clone()))
+        });
+        let mut all: Vec<_> = own.chain(self.found.iter().cloned()).collect();
+        let file = stream.as_ref().map_or("", |s| s.file.as_str());
+        addons::ranked_subtitles(&mut all, file);
+        self.of = stream.map(|s| s.source);
+        self.subs = all;
+        self.chosen = self
+            .chosen
+            .take()
+            .filter(|c| self.subs.iter().any(|(s, _)| s == c));
+    }
+}
+
+/// An addon's catalogues (every addon's, when it has no address), and one entry when it is open.
 #[derive(Default)]
 struct Browse {
     addon: Addon,
@@ -79,11 +188,14 @@ struct Browse {
     /// 0: every genre.
     genre: usize,
     search: String,
+    /// Each addon's, by its place.
+    got: BTreeMap<usize, Vec<Entry>>,
     entries: Vec<Entry>,
     place: Place,
     /// The last page gave nothing more.
     end: bool,
-    open: Option<(Entry, Vec<Video>, Place)>,
+    open: Option<Opened>,
+    streams: Option<Streams>,
 }
 
 /// Subtitles for one video.
@@ -101,6 +213,7 @@ struct Finding {
     /// 0: every language.
     lang: usize,
     place: Place,
+    look: Option<(Subtitle, String)>,
 }
 
 enum View {
@@ -120,10 +233,16 @@ pub struct AddonsWindow {
     /// The view's number ([`Want`]).
     turn: u64,
     waiting: usize,
+    /// Several addons are asked: what came of it is said once all have answered.
+    listing: bool,
+    /// Those that failed meanwhile, and why.
+    failed: Vec<String>,
     note: String,
     pictures: HashMap<String, Picture>,
     /// What the films being played wait for, by their torrents' hashes (the app says).
     pub films: Vec<(String, String)>,
+    /// A button of the streams' view pressed by name ([`Self::told`]).
+    pressed: String,
 }
 
 fn t(s: &'static str) -> &'static str {
@@ -141,15 +260,16 @@ fn uses(a: &Addon) -> String {
         // i18n: Addons: what an addon has: lists of titles
         all.push(t("Catalogues"));
     }
-    if a.subtitles {
+    let gives = |what: &str| a.resources.iter().any(|r| r.name == what);
+    if gives("stream") {
+        // i18n: Addons: what an addon has: where a film or an episode can be played or downloaded from
+        all.push(t("Streams"));
+    }
+    if gives("subtitles") {
         // i18n: Addons: what an addon has
         all.push(t("Subtitles"));
     }
     let mut said = all.join(", ");
-    if a.left_out {
-        // i18n: Addons: beside what an addon has, when it also supplies streams, which MDM doesn't use
-        said = format!("{said} ({})", t("its streams aren't used"));
-    }
     if a.off {
         // i18n: Addons: an addon that is turned off
         said = format!("{said} - {}", t("off"));
@@ -173,20 +293,53 @@ fn languages(found: &[(Subtitle, String)]) -> Vec<String> {
     all
 }
 
+/// A subtitle's first lines, each with its time.
+fn first_lines(s: &mdm_tools::subtext::Subtitle) -> String {
+    let line = |c: &mdm_tools::subtext::Cue| {
+        let s = c.from / 1000;
+        let text = c.text.replace('\n', " / ");
+        format!("{}:{:02}:{:02}  {text}", s / 3600, s / 60 % 60, s % 60)
+    };
+    let all: Vec<String> = s.cues.iter().take(LOOK).map(line).collect();
+    all.join("\n")
+}
+
+/// The name a film or an episode is saved under.
+fn full_title(e: &Entry, v: &Video) -> String {
+    let said = if v.title != e.name {
+        format!("{} - {}", e.name, v.title)
+    } else if e.year.is_empty() {
+        e.name.clone()
+    } else {
+        format!("{} ({})", e.name, e.year)
+    };
+    said.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 impl AddonsWindow {
     pub fn new() -> Self {
+        let addons = addons::load();
+        let refresh = addons.iter().map(|a| Ask {
+            want: Want::Refresh(a.url.clone()),
+            url: format!("{}/manifest.json", a.url),
+            keep: Some(addonnet::MANIFEST),
+            file: None,
+        });
         AddonsWindow {
-            asks: Vec::new(),
-            addons: addons::load(),
+            asks: refresh.collect(),
+            addons,
             link: String::new(),
             offered: Vec::new(),
             place: Place::default(),
             view: View::List,
             turn: 0,
             waiting: 0,
+            listing: false,
+            failed: Vec::new(),
             note: String::new(),
             pictures: HashMap::new(),
             films: Vec::new(),
+            pressed: String::new(),
         }
     }
 
@@ -205,7 +358,9 @@ impl AddonsWindow {
             episode: episode.map(|e| e.1.to_string()).unwrap_or_default(),
             ..Finding::default()
         })));
-        if !self.addons.iter().any(|a| a.subtitles && !a.off) {
+        // One in a list saved by an earlier version says what it has once it is read again.
+        let some = |a: &Addon| a.gives("subtitles") || a.resources.is_empty();
+        if !self.addons.iter().any(some) {
             // i18n: Addons: Find subtitles with no addon that has any
             self.note =
                 t("Add an addon that has subtitles first (Back, then paste its link).").to_owned();
@@ -227,12 +382,52 @@ impl AddonsWindow {
     /// Agrees to what is offered (checks).
     pub fn accept(&mut self) {
         for a in std::mem::take(&mut self.offered) {
-            self.addons.retain(|b| b.url != a.url);
-            self.addons.push(a);
+            match self.addons.iter_mut().find(|b| b.url == a.url) {
+                Some(b) => *b = a,
+                None => self.addons.push(a),
+            }
         }
         self.keep();
         self.note.clear();
         self.place = Place::default();
+    }
+
+    /// Does as a click would (off-screen checks): `search=<text>` in every addon, `choose=<row>`
+    /// in the list shown, `subtitle=<n>`, `look`, `play`, `download`.
+    pub fn told(&mut self, what: &str) {
+        let (what, with) = what.split_once('=').unwrap_or((what, ""));
+        let n = with.parse().unwrap_or(0);
+        if what == "search" {
+            self.open_all();
+        }
+        let View::Browse(b) = &mut self.view else {
+            return;
+        };
+        match (what, &mut b.streams, &mut b.open) {
+            ("search", ..) => {
+                b.search = with.to_owned();
+                self.ask_entries(false);
+            }
+            ("choose", Some(s), _) => {
+                s.place.chosen = Some(n);
+                self.stream_chosen();
+            }
+            ("choose", None, Some(o)) => {
+                o.place.chosen = Some(n);
+                self.ask_streams();
+            }
+            ("choose", None, None) => {
+                b.place.chosen = Some(n);
+                self.ask_videos();
+            }
+            ("subtitle", Some(s), _) => s.chosen = s.subs.get(n).map(|(x, _)| x.clone()),
+            ("look", Some(s), _) => {
+                if let Some(x) = s.chosen.clone() {
+                    self.look_at(x);
+                }
+            }
+            _ => self.pressed = what.to_owned(),
+        }
     }
 
     fn go(&mut self, view: View) {
@@ -245,12 +440,29 @@ impl AddonsWindow {
     fn fresh(&mut self) -> u64 {
         self.turn += 1;
         self.waiting = 0;
+        self.listing = false;
+        self.failed.clear();
         self.turn
     }
 
-    fn ask(&mut self, want: Want, url: String) {
+    fn ask(&mut self, want: Want, url: String, keep: Option<Duration>) {
         self.waiting += 1;
-        self.asks.push(Ask { want, url });
+        self.asks.push(Ask {
+            want,
+            url,
+            keep,
+            file: None,
+        });
+    }
+
+    /// The addons that have `what` for that video: their places, and where each is asked.
+    fn having(&self, what: &str, kind: &str, id: &str, extra: &str) -> Vec<(usize, String)> {
+        self.addons
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| a.has(what, kind, id))
+            .map(|(n, a)| (n, addons::asked(&a.url, what, kind, id, extra)))
+            .collect()
     }
 
     fn keep(&mut self) {
@@ -271,9 +483,9 @@ impl AddonsWindow {
         match link {
             Link::Addon(base) => {
                 let url = format!("{base}/manifest.json");
-                self.ask(Want::Manifest(base), url);
+                self.ask(Want::Manifest(base), url, None);
             }
-            Link::Page(url) => self.ask(Want::Page, url),
+            Link::Page(url) => self.ask(Want::Page, url, None),
         }
     }
 
@@ -314,6 +526,38 @@ impl AddonsWindow {
         self.ask_entries(false);
     }
 
+    /// Every addon's catalogues that can be searched, as one.
+    fn open_all(&mut self) {
+        let mut catalogs: Vec<Catalog> = Vec::new();
+        for a in self.addons.iter().filter(|a| !a.off) {
+            for c in a.catalogs.iter().filter(|c| c.search) {
+                if catalogs.iter().all(|k| k.kind != c.kind) {
+                    catalogs.push(Catalog {
+                        kind: c.kind.clone(),
+                        // i18n: Addons: in the list of catalogues: a search of every addon's
+                        name: t("Every addon").to_owned(),
+                        search: true,
+                        search_only: true,
+                        ..Catalog::default()
+                    });
+                }
+            }
+        }
+        if catalogs.is_empty() {
+            // i18n: Addons: Search all with no addon whose catalogues can be searched
+            self.note = t("No addon here has a catalogue that can be searched.").to_owned();
+            return;
+        }
+        self.go(View::Browse(Box::new(Browse {
+            addon: Addon {
+                catalogs,
+                ..Addon::default()
+            },
+            ..Browse::default()
+        })));
+        self.ask_entries(false);
+    }
+
     fn ask_entries(&mut self, more: bool) {
         let turn = self.fresh();
         self.note.clear();
@@ -324,6 +568,7 @@ impl AddonsWindow {
             return;
         };
         if !more {
+            b.got.clear();
             b.entries.clear();
             b.place = Place::default();
             b.end = false;
@@ -339,22 +584,192 @@ impl AddonsWindow {
             n => c.genres.get(n - 1).map_or("", String::as_str),
         };
         let skip = if more { b.entries.len() } else { 0 };
-        let url = addons::catalog_url(&b.addon.url, c, search, genre, skip);
-        self.ask(Want::Entries(turn, more), url);
+        let mut from: Vec<(usize, String)> = Vec::new();
+        for (n, a) in self.addons.iter().enumerate() {
+            if b.addon.url.is_empty() {
+                let same = |x: &&Catalog| x.search && x.kind == c.kind;
+                for x in a.catalogs.iter().filter(|x| !a.off && same(x)) {
+                    from.push((n, addons::catalog_url(&a.url, x, search, genre, skip)));
+                }
+            } else if a.url == b.addon.url {
+                from.push((n, addons::catalog_url(&a.url, c, search, genre, skip)));
+            }
+        }
+        self.listing = !from.is_empty();
+        for (n, url) in from {
+            self.ask(Want::Entries(turn, n), url, Some(addonnet::CATALOG));
+        }
     }
 
+    /// Opens the chosen entry: every addon that knows it is asked what is in it.
     fn ask_videos(&mut self) {
         let turn = self.fresh();
+        self.note.clear();
         let View::Browse(b) = &mut self.view else {
             return;
         };
         let Some(e) = b.place.chosen.and_then(|i| b.entries.get(i)).cloned() else {
             return;
         };
-        let url = addons::entry_url(&b.addon.url, &e);
-        b.open = Some((e, Vec::new(), Place::default()));
+        let own = b.addon.url.clone();
+        b.streams = None;
+        b.open = Some(Opened {
+            entry: Some(e.clone()),
+            about: e.about.clone(),
+            ..Opened::default()
+        });
+        let from = self.having("meta", &e.kind, &e.id, "");
+        self.listing = true;
+        if from.is_empty() {
+            self.settled();
+        }
+        for (n, url) in from {
+            let own = self.addons[n].url == own;
+            self.ask(Want::Meta(turn, n, own), url, Some(addonnet::META));
+        }
+    }
+
+    /// The streams of the chosen video, and the subtitles for it, from every addon that has any.
+    fn ask_streams(&mut self) {
+        let View::Browse(b) = &self.view else {
+            return;
+        };
+        let Some(o) = &b.open else { return };
+        let Some((e, v)) = o.entry.clone().zip(self.chosen_video()) else {
+            return;
+        };
+        let turn = self.fresh();
         self.note.clear();
-        self.ask(Want::Videos(turn), url);
+        let mut from = Vec::new();
+        if v.streams.is_empty() {
+            from = self.having("stream", &e.kind, &v.id, "");
+        }
+        if from.is_empty() && v.streams.is_empty() {
+            // i18n: Addons: the chosen film or episode: none of the addons added supplies streams for it
+            self.note = t("No addon here has streams for it. Add one that does.").to_owned();
+            return;
+        }
+        let subs = self.having("subtitles", &e.kind, &v.id, "");
+        let mut s = Streams {
+            title: full_title(&e, &v),
+            kind: e.kind,
+            id: v.id,
+            picture: v.picture.or(e.picture),
+            got: BTreeMap::from([(0, v.streams)]),
+            ..Streams::default()
+        };
+        s.rank();
+        if let View::Browse(b) = &mut self.view {
+            b.streams = Some(s);
+        }
+        self.listing = true;
+        for (n, url) in from {
+            self.ask(Want::Streams(turn, n), url, None);
+        }
+        for (n, url) in subs {
+            self.ask(Want::Subtitles(turn, n), url, None);
+        }
+    }
+
+    /// Another stream was chosen: its subtitles, asked for again by its file when it says it.
+    fn stream_chosen(&mut self) {
+        let View::Browse(b) = &mut self.view else {
+            return;
+        };
+        let Some(s) = &mut b.streams else { return };
+        s.rank_subtitles();
+        let Some(x) = s.stream() else { return };
+        if x.file.is_empty() && x.hash.is_empty() {
+            return;
+        }
+        let extra = addons::subtitle_extra(&x.file, x.size, &x.hash);
+        if !s.asked.insert(extra.clone()) {
+            return;
+        }
+        let (kind, id) = (s.kind.clone(), s.id.clone());
+        for (n, url) in self.having("subtitles", &kind, &id, &extra) {
+            self.ask(Want::Subtitles(self.turn, n), url, None);
+        }
+    }
+
+    fn chosen_video(&self) -> Option<Video> {
+        let View::Browse(b) = &self.view else {
+            return None;
+        };
+        let o = b.open.as_ref()?;
+        o.videos.get(o.place.chosen?).cloned()
+    }
+
+    /// Every addon asked has answered: what came of it, and who failed.
+    fn settled(&mut self) {
+        self.listing = false;
+        let mut straight_on = false;
+        let nothing = || t("Nothing found.").to_owned();
+        let said = match &mut self.view {
+            View::List => None,
+            View::Finding(f) => (f.of.is_some() && f.found.is_empty()).then(nothing),
+            View::Browse(b) => {
+                if let Some(s) = &b.streams {
+                    if s.left_out > 0 {
+                        Some(crate::i18n::tn(
+                            s.left_out as u64,
+                            // i18n: Addons: streams an addon gave that are torrents; MDM takes torrents only from the public domain films' addon
+                            "{n} torrent left out: only public domain films' are used.",
+                            "{n} torrents left out: only public domain films' are used.",
+                        ))
+                    } else {
+                        // i18n: Addons: the addons asked gave no stream for the film or episode
+                        s.list
+                            .is_empty()
+                            .then(|| t("No streams were found for it.").to_owned())
+                    }
+                } else if let Some(o) = &mut b.open {
+                    let e = o.entry.clone();
+                    let one = e.filter(|e| !["channel", "series"].contains(&e.kind.as_str()));
+                    if let Some(e) = &one {
+                        if o.videos.is_empty() {
+                            o.videos.push(addons::itself(e));
+                        }
+                        o.place.chosen.get_or_insert(0);
+                        straight_on = o.videos.len() == 1 && o.videos[0].page.is_none();
+                    }
+                    // i18n: Addons: a series or a channel, and no addon lists what is in it; Cinemeta is an addon's name
+                    o.videos.is_empty().then(|| {
+                        t("No addon here lists its videos. For films and series, add Cinemeta: v3-cinemeta.strem.io")
+                            .to_owned()
+                    })
+                } else {
+                    b.entries.is_empty().then(nothing)
+                }
+            }
+        };
+        let mut all: Vec<String> = said.into_iter().collect();
+        all.append(&mut self.failed);
+        if !all.is_empty() {
+            self.note = all.join("  ");
+        }
+        if straight_on {
+            self.ask_streams();
+        }
+    }
+
+    /// An addon of the list, read again.
+    fn refreshed(&mut self, base: &str, res: Result<Vec<u8>, String>) {
+        let read = res.and_then(|b| addons::read(base, &String::from_utf8_lossy(&b)));
+        let new = match read {
+            Ok(a) => a,
+            Err(e) => {
+                tracing::warn!("addons: one isn't read again, kept as it was: {e}");
+                return;
+            }
+        };
+        if let Some(a) = self.addons.iter_mut().find(|a| a.url == base) {
+            let new = Addon { off: a.off, ..new };
+            if *a != new {
+                *a = new;
+                self.keep();
+            }
+        }
     }
 
     fn ask_titles(&mut self) {
@@ -376,7 +791,7 @@ impl AddonsWindow {
             ..addons::Catalog::default()
         };
         let url = addons::catalog_url(addons::TITLES, &c, &f.title, "", 0);
-        self.ask(Want::Titles(turn), url);
+        self.ask(Want::Titles(turn), url, Some(addonnet::CATALOG));
     }
 
     fn ask_subtitles(&mut self) {
@@ -399,27 +814,30 @@ impl AddonsWindow {
         };
         f.of = Some(title.clone());
         f.found.clear();
+        f.look = None;
         f.lang = 0;
         f.place = Place::default();
+        let video = f.video.clone();
         let turn = self.fresh();
         self.note.clear();
-        let from: Vec<(String, String)> = self
-            .addons
-            .iter()
-            .filter(|a| a.subtitles && !a.off)
-            .map(|a| {
-                (
-                    a.name.clone(),
-                    addons::subtitles_url(&a.url, &title, episode),
-                )
-            })
-            .collect();
+        let id = match episode {
+            Some((s, e)) => format!("{}:{s}:{e}", title.id),
+            None => title.id.clone(),
+        };
+        let from = self.having("subtitles", &title.kind, &id, "");
         if from.is_empty() {
             self.note =
                 t("Add an addon that has subtitles first (Back, then paste its link).").to_owned();
         }
-        for (name, url) in from {
-            self.ask(Want::Subtitles(turn, name), url);
+        self.listing = !from.is_empty();
+        for (n, url) in from {
+            self.waiting += 1;
+            self.asks.push(Ask {
+                want: Want::Subtitles(turn, n),
+                url,
+                keep: None,
+                file: Some(video.clone()),
+            });
         }
     }
 
@@ -434,48 +852,63 @@ impl AddonsWindow {
             .collect()
     }
 
+    /// The subtitle chosen beside a video that is here.
+    fn chosen_subtitle(f: &Finding) -> Option<Subtitle> {
+        let at = f.place.chosen?;
+        Self::listed(f).into_iter().nth(at).map(|(s, _)| s)
+    }
+
     fn save_chosen(&mut self) {
         let View::Finding(f) = &self.view else {
             return;
         };
-        let chosen = f
-            .place
-            .chosen
-            .and_then(|i| Self::listed(f).into_iter().nth(i));
-        if let Some((s, _)) = chosen {
-            let (turn, url) = (self.turn, s.url.clone());
+        if let Some(s) = Self::chosen_subtitle(f) {
+            let url = s.url.clone();
             self.note.clear();
-            self.ask(Want::File(turn, s), url);
+            self.ask(Want::File(self.turn, s), url, None);
         }
+    }
+
+    fn look_at(&mut self, s: Subtitle) {
+        let url = s.url.clone();
+        self.note.clear();
+        self.ask(Want::Look(self.turn, s), url, None);
     }
 
     /// An answer the app fetched, or why it couldn't.
     pub fn came(&mut self, want: Want, res: Result<Vec<u8>, String>) {
-        let turn = match &want {
-            Want::Page | Want::Manifest(_) | Want::Picture => None,
-            Want::Entries(n, _) | Want::Videos(n) | Want::Titles(n) => Some(*n),
-            Want::Subtitles(n, _) | Want::File(n, _) => Some(*n),
+        let (turn, from) = match &want {
+            Want::Refresh(base) => {
+                let base = base.clone();
+                return self.refreshed(&base, res);
+            }
+            Want::Page | Want::Manifest(_) | Want::Picture => (None, None),
+            Want::Titles(n) | Want::File(n, _) | Want::Look(n, _) => (Some(*n), None),
+            Want::Entries(n, at)
+            | Want::Meta(n, at, _)
+            | Want::Streams(n, at)
+            | Want::Subtitles(n, at) => (Some(*n), Some(*at)),
         };
         if turn.is_some_and(|n| n != self.turn) {
             return;
         }
         self.waiting = self.waiting.saturating_sub(1);
-        let body = match res {
-            Ok(b) => b,
-            Err(e) => {
-                self.note = e;
-                return;
+        if let Err(e) = res.and_then(|body| self.take(want, &body)) {
+            match from.and_then(|n| self.addons.get(n)) {
+                Some(a) => self.failed.push(format!("{}: {e}", a.name)),
+                None => self.note = e,
             }
-        };
-        let said = String::from_utf8_lossy(&body);
-        if let Err(e) = self.take(want, &said, &body) {
-            self.note = e;
+        }
+        if self.waiting == 0 && self.listing {
+            self.settled();
         }
     }
 
-    fn take(&mut self, want: Want, said: &str, body: &[u8]) -> Result<(), String> {
+    fn take(&mut self, want: Want, body: &[u8]) -> Result<(), String> {
+        let said = String::from_utf8_lossy(body);
+        let said = said.as_ref();
         match want {
-            Want::Picture => {}
+            Want::Picture | Want::Refresh(_) => {}
             Want::Page => match addons::link_on_page(said) {
                 Some(base) => self.ask_link(Link::Addon(base)),
                 // i18n: Addons: the page given doesn't name its addon's address
@@ -489,43 +922,58 @@ impl AddonsWindow {
                 self.offered.retain(|b| b.url != a.url);
                 self.offered.push(a);
             }
-            Want::Entries(_, more) => {
-                let got = addons::entries(said)?;
-                let none = got.is_empty();
+            Want::Entries(_, n) => {
+                let new = addons::entries(said)?;
                 if let View::Browse(b) = &mut self.view {
-                    let new: Vec<Entry> = got
-                        .into_iter()
-                        .filter(|e| !more || b.entries.iter().all(|o| o.id != e.id))
-                        .collect();
-                    b.end = new.is_empty();
-                    b.entries.extend(new);
-                }
-                if none && !more {
-                    // i18n: Addons: a catalogue or a search that gave nothing
-                    return Err(t("Nothing found.").to_owned());
+                    let before = b.entries.len();
+                    let was = b.place.chosen.and_then(|i| b.entries.get(i));
+                    let was = was.map(|e| e.id.clone());
+                    b.got.entry(n).or_default().extend(new);
+                    let mut seen = HashSet::new();
+                    let all = b.got.values().flatten();
+                    b.entries = all.filter(|e| seen.insert(&e.id)).cloned().collect();
+                    b.place.chosen = was.and_then(|w| b.entries.iter().position(|e| e.id == w));
+                    b.end = b.entries.len() == before;
                 }
             }
-            Want::Videos(_) => {
-                let got = match &self.view {
-                    View::Browse(b) if addons::free(&b.addon.url) => {
-                        let film = b.open.as_ref().map_or("", |(e, ..)| e.name.as_str());
-                        addons::torrents(said, film)?
-                    }
-                    _ => addons::videos(said)?,
+            Want::Meta(_, n, own) => {
+                let Some(a) = self.addons.get(n) else {
+                    return Ok(());
                 };
-                if got.is_empty() {
-                    // i18n: Addons: a channel or a title with no videos listed
-                    self.note = t("The addon lists no videos for it.").to_owned();
-                }
                 if let View::Browse(b) = &mut self.view
-                    && let Some((_, videos, _)) = &mut b.open
+                    && let Some(o) = &mut b.open
+                    && let Some(e) = &o.entry
                 {
-                    *videos = got;
+                    let got = addons::meta(said, &a.url, &a.name, e)?;
+                    let rank = if own { 0 } else { n + 1 };
+                    // Not in place of one the user is choosing from.
+                    let better = o.rank.is_none_or(|r| rank < r) && o.place.chosen.is_none();
+                    if better && !got.videos.is_empty() {
+                        o.rank = Some(rank);
+                        o.videos = got.videos;
+                        if !got.about.is_empty() {
+                            o.about = got.about;
+                        }
+                    }
+                }
+            }
+            Want::Streams(_, n) => {
+                let Some(a) = self.addons.get(n) else {
+                    return Ok(());
+                };
+                if let View::Browse(b) = &mut self.view
+                    && let Some(s) = &mut b.streams
+                {
+                    let got = addonstreams::read(said, &a.url, &a.name, &s.kind, &s.title)?;
+                    s.left_out += got.left_out;
+                    s.got.insert(n, got.streams);
+                    s.rank();
                 }
             }
             Want::Titles(_) => {
                 let got = addons::entries(said)?;
                 if got.is_empty() {
+                    // i18n: Addons: a catalogue or a search that gave nothing
                     return Err(t("Nothing found.").to_owned());
                 }
                 if let View::Finding(f) = &mut self.view {
@@ -533,28 +981,37 @@ impl AddonsWindow {
                     f.place.chosen = Some(0);
                 }
             }
-            Want::Subtitles(_, name) => {
-                let got = addons::subtitles(said)?;
-                if let View::Finding(f) = &mut self.view {
-                    // The row chosen stays the same one as another addon's come in.
-                    let was = f
-                        .place
-                        .chosen
-                        .and_then(|i| Self::listed(f).into_iter().nth(i));
-                    let lang = f
-                        .lang
-                        .checked_sub(1)
-                        .map(|n| languages(&f.found)[n].clone());
-                    f.found.extend(got.into_iter().map(|s| (s, name.clone())));
-                    f.found.sort_by_cached_key(|(s, _)| language_name(&s.lang));
-                    let all = languages(&f.found);
-                    f.lang = lang
-                        .and_then(|l| all.iter().position(|x| *x == l))
-                        .map_or(0, |n| n + 1);
-                    f.place.chosen = was.and_then(|w| Self::listed(f).iter().position(|x| *x == w));
-                    if f.found.is_empty() && self.waiting == 0 {
-                        return Err(t("Nothing found.").to_owned());
+            Want::Subtitles(_, n) => {
+                let Some(a) = self.addons.get(n) else {
+                    return Ok(());
+                };
+                let got = addons::subtitles(said, &a.url)?;
+                let got = got.into_iter().map(|s| (s, a.name.clone()));
+                match &mut self.view {
+                    View::Browse(b) => {
+                        if let Some(s) = &mut b.streams {
+                            s.found.extend(got);
+                            s.rank_subtitles();
+                        }
                     }
+                    View::Finding(f) => {
+                        // The row chosen stays the same one as another addon's come in.
+                        let was = Self::chosen_subtitle(f);
+                        let lang = f
+                            .lang
+                            .checked_sub(1)
+                            .map(|n| languages(&f.found)[n].clone());
+                        f.found.extend(got);
+                        let file = f.video.file_name().unwrap_or_default().to_string_lossy();
+                        addons::ranked_subtitles(&mut f.found, &file);
+                        let all = languages(&f.found);
+                        f.lang = lang
+                            .and_then(|l| all.iter().position(|x| *x == l))
+                            .map_or(0, |n| n + 1);
+                        f.place.chosen =
+                            was.and_then(|w| Self::listed(f).iter().position(|(s, _)| *s == w));
+                    }
+                    View::List => {}
                 }
             }
             Want::File(_, sub) => {
@@ -563,6 +1020,18 @@ impl AddonsWindow {
                     let name = to.file_name().map(|n| n.to_string_lossy().into_owned());
                     // i18n: Addons: a subtitle was saved ("Saved: Film.eng.srt")
                     self.note = format!("{}: {}", t("Saved"), name.unwrap_or_default());
+                }
+            }
+            Want::Look(_, sub) => {
+                let lines = first_lines(&addons::read_subtitle(&sub, body)?);
+                match &mut self.view {
+                    View::Browse(b) => {
+                        if let Some(s) = &mut b.streams {
+                            s.look = Some((sub, lines));
+                        }
+                    }
+                    View::Finding(f) => f.look = Some((sub, lines)),
+                    View::List => {}
                 }
             }
         }
@@ -596,6 +1065,7 @@ impl AddonsWindow {
             |ui, o| {
                 let out = match &self.view {
                     View::List => self.show_list(ui, o),
+                    View::Browse(b) if b.streams.is_some() => self.show_streams(ui, o),
                     View::Browse(b) if b.open.is_some() => self.show_videos(ui, o),
                     View::Browse(_) => self.show_entries(ui, o),
                     View::Finding(_) => self.show_finding(ui, o),
@@ -659,10 +1129,11 @@ impl AddonsWindow {
             .iter()
             .map(|a| {
                 let about = a.about.lines().next().unwrap_or_default();
+                let name = format!("{} {}", a.name, a.version);
                 let name = if about.is_empty() || !offering {
-                    a.name.clone()
+                    name.trim_end().to_owned()
                 } else {
-                    format!("{} - {about}", a.name)
+                    format!("{name} - {about}")
                 };
                 (name, uses(a))
             })
@@ -699,21 +1170,46 @@ impl AddonsWindow {
             .as_ref()
             .is_some_and(|a| !a.off && !a.catalogs.is_empty());
         // i18n: Addons: opens the chosen addon's channels or titles
-        let open = button(ui, o, 12.0, 90.0, "Open", can_open);
+        let open = button(ui, o, 12.0, 80.0, "Open", can_open);
         let off = chosen.as_ref().is_some_and(|a| a.off);
         // i18n: Addons: turns the chosen addon on or off (off: kept, not used)
         let name = if off { "Turn on" } else { "Turn off" };
-        let turn = button(ui, o, 110.0, 90.0, name, chosen.is_some());
-        let remove = button(ui, o, 208.0, 90.0, "Remove", chosen.is_some());
+        let turn = button(ui, o, 98.0, 84.0, name, chosen.is_some());
+        let remove = button(ui, o, 188.0, 80.0, "Remove", chosen.is_some());
+        let at = self.place.chosen.filter(|_| chosen.is_some());
+        let last = self.addons.len().saturating_sub(1);
+        // i18n: Addons: moves the chosen addon up in the list: what it has comes before the others'
+        let up = button(ui, o, 284.0, 60.0, "Up", at.is_some_and(|i| i > 0));
+        // i18n: Addons: moves the chosen addon down in the list
+        let down = button(ui, o, 350.0, 60.0, "Down", at.is_some_and(|i| i < last));
         // i18n: Addons: adds the addons a file lists
-        let file = button(ui, o, 322.0, 150.0, "Add from a file...", true);
+        let file = button(ui, o, 426.0, 140.0, "Add from a file...", true);
+        // i18n: Addons: searches the catalogues of every addon at once
+        let all = button(
+            ui,
+            o,
+            572.0,
+            120.0,
+            "Search all...",
+            !self.addons.is_empty(),
+        );
         if open || opened {
             self.open_addon();
-        } else if turn && let Some(a) = self.place.chosen.and_then(|i| self.addons.get_mut(i)) {
+        } else if all {
+            self.open_all();
+        } else if turn && let Some(a) = at.and_then(|i| self.addons.get_mut(i)) {
             a.off = !a.off;
             self.keep();
-        } else if remove && let Some(i) = self.place.chosen.take() {
+        } else if remove && let Some(i) = at {
+            self.place.chosen = None;
             self.addons.remove(i);
+            self.keep();
+        } else if (up || down)
+            && let Some(i) = at
+        {
+            let to = if up { i - 1 } else { i + 1 };
+            self.addons.swap(i, to);
+            self.place.chosen = Some(to);
             self.keep();
         } else if file {
             winui::start_pick(ui.ctx(), "addons-file", || {
@@ -815,38 +1311,146 @@ impl AddonsWindow {
         let View::Browse(b) = &mut self.view else {
             return Outcome::Open;
         };
-        let Some((entry, videos, place)) = &mut b.open else {
+        let Some(op) = &mut b.open else {
+            return Outcome::Open;
+        };
+        let Some(entry) = op.entry.clone() else {
             return Outcome::Open;
         };
         let title = winui::ellipsize(ui.painter(), &winui::tahoma(), &entry.name, W - 24.0);
         winui::text(ui.painter(), o.x + 12.0, o.y + 30.0, &title, colors.text);
-        let rows: Vec<(String, String)> = videos
+        let rows: Vec<(String, String)> = op
+            .videos
             .iter()
             .map(|v| (v.title.clone(), v.date.clone()))
             .collect();
         let area = r(o, 12.0, 46.0, LIST_W, 19.0 * ROW_H);
-        let opened = rows_in(ui, area, "addons-videos", &rows, place, "");
-        let chosen = place.chosen.and_then(|i| videos.get(i)).cloned();
+        let opened = rows_in(ui, area, "addons-videos", &rows, &mut op.place, "");
+        let chosen = op.place.chosen.and_then(|i| op.videos.get(i)).cloned();
         let (picture, about) = match &chosen {
-            Some(v) => (v.picture.clone().or(entry.picture.clone()), String::new()),
-            None => (entry.picture.clone(), entry.about.clone()),
+            Some(v) if !v.about.is_empty() => (v.picture.clone(), v.about.clone()),
+            Some(v) => (v.picture.clone(), op.about.clone()),
+            None => (None, op.about.clone()),
         };
+        let picture = picture.or(entry.picture.clone());
         let name = chosen
             .as_ref()
             .map_or(entry.name.clone(), |v| v.title.clone());
-        let page = chosen.as_ref().and_then(|v| v.page.clone());
         self.panel(ui, o, picture.as_deref(), &name, &about);
+        let page = chosen.as_ref().and_then(|v| v.page.clone());
+        let some = chosen.as_ref().is_some_and(|v| !v.id.is_empty());
         let back = button(ui, o, 12.0, 90.0, "Back", true);
-        let torrent = page.as_ref().is_some_and(|p| p.starts_with("magnet:"));
+        // i18n: Addons: looks for where the chosen film or episode can be played or downloaded from
+        let streams = button(ui, o, 110.0, 120.0, "Find streams", some);
         // i18n: Addons: plays the chosen video, on its page in the browser (a film: in the player)
-        let play = button(ui, o, 110.0, 90.0, "Play", page.is_some());
-        let download = button(ui, o, 208.0, 110.0, "Download", page.is_some());
-        if chosen.is_some() && page.is_none() && self.waiting == 0 {
-            // i18n: Addons: the chosen video has no page MDM can play or download it from (only its name is listed)
-            self.note = t("The addon only lists this one: there is nothing to play or download.")
-                .to_owned();
-        } else if torrent && self.waiting == 0 {
-            let hash = page.as_deref().and_then(addons::film_hash);
+        let play = button(ui, o, 238.0, 90.0, "Play", page.is_some());
+        let download = button(ui, o, 336.0, 110.0, "Download", page.is_some());
+        if back {
+            self.fresh();
+            self.note.clear();
+            if let View::Browse(b) = &mut self.view {
+                b.open = None;
+            }
+        } else if streams || (opened && page.is_none()) {
+            self.ask_streams();
+        } else if let Some(page) = page {
+            if play || opened {
+                return Outcome::Done(Act::Play(page, None));
+            }
+            if download {
+                return Outcome::Done(Act::Download(page, None));
+            }
+        }
+        Outcome::Open
+    }
+
+    fn show_streams(&mut self, ui: &mut Ui, o: Pos2) -> Outcome<Act> {
+        let colors = *crate::theme::colors();
+        let pressed = std::mem::take(&mut self.pressed);
+        let View::Browse(b) = &mut self.view else {
+            return Outcome::Open;
+        };
+        // A film alone went straight on to here: Back goes past its list of one.
+        let alone = b.open.as_ref().is_some_and(|o| o.videos.len() == 1);
+        let Some(s) = &mut b.streams else {
+            return Outcome::Open;
+        };
+        let title = winui::ellipsize(ui.painter(), &winui::tahoma(), &s.title, W - 24.0);
+        winui::text(ui.painter(), o.x + 12.0, o.y + 30.0, &title, colors.text);
+        let rows: Vec<(String, String)> = s.list.iter().map(Stream::row).collect();
+        let area = r(o, 12.0, 46.0, LIST_W, 19.0 * ROW_H);
+        let opened = rows_in(ui, area, "addons-streams", &rows, &mut s.place, "");
+        let stream = s.stream().cloned();
+        let changed = stream.as_ref().map(|x| &x.source) != s.of.as_ref();
+
+        let langs = languages(&s.subs);
+        // i18n: Addons: beside a stream: no subtitle goes with it
+        let mut items = vec![t("No subtitles")];
+        items.extend(langs.iter().map(String::as_str));
+        let lang = s.chosen.as_ref().map(|c| language_name(&c.lang));
+        let at = lang
+            .as_ref()
+            .and_then(|l| langs.iter().position(|x| x == l))
+            .map_or(0, |n| n + 1);
+        let rc = r(o, 276.0, H - 34.0, 140.0, 22.0);
+        let some = !langs.is_empty();
+        if let Some(n) = winui::combo_light(ui, rc, &items, at, some, "addons-stream-lang")
+            && n != at
+        {
+            let lang = n.checked_sub(1).map(|n| &langs[n]);
+            let first = |l: &String| s.subs.iter().find(|(x, _)| language_name(&x.lang) == *l);
+            s.chosen = lang.and_then(first).map(|(x, _)| x.clone());
+        }
+        let of_lang: Vec<&(Subtitle, String)> = s
+            .subs
+            .iter()
+            .filter(|(x, _)| Some(language_name(&x.lang)) == lang)
+            .collect();
+        let names: Vec<String> = of_lang
+            .iter()
+            .map(|(x, from)| format!("{} - {from}", x.name))
+            .collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let at = of_lang
+            .iter()
+            .position(|(x, _)| Some(x) == s.chosen.as_ref());
+        let rc = r(o, 424.0, H - 34.0, 200.0, 22.0);
+        let (at, some) = (at.unwrap_or(0), names.len() > 1);
+        if let Some(n) = winui::combo_light(ui, rc, &names, at, some, "addons-stream-sub") {
+            s.chosen = of_lang.get(n).map(|(x, _)| x.clone());
+        }
+
+        let subtitle = s.chosen.clone();
+        let look = s
+            .look
+            .as_ref()
+            .filter(|(x, _)| Some(x) == subtitle.as_ref());
+        let look = look.map(|(_, lines)| lines.clone());
+        let full = s.title.clone();
+        let (name, about) = match (&look, &stream) {
+            (Some(lines), _) => (subtitle.as_ref().map(|x| x.name.clone()), lines.clone()),
+            (None, Some(x)) => {
+                let said = [&x.about, &x.sound, &x.file];
+                let said: Vec<&str> = said.iter().map(|s| s.trim()).collect();
+                let said: Vec<&str> = said.into_iter().filter(|s| !s.is_empty()).collect();
+                (Some(x.name.clone()), said.join("\n"))
+            }
+            (None, None) => (Some(full.clone()), String::new()),
+        };
+        let picture = s.picture.clone().filter(|_| look.is_none());
+        self.panel(ui, o, picture.as_deref(), &name.unwrap_or_default(), &about);
+
+        let page = |x: &Stream| matches!(x.source, Source::Page(_));
+        let saves = stream.as_ref().is_some_and(|x| !page(x));
+        let back = button(ui, o, 12.0, 80.0, "Back", true);
+        let play = button(ui, o, 98.0, 70.0, "Play", stream.is_some()) || pressed == "play";
+        let download = button(ui, o, 174.0, 94.0, "Download", saves) || pressed == "download";
+        // i18n: Addons: shows the chosen subtitle's first lines
+        let look = button(ui, o, 632.0, 84.0, "Preview", subtitle.is_some());
+        if let Some(Source::Torrent(magnet)) = stream.as_ref().map(|x| &x.source)
+            && self.waiting == 0
+        {
+            let hash = addons::film_hash(magnet);
             let film = self.films.iter().find(|(h, _)| Some(h) == hash.as_ref());
             self.note = match film {
                 Some((_, said)) => said.clone(),
@@ -855,22 +1459,38 @@ impl AddonsWindow {
                     t("Play downloads the film and opens it once enough of it is here.").to_owned()
                 }
             };
-        } else if page.is_some() && self.waiting == 0 {
-            self.note.clear();
+        }
+        if changed {
+            self.stream_chosen();
         }
         if back {
             self.fresh();
             self.note.clear();
             if let View::Browse(b) = &mut self.view {
-                b.open = None;
+                b.streams = None;
+                if alone {
+                    b.open = None;
+                }
             }
-        } else if let Some(page) = page {
-            if play || (opened && !torrent) {
-                return Outcome::Done(Act::Play(page));
-            }
-            if download || opened {
-                return Outcome::Done(Act::Download(page));
-            }
+        } else if look && let Some(x) = subtitle {
+            self.look_at(x);
+        } else if (play || download || opened)
+            && let Some(stream) = stream
+        {
+            return Outcome::Done(match &stream.source {
+                Source::Web(..) => Act::Stream(Box::new(Chosen {
+                    stream,
+                    title: full,
+                    subtitle,
+                    play: !download,
+                })),
+                Source::Video(at) | Source::Torrent(at) if download => {
+                    Act::Download(at.clone(), subtitle)
+                }
+                Source::Video(at) | Source::Torrent(at) | Source::Page(at) => {
+                    Act::Play(at.clone(), subtitle)
+                }
+            });
         }
         Outcome::Open
     }
@@ -927,10 +1547,13 @@ impl AddonsWindow {
                 .map(|e| (e.name.clone(), e.year.clone()))
                 .collect()
         };
-        let area = r(o, 12.0, 68.0, W - 24.0, 18.0 * ROW_H);
+        let look = f.look.clone();
+        let look = look.filter(|(x, _)| found && Self::chosen_subtitle(f).as_ref() == Some(x));
+        let wide = if look.is_some() { LIST_W } else { W - 24.0 };
+        let area = r(o, 12.0, 68.0, wide, 18.0 * ROW_H);
         // i18n: Addons, Find subtitles: before a search; what is sent, and to whom
         let empty = t(
-            "Search sends the title to Stremio's list of titles, then its number to your addons.",
+            "Search sends the title to Stremio's list of titles. Your addons get its number and the file's name, size and hash.",
         );
         let empty = if self.waiting == 0 && self.note.is_empty() {
             empty
@@ -953,19 +1576,28 @@ impl AddonsWindow {
             // i18n: Addons, Find subtitles: looks for the chosen title's subtitles
             (button(ui, o, 110.0, 120.0, "Find subtitles", chosen), None)
         };
+        let preview = found && button(ui, o, 440.0, 90.0, "Preview", chosen);
         if let Some(n) = langs
             && n != f.lang
         {
             f.lang = n;
             f.place = Place::default();
         }
-        if back {
+        let sub = Self::chosen_subtitle(f).filter(|_| preview);
+        if let Some((x, lines)) = look {
+            self.panel(ui, o, None, &x.name, &lines);
+        }
+        if let Some(sub) = sub {
+            self.look_at(sub);
+        } else if back {
             if found {
-                f.of = None;
-                f.place = Place {
-                    first: 0,
-                    chosen: Some(0),
-                };
+                if let View::Finding(f) = &mut self.view {
+                    f.of = None;
+                    f.place = Place {
+                        first: 0,
+                        chosen: Some(0),
+                    };
+                }
                 self.fresh();
                 self.note.clear();
             } else {
@@ -987,7 +1619,11 @@ impl AddonsWindow {
     fn panel(&mut self, ui: &Ui, o: Pos2, url: Option<&str>, name: &str, about: &str) {
         let colors = *crate::theme::colors();
         let x = 12.0 + LIST_W + 12.0;
-        let room = r(o, x, 46.0, W - x - 12.0, 200.0);
+        let mut room = r(o, x, 46.0, W - x - 12.0, 200.0);
+        if url.is_none() {
+            room.max.y = room.min.y - 8.0;
+        }
+        let bottom = o.y + 46.0 + 19.0 * ROW_H;
         if let Some(url) = url {
             if self.pictures.len() > PICTURES && !self.pictures.contains_key(url) {
                 self.pictures.clear();
@@ -997,6 +1633,8 @@ impl AddonsWindow {
                 asks.push(Ask {
                     want: Want::Picture,
                     url: url.to_owned(),
+                    keep: None,
+                    file: None,
                 });
                 Picture::Asked
             });
@@ -1021,11 +1659,14 @@ impl AddonsWindow {
         }
         let p = ui.painter();
         let mut y = room.bottom() + 20.0;
-        for (s, ink, most) in [(name, colors.text, 3), (about, colors.muted, 7)] {
+        for (s, ink, most) in [(name, colors.text, 3), (about, colors.muted, LOOK)] {
             for line in winui::wrap_lines_font(p, winui::tahoma(), s, room.width())
                 .iter()
                 .take(most)
             {
+                if y > bottom {
+                    return;
+                }
                 winui::text(p, room.left(), y, line, ink);
                 y += 16.0;
             }
@@ -1164,8 +1805,42 @@ mod tests {
     fn empty() -> AddonsWindow {
         AddonsWindow {
             addons: Vec::new(),
+            asks: Vec::new(),
             ..AddonsWindow::new()
         }
+    }
+
+    /// A window with addons read from these manifests' resources, at `https://a0.example`, ….
+    fn with(resources: &[&str]) -> AddonsWindow {
+        let mut w = empty();
+        for (n, r) in resources.iter().enumerate() {
+            let m = format!(
+                r#"{{"id":"x","version":"1","name":"A{n}","types":["movie","series"],"idPrefixes":["tt"],"resources":{r},
+                "catalogs":[{{"type":"movie","id":"top","extra":[{{"name":"search"}}]}}]}}"#
+            );
+            let a = addons::read(&format!("https://a{n}.example"), &m).unwrap();
+            w.addons.push(a);
+        }
+        w
+    }
+
+    /// Answers what is asked at an address holding `part`, and says how many there were.
+    fn answer(w: &mut AddonsWindow, part: &str, res: Result<&str, &str>) -> usize {
+        let all = std::mem::take(&mut w.asks);
+        let (now, later) = all.into_iter().partition(|a| a.url.contains(part));
+        w.asks = later;
+        let now: Vec<Ask> = now;
+        let n = now.len();
+        for a in now {
+            let res = res.map(|s| s.as_bytes().to_vec());
+            w.came(a.want, res.map_err(str::to_owned));
+        }
+        n
+    }
+
+    fn streams(w: &AddonsWindow) -> &Streams {
+        let View::Browse(b) = &w.view else { panic!() };
+        b.streams.as_ref().expect("the streams' view")
     }
 
     /// An addon read is only offered: nothing is added until the user says so.
@@ -1175,17 +1850,17 @@ mod tests {
         w.add_link("https://a.example/manifest.json");
         assert_eq!(w.asks.len(), 1);
         let ask = w.asks.pop().unwrap();
-        assert_eq!(ask.url, "https://a.example/manifest.json");
+        assert_eq!(ask.address(), "https://a.example/manifest.json");
         let m = br#"{"name":"A","resources":["subtitles"],"catalogs":[]}"#;
         w.came(ask.want, Ok(m.to_vec()));
         assert!(w.addons.is_empty() && w.offered.len() == 1 && w.waiting == 0);
-        // One of streams only isn't even offered.
+        // One with nothing to use isn't even offered.
         w.offered.clear();
         w.add_link("https://t.example");
         let ask = w.asks.pop().unwrap();
         w.came(
             ask.want,
-            Ok(br#"{"name":"T","resources":["stream"]}"#.to_vec()),
+            Ok(br#"{"name":"T","resources":["addon_catalog"]}"#.to_vec()),
         );
         assert!(w.offered.is_empty() && w.note.contains("t.example"));
     }
@@ -1205,5 +1880,127 @@ mod tests {
         w.came(now.want, Ok(body));
         let View::Finding(f) = &w.view else { panic!() };
         assert_eq!(f.titles.len(), 1);
+    }
+
+    /// A search of every addon, then a film's streams from all that have any: one that fails or
+    /// is still to answer holds nobody up, and the order is the list's whoever answers first.
+    #[test]
+    fn every_addon_is_asked_at_once() {
+        let mut w = with(&[
+            r#"["stream"]"#,
+            r#"["stream","subtitles"]"#,
+            r#"["stream"]"#,
+        ]);
+        w.open_all();
+        let View::Browse(b) = &mut w.view else {
+            panic!()
+        };
+        b.search = "film".into();
+        w.ask_entries(false);
+        assert_eq!(w.asks.len(), 3);
+        let of =
+            |id: &str| format!(r#"{{"metas":[{{"id":"{id}","type":"movie","name":"{id}"}}]}}"#);
+        answer(&mut w, "a1.", Ok(&of("tt2")));
+        answer(&mut w, "a0.", Ok(&of("tt1")));
+        answer(&mut w, "a2.", Ok(&of("tt1")));
+        let View::Browse(b) = &mut w.view else {
+            panic!()
+        };
+        let ids: Vec<&str> = b.entries.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, ["tt1", "tt2"], "each once, in the list's order");
+
+        // No addon says more of it: straight on to its streams.
+        b.place.chosen = Some(0);
+        w.ask_videos();
+        assert_eq!(w.asks.len(), 4, "three for streams, one for subtitles");
+        answer(
+            &mut w,
+            "a2.example/stream",
+            Ok(
+                r#"{"streams":[{"name":"1080p two","url":"https://f.example/2.mp4"},{"infoHash":"x"}]}"#,
+            ),
+        );
+        assert_eq!(streams(&w).list.len(), 1, "listed as it comes");
+        answer(&mut w, "a1.example/stream", Err("no answer in time"));
+        answer(
+            &mut w,
+            "a0.example/stream",
+            Ok(r#"{"streams":[{"name":"1080p zero","url":"https://f.example/0.mp4"}]}"#),
+        );
+        assert!(w.note.is_empty() && w.waiting == 1);
+        answer(&mut w, "/subtitles/", Ok(r#"{"subtitles":[]}"#));
+        let names: Vec<&str> = streams(&w).list.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["1080p zero", "1080p two"]);
+        assert!(w.note.contains("A1: no answer in time") && w.note.contains("torrent"));
+    }
+
+    /// Subtitles are asked for again by the stream's own file, and those named like it lead.
+    #[test]
+    fn subtitles_follow_the_stream_chosen() {
+        let mut w = with(&[r#"["stream","subtitles"]"#]);
+        let e = r#"{"metas":[{"id":"tt1","type":"movie","name":"Film","releaseInfo":"2020"}]}"#;
+        w.place.chosen = Some(0);
+        w.open_addon();
+        answer(&mut w, "/catalog/", Ok(e));
+        let View::Browse(b) = &mut w.view else {
+            panic!()
+        };
+        b.place.chosen = Some(0);
+        w.ask_videos();
+        answer(
+            &mut w,
+            "/stream/",
+            Ok(
+                r#"{"streams":[{"url":"https://f.example/1","behaviorHints":{"filename":"Film.2020.BluRay-X.mkv","videoSize":5,"videoHash":"ab"},
+              "subtitles":[{"url":"https://f.example/own.srt","lang":"ara"}]}]}"#,
+            ),
+        );
+        let subs = r#"{"subtitles":[{"url":"https://s.example/1","lang":"eng","title":"Film.WEB"},{"url":"https://s.example/2","lang":"eng","title":"film.2020.bluray-x"},{"url":"https://s.example/1","lang":"eng"}]}"#;
+        answer(&mut w, "/subtitles/", Ok(subs));
+        assert_eq!(streams(&w).title, "Film (2020)");
+        let View::Browse(b) = &mut w.view else {
+            panic!()
+        };
+        b.streams.as_mut().unwrap().place.chosen = Some(0);
+        w.stream_chosen();
+        w.stream_chosen();
+        assert_eq!(w.asks.len(), 1, "asked once by its file");
+        assert_eq!(
+            w.asks[0].address(),
+            "https://a0.example/subtitles/movie/tt1/videoHash=ab&videoSize=5&filename=Film.2020.BluRay-X.mkv.json"
+        );
+        let urls: Vec<&str> = streams(&w)
+            .subs
+            .iter()
+            .map(|(s, _)| s.url.as_str())
+            .collect();
+        assert_eq!(
+            urls,
+            [
+                "https://f.example/own.srt",
+                "https://s.example/2",
+                "https://s.example/1"
+            ]
+        );
+        let (sub, _) = streams(&w).subs[1].clone();
+        w.look_at(sub);
+        answer(
+            &mut w,
+            "s.example/2",
+            Ok("1\n00:01:05,000 --> 00:01:06,000\nHi\nyou\n"),
+        );
+        let (_, lines) = streams(&w).look.clone().unwrap();
+        assert_eq!(lines, "0:01:05  Hi / you");
+    }
+
+    #[test]
+    fn an_addon_read_again_stays_off_and_in_its_place() {
+        let mut w = with(&[r#"["stream"]"#, r#"["stream"]"#]);
+        w.addons[0].off = true;
+        let m = br#"{"name":"New","resources":["subtitles"]}"#.to_vec();
+        w.came(Want::Refresh("https://a0.example".into()), Ok(m));
+        assert!(w.addons[0].off && w.addons[0].name == "New" && w.waiting == 0);
+        w.came(Want::Refresh("https://a1.example".into()), Err("x".into()));
+        assert!(w.addons[1].name == "A1" && w.note.is_empty());
     }
 }

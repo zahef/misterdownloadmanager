@@ -1,6 +1,5 @@
 ### Added
 
-- **Addons** (Tasks → Addons): add web services by their link or from a file. Browse a video
-  addon's channels and play or download their videos, look through catalogues of titles, play or
-  download public domain films, and find subtitles for a finished video (right-click → Find
-  subtitles).
+- **Addons** (Tasks → Addons): add Stremio addons by their link (`https://` or `stremio://`) or from
+  a file, turn them off, and put them in order. Browse or search one addon's catalogues or every
+  addon's at once, and open a film, an episode or a channel.

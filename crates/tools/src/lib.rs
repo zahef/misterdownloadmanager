@@ -44,6 +44,7 @@ pub mod resolve;
 pub mod roots;
 pub mod servers;
 pub mod streams;
+pub mod subtext;
 // System helper discovery, on every system (#452): a copy found on the PATH (a package manager's,
 // Homebrew's, pip's or an installer's), used only where MDM has no build of its own (#2731).
 mod system;

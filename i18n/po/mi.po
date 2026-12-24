@@ -586,6 +586,14 @@ msgid "{n} site saved to the file."
 msgid_plural "{n} sites saved to the file."
 msgstr[0] "E {n} ngā pae i tiakina ki te kōnae."
 
+#. count in addonsdlg.rs
+#. Addons: streams an addon gave that are torrents; MDM takes torrents only from the public domain films' addon
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} torrent left out: only public domain films' are used."
+msgid_plural "{n} torrents left out: only public domain films' are used."
+msgstr[0] ""
+
 #. count in the main window
 #. event log entry: trackers were added to the torrent
 #. {n} = a number (keep the braces as they are)
@@ -1201,7 +1209,8 @@ msgstr "Ka tīmata te aukati pānui ina oti te tikiake i ōna rārangi."
 msgid "Ad blocking starts soon"
 msgstr "Ka tīmata te ārai pānui ākuanei"
 
-#. text in batchphone.rs; text in phoneoptions.rs; text in remote.rs
+#. button in addonsdlg.rs; text in batchphone.rs; text in phoneoptions.rs; text in remote.rs
+#. Addons: the button that adds the addon whose link is in the box
 #. the phone's Batch download: its button while the pattern makes no file
 #. verb: a form's button that adds what it was filled with
 #. remote control page (on a phone): button: add the download
@@ -1282,6 +1291,10 @@ msgstr "Tāpiri kōnae kaupapa"
 #. window title: adding a debrid service account (Real-Debrid…)
 msgid "Add an account"
 msgstr "Tāpiri pūkete"
+
+#. text in addonsdlg.rs
+msgid "Add an addon that has subtitles first (Back, then paste its link)."
+msgstr ""
 
 #. text in phoneoptions.rs
 msgid "Add an exception"
@@ -1462,6 +1475,11 @@ msgstr "Mā te tāpiri tūtohu aroturuki e hoatu ngā tūtohu aroturuki hōu ki 
 msgid "Add trackers..."
 msgstr "Tāpirihia ngā kaitātari..."
 
+#. text in addonsdlg.rs
+#. Addons: asked before the addons read from a link or a file are added
+msgid "Add what is listed here?"
+msgstr ""
+
 #. text in playlistdlg.rs; text in playlistphone.rs
 #. asked before a playlist adds many downloads at once; {n} is how many
 #. {n} = a number (keep the braces as they are)
@@ -1514,6 +1532,15 @@ msgstr "Kua tāpirihia. Kei te pānui a MDM i te torrent: ka uru ki te rārangi 
 #. label in the preview pane: when the download was added to the list
 msgid "Added:"
 msgstr "Kua tāpirihia:"
+
+#. window title in addonsdlg.rs; message or event log entry in the main window
+#. the Addons window's title
+msgid "Addons"
+msgstr ""
+
+#. item in the Categories tree in addons.rs
+msgid "addons"
+msgstr ""
 
 #. text in the Batch download window; text in batchphone.rs; text in a dialog box; label in the Options window; text in the Options window; text in phoneoptions.rs; text in a download's progress window
 #. noun: the web address (URL)
@@ -1648,6 +1675,16 @@ msgstr "Ngā momo kōnae katoa"
 #. message or event log entry in the main window; text in the Options window; text in settingsio.rs; text in standard windows
 msgid "All files"
 msgstr "Ngā kōnae katoa"
+
+#. text in addonsdlg.rs
+#. Addons: a catalogue's genres: every one of them
+msgid "All genres"
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons, Find subtitles: subtitles in every language
+msgid "All languages"
+msgstr ""
 
 #. text in galleryphone.rs
 #. the phone's Download a gallery: no limit on how many files
@@ -2075,6 +2112,11 @@ msgstr "Ka tonoa tonutia; ka warewaretia ina tū te pūkaha torrent."
 #. event log entry: the torrent's trackers were asked for peers again (Reannounce)
 msgid "Asked the trackers for peers again"
 msgstr "I tono anō ki ngā kaiwhaiwhai mō ngā hoa"
+
+#. text in addonsdlg.rs
+#. Addons: an addon's server is being asked
+msgid "Asking the addon"
+msgstr ""
 
 #. text in the Options window; text in phoneoptions.rs
 #. Options → Add an account: the sign-in is starting or being checked
@@ -2545,6 +2587,15 @@ msgstr "kāore e taea te tīmata anō: {detail}"
 msgid "Capture downloads from the following browsers:"
 msgstr "Hopu tikiake mai i ngā pūtirotiro e whai ake nei:"
 
+#. item in the Categories tree in addons.rs
+msgid "catalogs"
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons: what an addon has: lists of titles
+msgid "Catalogues"
+msgstr ""
+
 #. text in extension.rs
 #. the headline of the window that offers the browser extension
 msgid "Catch downloads from your browser"
@@ -2668,6 +2719,11 @@ msgstr "Ngā panonitanga hei tirotiro tuatahi"
 #. a field of a playlist's file name template: the video's channel or uploader
 msgid "Channel"
 msgstr "Hongere"
+
+#. text in addonsdlg.rs
+#. Addons: what an addon has: video channels
+msgid "Channels"
+msgstr ""
 
 #. text in startcheck.rs
 #. button in the window that says what MDM found missing at its start: look again (after fixing it)
@@ -4446,6 +4502,11 @@ msgstr "Etiopia"
 msgid "Event"
 msgstr "Takahanga"
 
+#. text in addonsdlg.rs
+#. Addons: in the list of catalogues: a search of every addon's
+msgid "Every addon"
+msgstr ""
+
 #. text in the Options window
 #. Options → Remote → aria2 RPC, at the bottom: what programs can and can't do
 msgid "Every call needs the secret. Programs can add, pause and remove downloads and see the list; they never run anything on this computer."
@@ -4603,6 +4664,10 @@ msgstr "Whakaroa te wātea o ngā toronga Chrome Manifest 2"
 #. text in categories.rs
 msgid "Extensions separated by spaces, for example MP4 MKV R0*"
 msgstr "Ngā toronga kua wehea e ngā mokowā, hei tauira MP4 MKV R0*"
+
+#. item in the Categories tree in addons.rs
+msgid "extra"
+msgstr ""
 
 #. button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); text in phonedl.rs
 #. button: extract the archive with the password typed
@@ -5302,6 +5367,14 @@ msgstr "Kamopia"
 msgid "General"
 msgstr "Whānui"
 
+#. item in the Categories tree in addons.rs
+msgid "genre"
+msgstr ""
+
+#. item in the Categories tree in addons.rs
+msgid "genres"
+msgstr ""
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Georgia"
@@ -5648,6 +5721,10 @@ msgstr "Ka tikiake au ki a Mister Download Manager: tere, kore utu, ā, he rite 
 #. a country's name (where a download's server is)
 msgid "Iceland"
 msgstr "Tiorangi"
+
+#. item in the Categories tree in addons.rs
+msgid "idPrefixes"
+msgstr ""
 
 #. text in the Options window; text in settingsnames.rs
 msgid "If a duplicate download link is added:"
@@ -6193,6 +6270,11 @@ msgstr "E kī ana tōna rārangi he aha. Pāwhiritia te Whakatū anō kia haere 
 msgid "Its sizes don't add up (the parts it lists don't match the data in it), so it isn't imported."
 msgstr "Kāore e tika ana ngā rahi (kāore ngā wāhanga e taurite ana ki ngā raraunga kei roto), nō reira kāore e kawemai."
 
+#. message or event log entry in the main window
+#. a download's log: the subtitle chosen with it couldn't be fetched; {why} = the error
+msgid "Its subtitle couldn't be saved: {why}"
+msgstr ""
+
 #. text in searchdlg.rs
 #. torrent search, adding a source: what a Torznab source is
 msgid "Jackett and Prowlarr give a Torznab address for each site they search; it brings seeds, peers and covers."
@@ -6551,6 +6633,11 @@ msgstr "Rārangi {line}: tuhia he pane hei Ingoa: uara"
 msgid "Link grabber"
 msgstr "Kaihopu hononga"
 
+#. text in addonsdlg.rs
+#. Addons: the label of the box an addon's link is pasted in
+msgid "Link:"
+msgstr ""
+
 #. text in the Link grabber window
 #. Link grabber's first tab: the list of links to tick
 #. what a screen reader calls Link grabber's list
@@ -6567,6 +6654,11 @@ msgstr "Ngā hononga mai i te pūtirotiro"
 #. the phone's browser: a button in the tab switcher, show the tabs as a list
 msgid "List"
 msgstr "Rārangi"
+
+#. text in addonsdlg.rs
+#. Addons: the kinds of file that can be chosen
+msgid "List of addons"
+msgstr ""
 
 #. text in a dialog box
 #. tooltip of Download File Info's Preview button for a ZIP (#1775): it lists the files inside, to download only some of them
@@ -6678,7 +6770,7 @@ msgstr "Tirohia te wāhitau hōu i te tuatahi"
 msgid "Looking for a JavaScript runtime on this computer..."
 msgstr "Kei te rapu i tētahi wā whakahaere JavaScript i runga i tēnei rorohiko..."
 
-#. text in the Add torrent window
+#. message or event log entry in the main window; text in the Add torrent window
 #. while a magnet link's file list is fetched, before any peer is found
 #. the trailing ... means it is still going on: keep it
 msgid "Looking for peers..."
@@ -7170,6 +7262,10 @@ msgstr "Kāore i taea te tāuta i te kaiwhakaahua pūmanawa a Mesa: {reason}"
 #. the software renderer's window, once Mesa's llvmpipe is downloaded and checked
 msgid "Mesa's software renderer is installed. MDM draws with it from its next start."
 msgstr "Kua tāuta te kaiwhakaahua pūmanawa a Mesa. Ka whakamahi a MDM i tēnei mai i tana tīmatanga e whai ake nei."
+
+#. item in the Categories tree in addons.rs
+msgid "metas"
+msgstr ""
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -7830,9 +7926,38 @@ msgstr "Kao"
 msgid "No accounts yet"
 msgstr "Kāore anō he pūkete"
 
+#. text in addonsdlg.rs
+#. Addons: Search all with no addon whose catalogues can be searched
+msgid "No addon here has a catalogue that can be searched."
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons: the chosen film or episode: none of the addons added supplies streams for it
+msgid "No addon here has streams for it. Add one that does."
+msgstr ""
+
+#. text in addonsdlg.rs
+msgid "No addon here lists its videos. For films and series, add Cinemeta: v3-cinemeta.strem.io"
+msgstr ""
+
+#. text in addons.rs
+#. Addons: the file chosen holds no addon's link
+msgid "No addon links were found in that file."
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons: the list before any addon was added
+msgid "No addons yet. Paste an addon's link above and press Add."
+msgstr ""
+
 #. text in a dialog box
 msgid "No addresses yet"
 msgstr "Kāore anō he wāhitau"
+
+#. text in torrent downloads
+#. a web service (an addon's server) was given up: it took too long
+msgid "no answer in time"
+msgstr ""
 
 #. text in the Options window
 #. Options → Proxy / Socks: Test got no answer in time
@@ -7863,7 +7988,8 @@ msgstr "Kāore anō kia hono mai tētahi toronga pūtirotiro"
 msgid "No certificates allowed"
 msgstr "Kāore he tiwhikete e whakaaetia"
 
-#. text in torrent downloads
+#. text in addons.rs; text in player.rs; text in torrent downloads
+#. MDM has no folder for its data
 #. an error: the app has no folder for its own data
 msgid "no data folder"
 msgstr "kāore he kōpaki raraunga"
@@ -8092,6 +8218,15 @@ msgstr "Kāore he tautuhinga e whai kupu pēnei"
 #. Site rules window: the title in the empty list of rules
 msgid "No site rules yet"
 msgstr "Kāore anō he ture pae"
+
+#. text in addonsdlg.rs
+msgid "No streams were found for it."
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons: beside a stream: no subtitle goes with it
+msgid "No subtitles"
+msgstr ""
 
 #. text in the Options window
 #. Options → Accounts: no system keyring/keychain answered (none runs, e.g. a desktop without one), so the sign-ins stay in MDM's settings folder, which only the user's account may read
@@ -8417,6 +8552,11 @@ msgstr "Kāore he mea e whakautu ana ki reira. Tirohia kei te kā te mana mamao,
 msgid "Nothing finished yet"
 msgstr "Kāore anō kia oti"
 
+#. text in addonsdlg.rs
+#. Addons: a catalogue or a search that gave nothing
+msgid "Nothing found."
+msgstr ""
+
 #. text in searchdlg.rs
 #. torrent search: a search that found nothing
 msgid "Nothing found. Try other words, or tick more sources under Search in."
@@ -8508,6 +8648,11 @@ msgstr "Whiringa-ā-nuku"
 #. Import settings: an on/off setting's value: off
 msgid "Off"
 msgstr "Weto"
+
+#. text in addonsdlg.rs
+#. Addons: an addon that is turned off
+msgid "off"
+msgstr ""
 
 #. text in the Add torrent window
 #. Torrent settings → Encryption: never encrypt connections to peers
@@ -8936,6 +9081,10 @@ msgstr "Ka whakatuwhera mēnā kua oti, ka whakatū anō mēnā kāore"
 msgid "Options"
 msgstr "Ngā Kōwhiringa"
 
+#. item in the Categories tree in addons.rs
+msgid "options"
+msgstr ""
+
 #. text in a download's progress window
 #. tab title: what happens when the download finishes
 msgid "Options on completion"
@@ -9290,6 +9439,10 @@ msgstr "Whakaritea ki ngā rārangi"
 #. verb: plays the sound
 msgid "Play"
 msgstr "Purei"
+
+#. text in addonsdlg.rs
+msgid "Play downloads the film and opens it once enough of it is here."
+msgstr ""
 
 #. text in settingsnames.rs
 #. Import settings: the template a playlist's videos are named with (Download video, File names)
@@ -9966,6 +10119,10 @@ msgstr "Tautuhi anō i ngā tatauranga"
 msgid "Reset statistics..."
 msgstr "Tautuhi anō i ngā tatauranga..."
 
+#. item in the Categories tree in addons.rs
+msgid "resources"
+msgstr ""
+
 #. text in crashui.rs
 #. crash report window button: start MDM again
 msgid "Restart MDM"
@@ -10238,7 +10395,8 @@ msgstr "Tiaki Ki:"
 msgid "Save to:"
 msgstr "Tiaki ki:"
 
-#. text in a download's progress window
+#. text in addonsdlg.rs; text in a download's progress window
+#. Addons: a subtitle was saved ("Saved: Film.eng.srt")
 #. status shown in green beside the Rename box once the new name is saved
 msgid "Saved"
 msgstr "Kua tiakina"
@@ -10288,7 +10446,7 @@ msgstr "Kaiwhakarite wātaka"
 msgid "Script address"
 msgstr "Wāhitau hōtuhi"
 
-#. button in searchdlg.rs
+#. button in addonsdlg.rs; button in searchdlg.rs
 #. torrent search: the button that asks the sources
 msgid "Search"
 msgstr ""
@@ -10320,6 +10478,11 @@ msgstr ""
 #. the phone's browser: the address bar's hint
 msgid "Search or type an address"
 msgstr "Rapu, patohia rānei tētahi wāhitau"
+
+#. text in addonsdlg.rs
+#. Addons, Find subtitles: before a search; what is sent, and to whom
+msgid "Search sends the title to Stremio's list of titles. Your addons get its number and the file's name, size and hash."
+msgstr ""
 
 #. text in filetreeview.rs; text in langpick.rs
 #. the label before a search box
@@ -10513,6 +10676,10 @@ msgstr "Hepetema"
 #. a country's name (where a download's server is)
 msgid "Serbia"
 msgstr "Herupia"
+
+#. checkbox in addonsdlg.rs
+msgid "Series"
+msgstr ""
 
 #. text in a dialog box; text in the Options window; text in phoneoptions.rs; text in a download's progress window
 #. label before where a download's server is (its country and round trip)
@@ -11648,6 +11815,15 @@ msgstr "Ka mutu ina oti te tikiake"
 msgid "Straight into the archive's folder"
 msgstr "Tika ki te kōpaki o te pūranga"
 
+#. text in addonsdlg.rs
+#. Addons: what an addon has: where a film or an episode can be played or downloaded from
+msgid "Streams"
+msgstr ""
+
+#. item in the Categories tree in addons.rs; item in the Categories tree in addonstreams.rs
+msgid "streams"
+msgstr ""
+
 #. text in the Scheduler window
 #. Sunday, as short as a calendar's column head (two letters in English)
 msgid "Su"
@@ -11658,16 +11834,27 @@ msgstr "Rā"
 msgid "Subfolder levels read"
 msgstr "Ngā taumata kōpaki-iti i pānuitia"
 
+#. message or event log entry in the main window
+#. a download's log: the subtitle chosen with it is saved beside it; {name} = the file's name
+#. {name} = a file name (keep the braces as they are)
+msgid "Subtitle saved: {name}"
+msgstr ""
+
 #. text in videolookup.rs
 #. fallback label in the video subtitle list when a captured track has no name or language ({n} = 1, 2…, {ext} = VTT, SRT…)
 #. {n} = a number (keep the braces as they are)
 msgid "Subtitle {n} ({ext})"
 msgstr "Taitararoto {n} ({ext})"
 
-#. text in settingsnames.rs; text in the Download video window; text in videophone.rs
+#. text in addonsdlg.rs; text in settingsnames.rs; text in the Download video window; text in videophone.rs
+#. Addons: what an addon has
 #. label before the list of a video's subtitle languages
 msgid "Subtitles"
 msgstr "Hauraro"
+
+#. item in the Categories tree in addons.rs; item in the Categories tree in addonstreams.rs
+msgid "subtitles"
+msgstr ""
 
 #. text in the download list (sizes, speeds, status)
 #. after a video download: {language} = a language's name; its subtitles were to go inside the video, but came on a second try, so they're a separate file beside it
@@ -11905,6 +12092,11 @@ msgstr "Rā"
 msgid "Thailand"
 msgstr "Tairanga"
 
+#. text in addonsdlg.rs
+#. Addons: the file chosen is too large to be a list of addons
+msgid "That file is too large to be a list of addons."
+msgstr ""
+
 #. text in the Batch download window
 #. why Batch download's OK is greyed
 msgid "That is more than 100,000 files: make the range smaller"
@@ -11920,6 +12112,11 @@ msgstr "Ko taua wāhitau tonu tēnā. Tikina he hononga hōu mai i te whārangi.
 msgid "That isn't 7-Zip's command line program (7z.exe)."
 msgstr "Ehara tērā i te papatono rārangi whakahau a 7-Zip (7z.exe)."
 
+#. text in addons.rs; text in player.rs
+#. Addons: the link typed isn't a web address
+msgid "That isn't an addon's link."
+msgstr ""
+
 #. message or event log entry in the main window
 #. error in the Refresh download address window when a video download gets a link that is neither its stream's new address nor its page
 msgid "That link is not this video's stream or page."
@@ -11929,6 +12126,11 @@ msgstr "Ehara tēnā hononga i te roma, i te whārangi rānei o tēnei ataata."
 #. error in the Refresh download address window when the new link leads to an HTML page
 msgid "That link leads to a web page, not the file."
 msgstr "Ka ahu taua hononga ki tētahi whārangi tukutuku, ehara i te kōnae."
+
+#. text in addonsdlg.rs
+#. Addons: the page given doesn't name its addon's address
+msgid "That page doesn't give the addon's link."
+msgstr ""
 
 #. text in the Download video window
 #. why Download Now is greyed in Download video: Part's times are the whole video's (untick Only a part to download it whole)
@@ -11945,6 +12147,15 @@ msgstr "Kāore i taea te tiaki i te kōnae .torrent: {error}"
 #. an error: the copy of the .torrent file the app keeps is missing
 msgid "the .torrent file kept for it is gone"
 msgstr "kua ngaro te kōnae .torrent i puritia mōna"
+
+#. text in addonnet.rs; text in addons.rs
+msgid "The addon's answer can't be read."
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons: what may be pasted as an addon's link
+msgid "The addon's link, or its page on stremio-addons.net. Add only addons you trust."
+msgstr ""
 
 #. text in a download's Properties window
 msgid "The address must be an http(s) or ftp(s) address"
@@ -12460,6 +12671,11 @@ msgstr "Kāore i taea te kōwhiri i ngā kōnae: {error}"
 msgid "The files were kept because this older download has no ownership record"
 msgstr "I puritia ngā kōnae nā te mea kāore he rekoata mana o tēnei tikiake tawhito"
 
+#. message or event log entry in the main window
+#. Addons: a film is downloading after Play; {percent} of the part needed to open it is here
+msgid "The film opens once enough of it is here: {percent}%"
+msgstr ""
+
 #. text in a dialog box
 #. {error} = an error message (keep the braces as they are)
 msgid "The folder could not be created: {error}"
@@ -12882,6 +13098,11 @@ msgstr "Kāore i taea te tautuhi anō i ngā tatauranga: {error}"
 msgid "The statistics were reset."
 msgstr "I tautuhia anō ngā tatauranga."
 
+#. text in addons.rs
+#. Addons: the subtitle's link gave a web page or nothing
+msgid "The subtitle's link didn't give a subtitle."
+msgstr ""
+
 #. text in crashui.rs
 #. crash report window: the symbols couldn't be downloaded; the report still works
 msgid "The symbols couldn't be fetched: some lines of the report show addresses instead of names (the developers can still read them)."
@@ -13040,6 +13261,11 @@ msgstr "Kātahi ka nuku i ngā pūranga ki te Ipu Para"
 msgid "Then resume the downloads that failed."
 msgstr "Kātahi ka tīmata anō i ngā tikiake i rahua."
 
+#. text in addons.rs
+#. Addons: a hundred subtitles of that name are beside the video already
+msgid "There are too many subtitles beside that video already."
+msgstr ""
+
 #. text in categories.rs
 msgid "There is already a category with this name"
 msgstr "Kua reri tētahi kāwai me tēnei ingoa"
@@ -13048,6 +13274,11 @@ msgstr "Kua reri tētahi kāwai me tēnei ingoa"
 #. why OK is greyed when naming a new queue
 msgid "There is already a queue with this name"
 msgstr "He rārangi kē tō tēnei ingoa"
+
+#. text in addons.rs
+#. Addons: the address given answers, but not as an addon
+msgid "There is no addon at that link."
+msgstr ""
 
 #. message or event log entry in the main window
 #. Send to device: why it was not sent: not enough free space on the device
@@ -13105,6 +13336,11 @@ msgstr "Ka haere tonu te tikiake mēnā ka kati koe i tēnei matapihi."
 #. error when opening a .torrent file whose piece size or list of pieces doesn't fit its files (damaged, or made wrong); it isn't added
 msgid "this .torrent file is damaged: its pieces don't match its files"
 msgstr "kua pakaru tēnei kōnae .torrent: kāore ōna wāhanga e ōrite ki ōna kōnae"
+
+#. text in addons.rs
+#. Addons: an addon refused: it has nothing of what MDM asks addons for
+msgid "This addon has no catalogues, streams or subtitles for MDM to use."
+msgstr ""
 
 #. text in search.rs
 msgid "this address gives a web page, not a Torznab or RSS feed"
@@ -13218,6 +13454,11 @@ msgstr "Kāore e taea te whakamahi i tēnei kōnae hei momotuhi."
 #. {error} = an error message (keep the braces as they are)
 msgid "This file can't be used as a theme: {error}"
 msgstr "Kāore e taea te whakamahi i tēnei kōnae hei kaupapa: {error}"
+
+#. text in addons.rs
+#. Addons: the file chosen is one addon's own description (manifest.json), which doesn't say where the addon is
+msgid "This file describes an addon but doesn't say its address. Paste the addon's link instead."
+msgstr ""
 
 #. text in errors.rs
 #. why a file can't be taken out of a ZIP on its server (#1775): it is encrypted (password-protected) in the ZIP
@@ -13432,6 +13673,11 @@ msgstr "Ka taea e ngā kaimātaki kua takiuru anake te mātaki i tēnei ataata i
 msgid "This site's certificate isn't valid. The page wasn't loaded."
 msgstr "Kāore i whaimana te tiwhikete o tēnei pae. Kāore i utaina te whārangi."
 
+#. text in player.rs
+#. Addons: Play on a stream whose server wants request headers of its own, and no player here can send them; {players} = program names
+msgid "This stream's server wants headers the player here can't send. Install {players}, or download it."
+msgstr ""
+
 #. text in a download's progress window
 msgid "This system has no dial-up connections to hang up"
 msgstr "Kāore he hononga waea-ake hei momotu i tēnei pūnaha"
@@ -13441,7 +13687,7 @@ msgstr "Kāore he hononga waea-ake hei momotu i tēnei pūnaha"
 msgid "this torrent has a file name that isn't safe to write, so it wasn't added: {name}"
 msgstr "he ingoa kōnae tō tēnei awa kāore i te haumaru ki te tuhi, nō reira kāore i tāpirihia: {name}"
 
-#. text in the Add torrent window
+#. message or event log entry in the main window; text in the Add torrent window
 msgid "This torrent is already in the download list"
 msgstr "Kua reri tēnei awa i te rārangi tikiake"
 
@@ -13621,6 +13867,11 @@ msgstr "Tīmo Hete"
 msgid "Title"
 msgstr "Taitara"
 
+#. text in addonsdlg.rs
+#. Addons, Find subtitles: the film's or series' title
+msgid "Title:"
+msgstr ""
+
 #. text in videophone.rs
 #. the phone's Download video page, Only a part: where the part ends
 msgid "To"
@@ -13687,7 +13938,7 @@ msgstr "Āpōpō {time}"
 msgid "Tonga"
 msgstr "Tonga"
 
-#. message or event log entry in the main window
+#. text in addonnet.rs; message or event log entry in the main window
 #. torrent search: an answer too large to read
 msgid "too large an answer to read"
 msgstr ""
@@ -13821,6 +14072,10 @@ msgstr "Ngā Kaitātari"
 #. {name} = a file name (keep the braces as they are)
 msgid "Trackers to add to {name}, one address a line:"
 msgstr "Ngā kaiwhai hei tāpiri ki {name}, kotahi te wāhitau i te rārangi:"
+
+#. text in addons.rs
+msgid "Trailer"
+msgstr ""
 
 #. text in phone.rs; text in phonetorrent.rs; text in a download's progress window
 #. the phone's summary card: over the speed of every running download together
@@ -14031,6 +14286,11 @@ msgstr "Patohia hoki te ingoa kaiwhakamahi o te takawaenga, waiho rānei kia put
 msgid "Type the queue's name"
 msgstr "Patohia te ingoa o te rārangi"
 
+#. text in addonsdlg.rs
+#. Addons: Find subtitles for a series without its season and episode
+msgid "Type the season and the episode."
+msgstr ""
+
 #. text in the Download video window
 #. why Download Now is greyed in Download video: a Part box holds something that isn't a time
 msgid "Type the times as 1:30 or 1:02:03"
@@ -14047,6 +14307,11 @@ msgstr "Patohia tēnei waehere ki {page} ka whakaae ki a MDM; e tatari ana māu 
 msgid "Type what to find, and tick at least one place to look"
 msgstr "Patohia te mea hei rapu, ka tohua kia kotahi te wāhi hei rapu"
 
+#. text in addonsdlg.rs
+#. Addons: a catalogue that only answers a search
+msgid "Type what to look for and press Search."
+msgstr ""
+
 #. text in searchdlg.rs
 #. torrent search: what to do before anything is searched
 msgid "Type what you are looking for and press Search."
@@ -14055,6 +14320,10 @@ msgstr ""
 #. text in a download's Properties window
 msgid "Type:"
 msgstr "Momo:"
+
+#. item in the Categories tree in addons.rs
+msgid "types"
+msgstr ""
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -14126,7 +14395,8 @@ msgstr "United States"
 msgid "United States Minor Outlying Islands"
 msgstr "United States Minor Outlying Islands"
 
-#. text in phone.rs; text in phonebrowser.rs; text in a download's Properties window
+#. text in addonsdlg.rs; text in phone.rs; text in phonebrowser.rs; text in a download's Properties window
+#. Addons: a subtitle whose language isn't said
 #. the phone's Home page: the storage's free space could not be read
 #. the phone's browser, the lock's sheet: a value that couldn't be read
 #. the web page is not known
@@ -14599,6 +14869,10 @@ msgstr "Ataata: {folder}"
 #. Statistics window: a kind of download: videos from a page (yt-dlp)
 msgid "Videos"
 msgstr "Ngā ataata"
+
+#. item in the Categories tree in addons.rs
+msgid "videos"
+msgstr ""
 
 #. group box title in the Options window; text in settingsnames.rs
 #. Options → Regional: group box title: the language of a video's sound, for videos that come with several (dubbed ones)
@@ -18178,6 +18452,14 @@ msgid "Add trackers..."
 msgstr "Tāpiri kaiwhai..."
 
 #. menu command in the main window
+#. Tasks menu: the Addons window (web services added by link: channels, catalogues, subtitles)
+#. & marks the keyboard shortcut letter: keep one & before a letter of the translation
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "Add&ons..."
+msgstr ""
+
+#. menu command in the main window
 #. View → Theme: a style theme's name (GNOME's look, the Linux desktop), a name: keep "Adwaita" as written
 msgctxt "menu"
 msgid "Adwaita"
@@ -18474,6 +18756,13 @@ msgstr "Kimihia (Ctrl-F)"
 msgctxt "menu"
 msgid "Find Next (F3)"
 msgstr "Kimihia Panuku (F3)"
+
+#. menu command in the main window
+#. right-click menu of a finished video: finds subtitles for it with the addons added
+#. the trailing ... means it opens a window: keep it
+msgctxt "menu"
+msgid "Find subtitles..."
+msgstr ""
 
 #. menu command in the main window
 #. right-click → Torrent, a choice with a check mark (with Download in order): each file's first and last pieces first, which a video player needs to start

@@ -873,6 +873,8 @@ pub struct FromBrowser {
     pub private: bool,
     pub referer: Option<String>,
     pub origin: Option<String>,
+    /// Other headers its server wants (an addon's stream).
+    pub headers: Vec<(String, String)>,
     pub user_agent: Option<String>,
     pub cookies: Option<String>,
     pub jar: Vec<mdm_ipc::BrowserCookie>,
@@ -960,6 +962,12 @@ impl FromBrowser {
             args.extend([
                 "--add-header".to_owned(),
                 format!("Origin:{}", safe(origin)?),
+            ]);
+        }
+        for (name, value) in &self.headers {
+            args.extend([
+                "--add-header".to_owned(),
+                format!("{name}:{}", safe(value)?),
             ]);
         }
         let host = url::Url::parse(url)
