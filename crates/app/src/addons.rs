@@ -652,6 +652,12 @@ fn save_to(f: &Path, all: &[Addon]) -> Result<(), String> {
     std::fs::rename(&new, f).map_err(|e| e.to_string())
 }
 
+/// The torrent's hash in a film's magnet link ([`torrents`]), as MDM's list has it.
+pub fn film_hash(magnet: &str) -> Option<String> {
+    let rest = magnet.strip_prefix("magnet:?xt=urn:btih:")?;
+    Some(rest.split('&').next()?.to_ascii_lowercase())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -766,6 +772,8 @@ mod tests {
             ("One Week  1080p", "1.5 GB")
         );
         let link = format!("magnet:?xt=urn:btih:{hash}&dn=One%20Week");
+        assert_eq!(film_hash(&link), Some(hash.to_ascii_lowercase()));
+        assert_eq!(film_hash("https://www.youtube.com/watch?v=x"), None);
         assert_eq!(v[0].page.as_ref(), Some(&link));
     }
 

@@ -2521,6 +2521,8 @@ pub struct App {
     previews: Vec<(u64, PathBuf)>,
     /// Torrents Preview switched to Download in order: switched back once they finish.
     preview_order: Vec<u64>,
+    /// Addons → Play on a film: the hashes of the torrents opened once enough is there.
+    films: Vec<String>,
     /// What Preview made for downloads taken off the list (`Item::preview_made`), still to
     /// remove: a player holds it open (Windows), so it is tried again every few seconds. Kept
     /// on the disk too ([`save_preview_leftovers`]): what MDM closed on goes at the next start.
@@ -3688,6 +3690,7 @@ impl App {
             heal_retry: Default::default(),
             previews: Vec::new(),
             preview_order: Vec::new(),
+            films: Vec::new(),
             preview_leftovers: load_preview_leftovers(),
             preview_sweep_at: Instant::now(),
             started_with: HashMap::new(),
@@ -12114,8 +12117,117 @@ impl App {
                     self.open_video_page(&page, Default::default());
                 }
             }
-            Outcome::Done(crate::addonsdlg::Act::Play(page)) => crate::launch::open_page(&page),
+            Outcome::Done(crate::addonsdlg::Act::Play(page)) => {
+                match crate::addons::film_hash(&page) {
+                    // Through the debrid account (#44) there is no part of it here to open.
+                    Some(_) if self.torrent_account().is_some() => {
+                        self.open_torrent_dialog_with(Some(page), None, ctx);
+                    }
+                    Some(hash) => self.play_film(hash, &page),
+                    None => crate::launch::open_page(&page),
+                }
+            }
             _ => {}
+        }
+    }
+
+    /// Addons → Play on a film: its torrent downloads in order, the one in the list if it is
+    /// there, and [`Self::poll_films`] opens it.
+    fn play_film(&mut self, hash: String, magnet: &str) {
+        if self.films.contains(&hash) {
+            return;
+        }
+        let there = self.items.iter().find_map(|i| {
+            let t = i.torrent.as_ref().filter(|t| t.hash == hash)?;
+            let done = i.status == Status::Complete;
+            Some((i.id, done, i.live.is_some(), t.in_order))
+        });
+        match there {
+            Some((id, done, live, in_order)) if !done => {
+                if !in_order {
+                    self.toggle_torrent_order(id, true);
+                    self.preview_order.push(id);
+                }
+                if !live {
+                    self.start(id, false);
+                }
+            }
+            Some(_) => {}
+            None => {
+                let Some(source) = mdm_torrent::Source::magnet(magnet) else {
+                    return;
+                };
+                self.remote_torrents.push(crate::remote::Lookup {
+                    slot: self.look_up_torrent(source),
+                    category: None,
+                    queue: None,
+                    start: true,
+                    from_magnet: true,
+                    dir: None,
+                    group: None,
+                    tell: true,
+                    aria2: None,
+                });
+            }
+        }
+        self.films.push(hash);
+    }
+
+    /// The films Play waits for: each opens once its start and its end are there, and is let go
+    /// when it stops first. The Addons window says how far they are.
+    fn poll_films(&mut self, ctx: &egui::Context) {
+        let mut said = Vec::new();
+        for hash in std::mem::take(&mut self.films) {
+            let item = self
+                .items
+                .iter()
+                .find(|i| i.torrent.as_ref().is_some_and(|t| t.hash == hash));
+            let Some(i) = item else {
+                // Its files are being looked up; not added after all, MDM has said why.
+                if !self.remote_torrents.is_empty() {
+                    said.push((
+                        hash.clone(),
+                        crate::i18n::t("Looking for peers...").to_owned(),
+                    ));
+                    self.films.push(hash);
+                }
+                continue;
+            };
+            let done = i.status == Status::Complete;
+            let mut there = 0.0;
+            if done || i.downloaded > 0 {
+                let Some(file) = i.torrent.as_ref().and_then(crate::torrents::preview_file) else {
+                    continue;
+                };
+                if done {
+                    dialogs::preview_torrent(file);
+                    continue;
+                }
+                if let Some(model::Job::Torrent(run)) = i.live.as_ref().map(|l| &*l.dl) {
+                    there = run.opening(&file);
+                }
+            }
+            if there >= 1.0 {
+                let id = i.id;
+                self.run(Cmd::Preview, Some(id), ctx);
+            } else if i.live.is_some() {
+                let percent = ((there * 100.0) as u32).to_string();
+                said.push((
+                    hash.clone(),
+                    crate::i18n::fmt(
+                        // i18n: Addons: a film is downloading after Play; {percent} of the part needed to open it is here
+                        crate::i18n::t("The film opens once enough of it is here: {percent}%"),
+                        &[("percent", &percent)],
+                    ),
+                ));
+                self.films.push(hash);
+            }
+        }
+        if !self.films.is_empty() {
+            ctx.request_repaint_after(Duration::from_millis(500));
+        }
+        if let Some(w) = &mut self.addons_dlg {
+            w.films = said;
         }
     }
 
@@ -13728,6 +13840,7 @@ impl App {
                     .collect();
                 (!f.is_empty()).then_some(f)
             });
+            let film = self.films.contains(&meta.info_hash);
             let paused = aria2.as_ref().is_some_and(|a| a.pause);
             let id = self.add_torrent(crate::torrentdlg::TorrentAdd {
                 existing: Vec::new(),
@@ -13738,7 +13851,7 @@ impl App {
                 start_now: (queue.is_none() || start) && !paused,
                 from_magnet,
                 create_subfolder: true,
-                in_order: false,
+                in_order: film,
                 priorities: Vec::new(),
                 queue: if paused { Some(0) } else { queue },
                 quiet: true,
@@ -23193,6 +23306,7 @@ impl App {
         self.poll(ctx);
         crate::crash::step(crate::crash::Step::RemoteTorrents);
         self.poll_remote_torrents();
+        self.poll_films(ctx);
         self.aria2_tick();
         self.poll_sends();
         // What failed in any window, told here (dialogs::tell).
@@ -32256,6 +32370,26 @@ mod torrent_save_file_tests {
             assert_eq!(open.test_page(), "http://127.0.0.1:9/watch/1");
             assert_eq!(app.video_waiting.len(), 2);
         }
+    }
+
+    /// Addons → Play on a film looks its torrent up once, and lets it go when it isn't added.
+    #[test]
+    fn play_waits_for_a_film_once() {
+        let rt = runtime();
+        let ctx = egui::Context::default();
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = test_app(rt, Settings::default(), &dir);
+        let magnet = format!("magnet:?xt=urn:btih:{}&dn=Film", "AB".repeat(20));
+        let hash = crate::addons::film_hash(&magnet).unwrap();
+        app.play_film(hash.clone(), &magnet);
+        app.play_film(hash.clone(), &magnet);
+        assert_eq!(app.remote_torrents.len(), 1);
+        assert!(app.torrent_dlg.is_none());
+        app.poll_films(&ctx);
+        assert_eq!(app.films, [hash]);
+        app.remote_torrents.clear();
+        app.poll_films(&ctx);
+        assert!(app.films.is_empty() && app.items.is_empty());
     }
 
     #[test]

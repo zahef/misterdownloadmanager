@@ -18,7 +18,8 @@ use crate::winui::{self, ButtonKind, r};
 pub enum Act {
     /// Download video from this page, or Add torrent on this magnet link (a free film's).
     Download(String),
-    /// This page in the browser.
+    /// This page in the browser, or the film of this magnet link: downloaded, and opened once
+    /// enough of it is there.
     Play(String),
 }
 
@@ -121,6 +122,8 @@ pub struct AddonsWindow {
     waiting: usize,
     note: String,
     pictures: HashMap<String, Picture>,
+    /// What the films being played wait for, by their torrents' hashes (the app says).
+    pub films: Vec<(String, String)>,
 }
 
 fn t(s: &'static str) -> &'static str {
@@ -183,6 +186,7 @@ impl AddonsWindow {
             waiting: 0,
             note: String::new(),
             pictures: HashMap::new(),
+            films: Vec::new(),
         }
     }
 
@@ -834,16 +838,23 @@ impl AddonsWindow {
         self.panel(ui, o, picture.as_deref(), &name, &about);
         let back = button(ui, o, 12.0, 90.0, "Back", true);
         let torrent = page.as_ref().is_some_and(|p| p.starts_with("magnet:"));
-        // i18n: Addons: plays the chosen video, on its page in the browser
-        let play = button(ui, o, 110.0, 90.0, "Play", page.is_some() && !torrent);
+        // i18n: Addons: plays the chosen video, on its page in the browser (a film: in the player)
+        let play = button(ui, o, 110.0, 90.0, "Play", page.is_some());
         let download = button(ui, o, 208.0, 110.0, "Download", page.is_some());
         if chosen.is_some() && page.is_none() && self.waiting == 0 {
             // i18n: Addons: the chosen video has no page MDM can play or download it from (only its name is listed)
             self.note = t("The addon only lists this one: there is nothing to play or download.")
                 .to_owned();
         } else if torrent && self.waiting == 0 {
-            // i18n: Addons: a film's torrent is chosen: how to watch it
-            self.note = t("Press Download, then right-click it in the list and choose Preview to watch while it downloads.").to_owned();
+            let hash = page.as_deref().and_then(addons::film_hash);
+            let film = self.films.iter().find(|(h, _)| Some(h) == hash.as_ref());
+            self.note = match film {
+                Some((_, said)) => said.clone(),
+                // i18n: Addons: a film's torrent is chosen: what the Play button does
+                None => {
+                    t("Play downloads the film and opens it once enough of it is here.").to_owned()
+                }
+            };
         } else if page.is_some() && self.waiting == 0 {
             self.note.clear();
         }

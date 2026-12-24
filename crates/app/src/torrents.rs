@@ -570,6 +570,25 @@ pub fn preview_file(spec: &TorrentSpec) -> Option<PathBuf> {
         .map(|(p, _)| spec.folder.join(p))
 }
 
+/// How much of what a player needs to open a file is there, 0 to 1: its first 2% (24 MB at
+/// least) and its last piece (a video's index is often at its end). The file is number `at` of
+/// `sizes`, the torrent's files in their order.
+fn opening(sizes: &[u64], at: usize, piece: u64, have: &[bool]) -> f32 {
+    let size = sizes.get(at).copied().unwrap_or(0);
+    if size == 0 || piece == 0 {
+        return 0.0;
+    }
+    let from: u64 = sizes[..at].iter().sum();
+    let lead = (size / 50).max(24 << 20).min(size);
+    let last = (from + size - 1) / piece;
+    let mut need: Vec<u64> = (from / piece..=(from + lead - 1) / piece).collect();
+    if !need.contains(&last) {
+        need.push(last);
+    }
+    let there = |p: &&u64| have.get(**p as usize).copied().unwrap_or(false);
+    need.iter().filter(there).count() as f32 / need.len() as f32
+}
+
 /// A magnet link for a torrent in the list, with its trackers, from the .torrent kept for it.
 pub fn magnet_of(hash: &str) -> Option<String> {
     let bytes = std::fs::read(torrent_file(hash)?).ok()?;
@@ -2681,6 +2700,17 @@ impl Run {
         t.seen(&self.hash).map(|s| s.fetched)
     }
 
+    /// How much of what a player needs to open `file` is there, 0 to 1 ([`opening`]).
+    pub fn opening(&self, file: &Path) -> f32 {
+        let Some(t) = self.session() else { return 0.0 };
+        let (files, _, piece) = t.seen_files(&self.hash).unwrap_or_default();
+        let Some(at) = files.iter().position(|f| self.folder.join(&f.path) == file) else {
+            return 0.0;
+        };
+        let sizes: Vec<u64> = files.iter().map(|f| f.size).collect();
+        opening(&sizes, at, piece.into(), &t.seen_swarm(&self.hash).pieces)
+    }
+
     pub fn details(&self) -> Details {
         self.session()
             .and_then(|t| details_of(&t, &self.hash))
@@ -4059,5 +4089,25 @@ mod kept_files_tests {
         rx.recv_timeout(Duration::from_secs(10)).unwrap();
         assert_eq!(*order.lock().unwrap(), [0, 1, 2]);
         assert!(!kept.changing());
+    }
+
+    /// A film opens once its start and its end are there, wherever it is in the torrent.
+    #[test]
+    fn a_film_opens_with_its_start_and_its_end() {
+        const MB: u64 = 1 << 20;
+        // 10 MB of something else, then a film of 100 MB, in pieces of 4 MB: the film's first
+        // 24 MB are in pieces 2 to 8, its end in piece 27.
+        let sizes = [10 * MB, 100 * MB];
+        let mut have = vec![false; 28];
+        assert_eq!(opening(&sizes, 1, 4 * MB, &have), 0.0);
+        assert_eq!(opening(&sizes, 1, 4 * MB, &[]), 0.0);
+        have[2..=8].fill(true);
+        assert_eq!(opening(&sizes, 1, 4 * MB, &have), 7.0 / 8.0);
+        have[27] = true;
+        assert_eq!(opening(&sizes, 1, 4 * MB, &have), 1.0);
+        // A file smaller than that: all of it; an empty one, or none, never.
+        assert_eq!(opening(&[MB], 0, 4 * MB, &[true]), 1.0);
+        assert_eq!(opening(&[0], 0, 4 * MB, &[true]), 0.0);
+        assert_eq!(opening(&[MB], 1, 4 * MB, &[true]), 0.0);
     }
 }
