@@ -12090,6 +12090,15 @@ impl App {
         });
     }
 
+    /// The Addons window: opened, or brought back when it is open already (minimized, behind).
+    fn open_addons(&mut self, ctx: &egui::Context) -> &mut crate::addonsdlg::AddonsWindow {
+        if self.addons_dlg.is_some() {
+            dialogs::raise(ctx, dialogs::dialog_viewport("addons"));
+        }
+        self.addons_dlg
+            .get_or_insert_with(crate::addonsdlg::AddonsWindow::new)
+    }
+
     /// Addons: its window, what came for it, and what it asks of the app.
     fn addons_window(&mut self, ctx: &egui::Context) {
         let events = std::mem::take(&mut *self.addon_events.lock().unwrap());
@@ -15058,12 +15067,13 @@ impl App {
                     self.search_dlg = Some(crate::searchdlg::SearchWindow::new(
                         crate::search::providers(),
                     ));
+                } else {
+                    dialogs::raise(ctx, dialogs::dialog_viewport("torrent-search"));
                 }
             }
             Cmd::Addons if phone::active(ctx) => {}
             Cmd::Addons => {
-                self.addons_dlg
-                    .get_or_insert_with(crate::addonsdlg::AddonsWindow::new);
+                self.open_addons(ctx);
             }
             Cmd::FindSubtitles if phone::active(ctx) => {}
             Cmd::FindSubtitles => {
@@ -15072,9 +15082,7 @@ impl App {
                     .filter(|i| subtitled(i))
                     .map(|i| i.dest.clone());
                 if let Some(video) = video {
-                    self.addons_dlg
-                        .get_or_insert_with(crate::addonsdlg::AddonsWindow::new)
-                        .find_subtitles(video);
+                    self.open_addons(ctx).find_subtitles(video);
                 }
             }
             Cmd::TorrentRecheck => {
