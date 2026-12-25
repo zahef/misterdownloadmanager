@@ -17437,7 +17437,6 @@ impl App {
         let it = (chosen.len() == 1).then(|| chosen[0]);
         let sel = it.is_some();
         let done = it.is_some_and(|i| i.status == Status::Complete);
-        let live = it.is_some_and(|i| i.live.is_some());
         let any = !chosen.is_empty();
         let any_live = chosen
             .iter()
@@ -29970,9 +29969,23 @@ mod fresh_address_tests {
         let url = url::Url::parse(&format!("magnet:?xt=urn:btih:{hash}")).unwrap();
         let mut item = Item::new(1, url, dir.path().join("set"), Category::Torrents);
         item.torrent = Some(crate::torrents::TorrentSpec {
+            ownership: None,
             hash: hash.clone(),
+            files: None,
             folder: dir.path().join("set"),
-            ..Default::default()
+            create_subfolder: true,
+            uploaded: 0,
+            seeded_secs: 0,
+            peers: 0,
+            up_speed: 0.0,
+            upload_limit: None,
+            in_order: false,
+            ends_first: true,
+            public_list: 0,
+            share: None,
+            idle_secs: 0,
+            other_seeds: 0,
+            priorities: Vec::new(),
         });
         for (status, offered) in [
             (Status::Complete, false),
