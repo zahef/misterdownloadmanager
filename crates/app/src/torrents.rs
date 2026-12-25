@@ -962,6 +962,9 @@ pub enum Act {
     Recheck,
     /// Ask the trackers for peers again now.
     Reannounce,
+    /// Refresh download address: the public tracker list (as [`Act::AddPublicList`]; it may be
+    /// empty), then its trackers and the DHT asked for peers again.
+    Refresh(Vec<String>),
     /// Trackers to add, by address (kept in its .torrent, `torrent_file`).
     AddTrackers(Vec<String>),
     /// The public tracker list to add (#1776), unless it is private (`with_public_list`).
@@ -1004,6 +1007,8 @@ pub enum Done {
     /// The check started (the app notes what it found once it ends).
     Rechecking,
     Reannounced,
+    /// Refreshed: what the public list did, as `PublicListAdded`.
+    Refreshed(Option<usize>),
     /// How many trackers were new.
     TrackersAdded(usize),
     /// The public list: how many of its trackers were new; None: a private torrent, left as it
@@ -1067,6 +1072,25 @@ impl Host {
                 res,
             });
         });
+    }
+
+    /// The public tracker list added to torrent `hash` ([`with_public_list`]), in the running
+    /// session too: how many were new, None for a private one.
+    async fn add_public_list(&self, hash: &str, list: &[String]) -> Result<Option<usize>, String> {
+        let bytes = read_kept(hash).await?;
+        let Some((with, added)) = with_public_list(&bytes, list) else {
+            return Ok(None);
+        };
+        if with != bytes {
+            save_torrent(hash, &with).map_err(|e| e.to_string())?;
+            // The running session's copy too, as Add trackers does.
+            if let Some(t) = self.get().filter(|t| t.has(hash)) {
+                t.readd(hash, &with, false)
+                    .await
+                    .map_err(|e| crate::errors::torrent(&e))?;
+            }
+        }
+        Ok(Some(added))
     }
 
     async fn act_now(
@@ -1138,19 +1162,18 @@ impl Host {
                 }
                 Ok(Done::TrackersAdded(added))
             }
-            Act::AddPublicList(list) => {
-                let bytes = read_kept(hash).await?;
-                let Some((with, added)) = with_public_list(&bytes, &list) else {
-                    return Ok(Done::PublicListAdded(None));
-                };
-                if with != bytes {
-                    save_torrent(hash, &with).map_err(|e| e.to_string())?;
-                    // The running session's copy too, as Add trackers does.
-                    if let Some(t) = self.get().filter(|t| t.has(hash)) {
-                        t.readd(hash, &with, false).await.map_err(err)?;
-                    }
+            Act::AddPublicList(list) => Ok(Done::PublicListAdded(
+                self.add_public_list(hash, &list).await?,
+            )),
+            Act::Refresh(list) => {
+                let added = self.add_public_list(hash, &list).await?;
+                // One that got trackers was added again, which asks them all.
+                if added.unwrap_or(0) == 0
+                    && let Some(t) = self.get().filter(|t| t.has(hash))
+                {
+                    t.reannounce(hash).await.map_err(err)?;
                 }
-                Ok(Done::PublicListAdded(Some(added)))
+                Ok(Done::Refreshed(added))
             }
             Act::Recheck => {
                 let t = self.session(known).await?;

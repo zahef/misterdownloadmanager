@@ -9312,6 +9312,33 @@ impl App {
         self.apply_fresh_address(id, url.clone(), None, source)
     }
 
+    /// Refresh download address on a torrent, which has no address to wait for: it gets the
+    /// public trackers it lacks (Torrent settings' switch) and asks for peers again; one that is
+    /// stopped or failed then starts (`torrent_outcomes`). False when `id` isn't a torrent.
+    fn refresh_torrent(&mut self, id: u64) -> bool {
+        let Some(item) = self
+            .items
+            .iter()
+            .find(|i| i.id == id && i.torrent.is_some())
+        else {
+            return false;
+        };
+        if refreshable(item) {
+            let list = self
+                .settings
+                .torrent_public_trackers
+                .then(|| {
+                    self.public_trackers
+                        .current(self.settings.public_trackers_list())
+                })
+                .flatten()
+                .map(|(_, list)| list)
+                .unwrap_or_default();
+            self.torrent_act(id, crate::torrents::Act::Refresh(list));
+        }
+        true
+    }
+
     /// Open (or bring back) the Refresh download address waiting window (#1744) for download
     /// `id`, mark it waiting, and open its source web page in the browser when known.
     fn open_refresh_address(&mut self, id: u64, ctx: &egui::Context) {
@@ -12864,6 +12891,7 @@ impl App {
     /// Recheck or a change of files, the list's numbers follow the session (`torrent_resync`).
     fn torrent_outcomes(&mut self) {
         use crate::torrents::{Act, Done};
+        let mut start = Vec::new();
         for o in self.torrent_host.take_outcomes() {
             let Some(item) = self
                 .items
@@ -12877,7 +12905,20 @@ impl App {
             if let (Act::Rename { .. }, Err(e)) = (&o.act, &o.res) {
                 self.notice = Some((crate::i18n::mark("Rename"), e.clone()));
             }
+            // Refreshed while it was stopped: it goes on, whatever the trackers did.
+            if matches!(o.act, Act::Refresh(_))
+                && item.live.is_none()
+                && matches!(item.status, Status::Stopped | Status::Error)
+            {
+                start.push(item.id);
+            }
             let note = match (&o.act, o.res) {
+                (_, Ok(Done::Refreshed(added))) => {
+                    if let Some(note) = added.and_then(|n| public_list_note(Some(n))) {
+                        item.note(note);
+                    }
+                    crate::i18n::t("Asked the trackers for peers again").to_owned()
+                }
                 (_, Ok(Done::Rechecking)) => {
                     self.torrent_resync.insert(o.hash.clone(), true);
                     // i18n: event log entry: a torrent's files are being read and checked again (Recheck)
@@ -12956,7 +12997,9 @@ impl App {
                         // i18n: event log entry: Recheck failed, with the reason
                         Act::Recheck => crate::i18n::t("Recheck failed: {error}"),
                         // i18n: event log entry: Reannounce failed, with the reason
-                        Act::Reannounce => crate::i18n::t("Reannounce failed: {error}"),
+                        Act::Reannounce | Act::Refresh(_) => {
+                            crate::i18n::t("Reannounce failed: {error}")
+                        }
                         // i18n: event log entry: Add trackers failed, with the reason
                         Act::AddTrackers(_) | Act::AddPublicList(_) => {
                             crate::i18n::t("The trackers could not be added: {error}")
@@ -12983,6 +13026,9 @@ impl App {
             };
             item.note(note);
             self.dirty = true;
+        }
+        for id in start {
+            self.start(id, true);
         }
     }
 
@@ -15065,7 +15111,9 @@ impl App {
                 }
             }
             Cmd::RefreshAddress => {
-                if let Some(id) = target {
+                if let Some(id) = target
+                    && !self.refresh_torrent(id)
+                {
                     self.open_refresh_address(id, ctx);
                 }
             }
@@ -17433,11 +17481,7 @@ impl App {
             .iter()
             .any(|i| crate::archtest::testable(i) && !i.testing && !self.extracts.extracting(i.id));
         let torrent = it.and_then(|i| i.torrent.as_ref().map(|t| (i, t)));
-        let refreshable = !live
-            && !done
-            && it.is_some_and(|i| {
-                i.torrent.is_none() && i.remote.is_none() && i.gallery.is_none() && i.zip.is_none()
-            });
+        let refreshable = it.is_some_and(refreshable);
         // Only what a player shows before it is complete (#1682): a video or a sound file; a
         // running video from a page (#2541), whose stream in pieces plays as it comes (or which
         // says why it can't).
@@ -29917,6 +29961,35 @@ mod fresh_address_tests {
         assert_eq!(get(&app, 1).url, old);
     }
 
+    /// Refresh download address on a torrent asks for peers again: no window waits for a link.
+    #[test]
+    fn refresh_download_address_of_a_torrent_asks_for_peers() {
+        let rt = runtime();
+        let dir = tempfile::tempdir().unwrap();
+        let hash = "ab".repeat(20);
+        let url = url::Url::parse(&format!("magnet:?xt=urn:btih:{hash}")).unwrap();
+        let mut item = Item::new(1, url, dir.path().join("set"), Category::Torrents);
+        item.torrent = Some(crate::torrents::TorrentSpec {
+            hash: hash.clone(),
+            folder: dir.path().join("set"),
+            ..Default::default()
+        });
+        for (status, offered) in [
+            (Status::Complete, false),
+            (Status::Error, true),
+            (Status::Stopped, true),
+        ] {
+            item.status = status;
+            assert_eq!(refreshable(&item), offered, "{status:?}");
+        }
+        let mut app = app_with(rt, vec![item]);
+        app.run(Cmd::RefreshAddress, Some(1), &egui::Context::default());
+        assert!(!get(&app, 1).waits_for_address);
+        assert!(app.refresh_addrs.is_empty());
+        // Asked: under way, or done already.
+        assert!(app.torrent_host.busy(&hash) || !app.torrent_host.take_outcomes().is_empty());
+    }
+
     /// Refresh download address (#1744): the download waits for a new address and the
     /// Refresh download address waiting window opens (not Properties).
     #[test]
@@ -31762,6 +31835,16 @@ fn preview_file(i: &Item) -> PathBuf {
         .as_ref()
         .and_then(|l| l.dl.snapshot().file)
         .unwrap_or_else(|| i.dest.clone())
+}
+
+/// Whether Refresh download address is offered for `i`: a stopped download from the web, or a
+/// torrent that isn't finished, running or not (`App::refresh_torrent`).
+fn refreshable(i: &Item) -> bool {
+    i.status != Status::Complete
+        && i.remote.is_none()
+        && i.gallery.is_none()
+        && i.zip.is_none()
+        && (i.torrent.is_some() || i.live.is_none())
 }
 
 /// Whether Find subtitles is offered for `i`: a finished video file.
