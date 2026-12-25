@@ -12996,8 +12996,8 @@ impl App {
                     match act {
                         // i18n: event log entry: Recheck failed, with the reason
                         Act::Recheck => crate::i18n::t("Recheck failed: {error}"),
-                        // i18n: event log entry: Reannounce failed, with the reason
                         Act::Reannounce | Act::Refresh(_) => {
+                            // i18n: event log entry: Reannounce failed, with the reason
                             crate::i18n::t("Reannounce failed: {error}")
                         }
                         // i18n: event log entry: Add trackers failed, with the reason
