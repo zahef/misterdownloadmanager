@@ -139,7 +139,7 @@ struct Streams {
     list: Vec<Stream>,
     left_out: usize,
     sort: StreamSort,
-    /// Torrents nobody is said to share are listed too.
+    /// Torrents said to have 0 peers are listed too.
     without_peers: bool,
     /// How many of those are left out of the list.
     hidden: usize,
@@ -1222,9 +1222,9 @@ impl AddonsWindow {
             View::Browse(b) => match &b.streams {
                 Some(s) if s.hidden > 0 => crate::i18n::tn(
                     s.hidden as u64,
-                    // i18n: Addons: torrent streams nobody is said to share are left out of the list ("With peers only" is ticked)
-                    "{n} torrent without peers is hidden.",
-                    "{n} torrents without peers are hidden.",
+                    // i18n: Addons: torrent streams that nobody shares now are left out of the list ("Hide 0 peers" is ticked)
+                    "{n} torrent with 0 peers is hidden.",
+                    "{n} torrents with 0 peers are hidden.",
                 ),
                 _ => String::new(),
             },
@@ -1541,8 +1541,8 @@ impl AddonsWindow {
             ui,
             at,
             &mut only,
-            // i18n: Addons: above the streams, ticked: torrents that nobody is said to share aren't listed
-            "With peers only",
+            // i18n: Addons: above the streams, ticked: torrents that nobody shares now (0 peers) aren't listed
+            "Hide 0 peers",
             true,
             Some(o.x + 590.0),
         );
@@ -2308,16 +2308,18 @@ mod tests {
     }
 
     #[test]
-    fn torrents_without_peers_are_hidden_until_asked_for() {
+    fn torrents_with_0_peers_are_hidden_until_asked_for() {
         let mut w = on_streams(KINDS);
-        assert_eq!(w.hidden_said(), "2 torrents without peers are hidden.");
+        assert_eq!(w.hidden_said(), "1 torrent with 0 peers is hidden.");
         let s = streams_mut(&mut w);
-        assert_eq!(names(s), ["720p", "480p", "360p web", "240p video", "page"]);
+        // One that doesn't say how many stays: it may play.
+        let shown = "1080p unsaid|720p|480p|360p web|240p video|page";
+        assert_eq!(names(s).join("|"), shown);
         s.without_peers = true;
         s.rank();
         assert_eq!((s.list.len(), s.hidden), (7, 0));
         // The one chosen is hidden, and chosen again once it is back.
-        s.place.chosen = Some(1);
+        s.place.chosen = Some(0);
         s.without_peers = false;
         s.rank();
         assert_eq!(s.place.chosen, None);
@@ -2325,29 +2327,30 @@ mod tests {
         s.rank();
         s.without_peers = true;
         s.rank();
-        assert_eq!(s.stream().unwrap().name, "1080p unsaid");
+        assert_eq!(s.stream().unwrap().name, "2160p dead");
         assert!(w.hidden_said().is_empty());
     }
 
     /// All of them hidden: that is said, not that nothing was found.
     #[test]
     fn a_list_with_only_hidden_torrents_says_so() {
-        let mut w =
-            on_streams(r#"{"name":"1080p","infoHash":"2222222222222222222222222222222222222222"}"#);
+        let mut w = on_streams(
+            r#"{"name":"1080p","seeders":0,"infoHash":"2222222222222222222222222222222222222222"}"#,
+        );
         w.settled();
         assert!(w.note.is_empty(), "{}", w.note);
-        assert_eq!(w.hidden_said(), "1 torrent without peers is hidden.");
+        assert_eq!(w.hidden_said(), "1 torrent with 0 peers is hidden.");
     }
 
     #[test]
     fn the_stream_chosen_stays_chosen_in_another_order() {
         let mut w = on_streams(KINDS);
         let s = streams_mut(&mut w);
-        s.place.chosen = Some(0);
+        s.place.chosen = Some(1);
         for (sort, first, at) in [
             (StreamSort::Peers, "480p", 1),
             (StreamSort::Size, "480p", 1),
-            (StreamSort::Best, "720p", 0),
+            (StreamSort::Best, "1080p unsaid", 1),
         ] {
             s.sort = sort;
             s.rank();
@@ -2359,9 +2362,16 @@ mod tests {
     /// A double click on a stream's row plays it, whatever it is.
     #[test]
     fn a_double_click_on_a_stream_plays_it() {
-        for (row, name) in ["720p", "480p", "360p web", "240p video", "page"]
-            .into_iter()
-            .enumerate()
+        for (row, name) in [
+            "1080p unsaid",
+            "720p",
+            "480p",
+            "360p web",
+            "240p video",
+            "page",
+        ]
+        .into_iter()
+        .enumerate()
         {
             let mut w = on_streams(KINDS);
             let ctx = egui::Context::default();
@@ -2396,6 +2406,7 @@ mod tests {
                 Act::Stream(c) => assert!(c.play && c.stream.name == name && name == "360p web"),
                 Act::Play(at, _) => assert!(
                     at.starts_with(match name {
+                        "1080p unsaid" => "magnet:?xt=urn:btih:2222",
                         "720p" => "magnet:?xt=urn:btih:3333",
                         "480p" => "magnet:?xt=urn:btih:4444",
                         "240p video" => "https://www.youtube.com/",

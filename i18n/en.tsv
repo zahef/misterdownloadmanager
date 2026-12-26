@@ -285,9 +285,9 @@
 #. {n} = a number (keep the braces as they are)
 @plural	{n} site saved to the file.|{n} sites saved to the file.	{n} site saved to the file.|{n} sites saved to the file.
 #. count in addonsdlg.rs
-#. Addons: torrent streams nobody is said to share are left out of the list ("With peers only" is ticked)
+#. Addons: torrent streams that nobody shares now are left out of the list ("Hide 0 peers" is ticked)
 #. {n} = a number (keep the braces as they are)
-@plural	{n} torrent without peers is hidden.|{n} torrents without peers are hidden.	{n} torrent without peers is hidden.|{n} torrents without peers are hidden.
+@plural	{n} torrent with 0 peers is hidden.|{n} torrents with 0 peers are hidden.	{n} torrent with 0 peers is hidden.|{n} torrents with 0 peers are hidden.
 #. count in the main window
 #. event log entry: trackers were added to the torrent
 #. {n} = a number (keep the braces as they are)
@@ -3288,6 +3288,9 @@
 #. View menu: hides the pane beside the download list that shows the selected download's picture and details
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 	Hide &preview pane	Hide &preview pane
+#. text in addonsdlg.rs
+#. Addons: above the streams, ticked: torrents that nobody shares now (0 peers) aren't listed
+	Hide 0 peers	Hide 0 peers
 #. text in the Link grabber window; text in grabberphone.rs
 #. Link grabber check box, ticked when it opens: the pictures shown on the browser's page (its images, not links to pictures), which "Download all links" sends with the links, are not shown
 	Hide images located on this web page	Hide images located on this web page
@@ -9111,9 +9114,6 @@
 #. text in the Add torrent window
 #. Torrent settings, under "Use the proxy"
 	With it, incoming connections, the DHT and local peers are off.	With it, incoming connections, the DHT and local peers are off.
-#. text in addonsdlg.rs
-#. Addons: above the streams, ticked: torrents that nobody is said to share aren't listed
-	With peers only	With peers only
 #. text in phonebrowser.rs
 #. the phone's browser's settings: under "Block ads and trackers"; EasyList and EasyPrivacy are names
 	With the EasyList and EasyPrivacy lists. Each site's shield turns it off for that site.	With the EasyList and EasyPrivacy lists. Each site's shield turns it off for that site.

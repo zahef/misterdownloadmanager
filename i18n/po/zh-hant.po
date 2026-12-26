@@ -587,11 +587,11 @@ msgid_plural "{n} sites saved to the file."
 msgstr[0] "已將 {n} 個網站儲存至檔案。"
 
 #. count in addonsdlg.rs
-#. Addons: torrent streams nobody is said to share are left out of the list ("With peers only" is ticked)
+#. Addons: torrent streams that nobody shares now are left out of the list ("Hide 0 peers" is ticked)
 #. {n} = a number (keep the braces as they are)
 msgctxt "@plural"
-msgid "{n} torrent without peers is hidden."
-msgid_plural "{n} torrents without peers are hidden."
+msgid "{n} torrent with 0 peers is hidden."
+msgid_plural "{n} torrents with 0 peers are hidden."
 msgstr[0] ""
 
 #. count in the main window
@@ -5603,6 +5603,11 @@ msgstr "隱藏&類別"
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "Hide &preview pane"
 msgstr "隱藏預覽窗格(&P)"
+
+#. text in addonsdlg.rs
+#. Addons: above the streams, ticked: torrents that nobody shares now (0 peers) aren't listed
+msgid "Hide 0 peers"
+msgstr ""
 
 #. text in the Link grabber window; text in grabberphone.rs
 #. Link grabber check box, ticked when it opens: the pictures shown on the browser's page (its images, not links to pictures), which "Download all links" sends with the links, are not shown
@@ -15310,11 +15315,6 @@ msgstr "新增 URL"
 #. Torrent settings, under "Use the proxy"
 msgid "With it, incoming connections, the DHT and local peers are off."
 msgstr "啟用後，傳入連線、DHT 和區域對等將會關閉。"
-
-#. text in addonsdlg.rs
-#. Addons: above the streams, ticked: torrents that nobody is said to share aren't listed
-msgid "With peers only"
-msgstr ""
 
 #. text in phonebrowser.rs
 #. the phone's browser's settings: under "Block ads and trackers"; EasyList and EasyPrivacy are names

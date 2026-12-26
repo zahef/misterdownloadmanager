@@ -426,9 +426,10 @@ fn same(a: &Source, b: &Source) -> bool {
 }
 
 impl Stream {
-    /// A torrent nobody is said to share: it would most likely never start.
+    /// A torrent said to have 0 peers: it would most likely never start. One whose addon gives no
+    /// number may well play.
     pub fn no_peers(&self) -> bool {
-        matches!(self.source, Source::Torrent(_)) && self.peers.unwrap_or(0) == 0
+        matches!(self.source, Source::Torrent(_)) && self.peers == Some(0)
     }
 
     /// Its row: what it is, and what stands at the row's end.
@@ -658,7 +659,7 @@ mod tests {
 
     /// Only a torrent needs peers, and one addon's count does for another that says none.
     #[test]
-    fn a_torrent_without_peers_is_told() {
+    fn a_torrent_said_to_have_no_peers_is_told() {
         let hash = "5d640678eae57c72c0d096904fd7d7405ece6653";
         let torrent = |more: &str| read_one(&format!(r#"{{"infoHash":"{hash}"{more}}}"#));
         let (none, zero, some) = (
@@ -666,7 +667,7 @@ mod tests {
             torrent(r#","seeders":0"#),
             torrent(r#","seeders":4"#),
         );
-        assert!(none.no_peers() && zero.no_peers() && !some.no_peers());
+        assert!(zero.no_peers() && !none.no_peers() && !some.no_peers());
         assert!(!read_one(r#"{"url":"https://f.example/a","seeders":0}"#).no_peers());
         let all = ranked([none, some, zero].iter());
         assert_eq!((all.len(), all[0].peers), (1, Some(4)));

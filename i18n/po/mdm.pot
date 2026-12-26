@@ -658,11 +658,11 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. count in addonsdlg.rs
-#. Addons: torrent streams nobody is said to share are left out of the list ("With peers only" is ticked)
+#. Addons: torrent streams that nobody shares now are left out of the list ("Hide 0 peers" is ticked)
 #. {n} = a number (keep the braces as they are)
 msgctxt "@plural"
-msgid "{n} torrent without peers is hidden."
-msgid_plural "{n} torrents without peers are hidden."
+msgid "{n} torrent with 0 peers is hidden."
+msgid_plural "{n} torrents with 0 peers are hidden."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -5689,6 +5689,11 @@ msgstr ""
 #. View menu: hides the pane beside the download list that shows the selected download's picture and details
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 msgid "Hide &preview pane"
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons: above the streams, ticked: torrents that nobody shares now (0 peers) aren't listed
+msgid "Hide 0 peers"
 msgstr ""
 
 #. text in the Link grabber window; text in grabberphone.rs
@@ -15396,11 +15401,6 @@ msgstr ""
 #. text in the Add torrent window
 #. Torrent settings, under "Use the proxy"
 msgid "With it, incoming connections, the DHT and local peers are off."
-msgstr ""
-
-#. text in addonsdlg.rs
-#. Addons: above the streams, ticked: torrents that nobody is said to share aren't listed
-msgid "With peers only"
 msgstr ""
 
 #. text in phonebrowser.rs
