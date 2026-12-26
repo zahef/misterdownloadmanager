@@ -1017,6 +1017,10 @@ fn load_from(f: &Path) -> Vec<Addon> {
 }
 
 pub fn save(all: &[Addon]) -> Result<(), String> {
+    // The window's tests save too: never over the list of whoever runs them.
+    if cfg!(test) {
+        return Ok(());
+    }
     // i18n: MDM has no folder for its data
     let f = file().ok_or_else(|| crate::i18n::t("no data folder").to_owned())?;
     save_to(&f, all)
