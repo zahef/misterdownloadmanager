@@ -14,7 +14,7 @@ use egui::{Align2, FontId, Pos2, Rect, Sense, Stroke, Ui};
 
 use crate::addonnet;
 use crate::addons::{self, Addon, Catalog, Entry, Link, Subtitle, Video};
-use crate::addonstreams::{self, Source, Stream};
+use crate::addonstreams::{self, Source, Stream, StreamSort};
 use crate::dialogs::{Outcome, window};
 use crate::winui::{self, ButtonKind, r};
 
@@ -138,7 +138,14 @@ struct Streams {
     got: BTreeMap<usize, Vec<Stream>>,
     list: Vec<Stream>,
     left_out: usize,
+    sort: StreamSort,
+    /// Torrents nobody is said to share are listed too.
+    without_peers: bool,
+    /// How many of those are left out of the list.
+    hidden: usize,
     place: Place,
+    /// The stream chosen, while it is hidden.
+    lost: Option<Source>,
     /// The stream `subs` are ranked for.
     of: Option<Source>,
     found: Vec<(Subtitle, String)>,
@@ -154,11 +161,21 @@ impl Streams {
         self.list.get(self.place.chosen?)
     }
 
-    /// The list again as an addon answered; the row chosen stays the same one.
+    /// The list again: an addon answered, or it is sorted or filtered otherwise. The row chosen
+    /// stays the same one, and is chosen again when it comes back.
     fn rank(&mut self) {
         let was = self.stream().map(|s| s.source.clone());
+        let was = was.or_else(|| self.lost.take());
         self.list = addonstreams::ranked(self.got.values().flatten());
-        self.place.chosen = was.and_then(|w| self.list.iter().position(|s| s.source == w));
+        let all = self.list.len();
+        if !self.without_peers {
+            self.list.retain(|s| !s.no_peers());
+        }
+        self.hidden = all - self.list.len();
+        self.sort.sort(&mut self.list);
+        let at = |w: &Source| self.list.iter().position(|s| s.source == *w);
+        self.place.chosen = was.as_ref().and_then(at);
+        self.lost = was.filter(|_| self.place.chosen.is_none());
     }
 
     /// The subtitles for the stream chosen: its own and the addons', those named like it first.
@@ -811,8 +828,7 @@ impl AddonsWindow {
                         ))
                     } else {
                         // i18n: Addons: the addons asked gave no stream for the film or episode
-                        s.list
-                            .is_empty()
+                        (s.list.is_empty() && s.hidden == 0)
                             .then(|| t("No streams were found for it.").to_owned())
                     }
                 } else if let Some(o) = &mut b.open {
@@ -1182,7 +1198,9 @@ impl AddonsWindow {
                     // i18n: Addons: an addon's server is being asked
                     format!("{}...", t("Asking the addon"))
                 } else {
-                    self.note.clone()
+                    let all = [self.note.clone(), self.hidden_said()];
+                    let all: Vec<String> = all.into_iter().filter(|s| !s.is_empty()).collect();
+                    all.join("  ")
                 };
                 let at = r(o, 12.0, H - 52.0, W - 24.0, 16.0);
                 winui::readable_live(ui, at, "addons-note", &said);
@@ -1196,6 +1214,22 @@ impl AddonsWindow {
                 out
             },
         )
+    }
+
+    /// How many torrents the streams' list leaves out, in words; empty for none.
+    fn hidden_said(&self) -> String {
+        match &self.view {
+            View::Browse(b) => match &b.streams {
+                Some(s) if s.hidden > 0 => crate::i18n::tn(
+                    s.hidden as u64,
+                    // i18n: Addons: torrent streams nobody is said to share are left out of the list ("With peers only" is ticked)
+                    "{n} torrent without peers is hidden.",
+                    "{n} torrents without peers are hidden.",
+                ),
+                _ => String::new(),
+            },
+            _ => String::new(),
+        }
     }
 
     fn show_list(&mut self, ui: &mut Ui, o: Pos2) -> Outcome<Act> {
@@ -1499,8 +1533,46 @@ impl AddonsWindow {
         let Some(s) = &mut b.streams else {
             return Outcome::Open;
         };
-        let title = winui::ellipsize(ui.painter(), &winui::tahoma(), &s.title, W - 24.0);
+        let title = winui::ellipsize(ui.painter(), &winui::tahoma(), &s.title, 400.0);
         winui::text(ui.painter(), o.x + 12.0, o.y + 30.0, &title, colors.text);
+        let mut only = !s.without_peers;
+        let at = egui::pos2(o.x + 424.0, o.y + 19.0);
+        let _ = winui::checkbox_until(
+            ui,
+            at,
+            &mut only,
+            // i18n: Addons: above the streams, ticked: torrents that nobody is said to share aren't listed
+            "With peers only",
+            true,
+            Some(o.x + 590.0),
+        );
+        let rc = r(o, 688.0, 14.0, 120.0, 22.0);
+        winui::text(
+            ui.painter(),
+            o.x + 600.0,
+            winui::label_beside(rc),
+            t("Sort by"),
+            colors.text,
+        );
+        let sorts = [
+            // i18n: Addons: the streams' order: the best picture first
+            t("Best"),
+            t("Peers"),
+            t("Size"),
+        ];
+        let at = StreamSort::ALL.iter().position(|x| *x == s.sort);
+        let at = at.unwrap_or(0);
+        let sort = winui::combo_light(ui, rc, &sorts, at, true, "addons-stream-sort");
+        let sort = sort.map_or(s.sort, |n| StreamSort::ALL[n]);
+        if sort != s.sort || only == s.without_peers {
+            (s.sort, s.without_peers) = (sort, !only);
+            let had = s.place.chosen.is_some();
+            s.rank();
+            s.place.first = 0;
+            if had && s.place.chosen.is_none() {
+                self.note.clear();
+            }
+        }
         let rows: Vec<(String, String)> = s.list.iter().map(Stream::row).collect();
         let area = r(o, 12.0, 46.0, LIST_W, 19.0 * ROW_H);
         let opened = rows_in(ui, area, "addons-streams", &rows, &mut s.place, "");
@@ -1601,20 +1673,9 @@ impl AddonsWindow {
         } else if (play || download || opened)
             && let Some(stream) = stream
         {
-            return Outcome::Done(match &stream.source {
-                Source::Web(..) => Act::Stream(Box::new(Chosen {
-                    stream,
-                    title: full,
-                    subtitle,
-                    play: !download,
-                })),
-                Source::Video(at) | Source::Torrent(at) if download => {
-                    Act::Download(at.clone(), subtitle)
-                }
-                Source::Video(at) | Source::Torrent(at) | Source::Page(at) => {
-                    Act::Play(at.clone(), subtitle)
-                }
-            });
+            // A double click plays, whatever the buttons say.
+            let download = download && !opened;
+            return Outcome::Done(act_on(stream, full, subtitle, download));
         }
         Outcome::Open
     }
@@ -1795,6 +1856,22 @@ impl AddonsWindow {
                 y += 16.0;
             }
             y += 6.0;
+        }
+    }
+}
+
+/// What Play, or Download, does with a stream.
+fn act_on(stream: Stream, title: String, subtitle: Option<Subtitle>, download: bool) -> Act {
+    match &stream.source {
+        Source::Web(..) => Act::Stream(Box::new(Chosen {
+            stream,
+            title,
+            subtitle,
+            play: !download,
+        })),
+        Source::Video(at) | Source::Torrent(at) if download => Act::Download(at.clone(), subtitle),
+        Source::Video(at) | Source::Torrent(at) | Source::Page(at) => {
+            Act::Play(at.clone(), subtitle)
         }
     }
 }
@@ -2180,7 +2257,7 @@ mod tests {
                 &mut w,
                 "torrentio.strem.fun/realdebrid=SECRETKEY/stream/movie/tt0133093.json",
                 Ok(&format!(
-                    r#"{{"streams":[{{"name":"Torrentio 1080p","title":"The.Matrix.1999.1080p","infoHash":"{hash}"}},{{"name":"RD+ 4K","url":"https://rd.example/matrix.mkv"}}]}}"#
+                    r#"{{"streams":[{{"name":"Torrentio 1080p","title":"The.Matrix.1999.1080p\n👤 12","infoHash":"{hash}"}},{{"name":"RD+ 4K","url":"https://rd.example/matrix.mkv"}}]}}"#
                 )),
             ),
             1
@@ -2190,5 +2267,144 @@ mod tests {
             2,
             "both torrent and HTTP streams loaded"
         );
+    }
+
+    /// A window on the streams of a film, as an addon gave them.
+    fn on_streams(given: &str) -> AddonsWindow {
+        let body = format!(r#"{{"streams":[{given}]}}"#);
+        let a = addonstreams::read(&body, "https://a.example", "A", "movie", "Film").unwrap();
+        let mut s = Streams {
+            title: "Film".into(),
+            got: BTreeMap::from([(1, a.streams)]),
+            ..Streams::default()
+        };
+        s.rank();
+        let mut w = empty();
+        w.view = View::Browse(Box::new(Browse {
+            streams: Some(s),
+            ..Browse::default()
+        }));
+        w
+    }
+
+    fn streams_mut(w: &mut AddonsWindow) -> &mut Streams {
+        let View::Browse(b) = &mut w.view else {
+            panic!()
+        };
+        b.streams.as_mut().expect("the streams' view")
+    }
+
+    const KINDS: &str = r#"
+        {"name":"2160p dead","infoHash":"1111111111111111111111111111111111111111","title":"👤 0 9 GB"},
+        {"name":"1080p unsaid","infoHash":"2222222222222222222222222222222222222222"},
+        {"name":"720p","infoHash":"3333333333333333333333333333333333333333","title":"👤 5 1 GB"},
+        {"name":"480p","infoHash":"4444444444444444444444444444444444444444","title":"👤 50 2 GB"},
+        {"name":"360p web","url":"https://f.example/a.mp4"},
+        {"name":"240p video","ytId":"aaaaaaaaaaa"},
+        {"name":"page","externalUrl":"https://shop.example/film"}"#;
+
+    fn names(s: &Streams) -> Vec<&str> {
+        s.list.iter().map(|s| s.name.as_str()).collect()
+    }
+
+    #[test]
+    fn torrents_without_peers_are_hidden_until_asked_for() {
+        let mut w = on_streams(KINDS);
+        assert_eq!(w.hidden_said(), "2 torrents without peers are hidden.");
+        let s = streams_mut(&mut w);
+        assert_eq!(names(s), ["720p", "480p", "360p web", "240p video", "page"]);
+        s.without_peers = true;
+        s.rank();
+        assert_eq!((s.list.len(), s.hidden), (7, 0));
+        // The one chosen is hidden, and chosen again once it is back.
+        s.place.chosen = Some(1);
+        s.without_peers = false;
+        s.rank();
+        assert_eq!(s.place.chosen, None);
+        s.sort = StreamSort::Size;
+        s.rank();
+        s.without_peers = true;
+        s.rank();
+        assert_eq!(s.stream().unwrap().name, "1080p unsaid");
+        assert!(w.hidden_said().is_empty());
+    }
+
+    /// All of them hidden: that is said, not that nothing was found.
+    #[test]
+    fn a_list_with_only_hidden_torrents_says_so() {
+        let mut w =
+            on_streams(r#"{"name":"1080p","infoHash":"2222222222222222222222222222222222222222"}"#);
+        w.settled();
+        assert!(w.note.is_empty(), "{}", w.note);
+        assert_eq!(w.hidden_said(), "1 torrent without peers is hidden.");
+    }
+
+    #[test]
+    fn the_stream_chosen_stays_chosen_in_another_order() {
+        let mut w = on_streams(KINDS);
+        let s = streams_mut(&mut w);
+        s.place.chosen = Some(0);
+        for (sort, first, at) in [
+            (StreamSort::Peers, "480p", 1),
+            (StreamSort::Size, "480p", 1),
+            (StreamSort::Best, "720p", 0),
+        ] {
+            s.sort = sort;
+            s.rank();
+            assert_eq!((names(s)[0], s.place.chosen), (first, Some(at)), "{sort:?}");
+            assert_eq!(s.stream().unwrap().name, "720p");
+        }
+    }
+
+    /// A double click on a stream's row plays it, whatever it is.
+    #[test]
+    fn a_double_click_on_a_stream_plays_it() {
+        for (row, name) in ["720p", "480p", "360p web", "240p video", "page"]
+            .into_iter()
+            .enumerate()
+        {
+            let mut w = on_streams(KINDS);
+            let ctx = egui::Context::default();
+            let mut done = None;
+            let mut frame = |t: f64, events: Vec<egui::Event>| {
+                let input = egui::RawInput {
+                    time: Some(t),
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(W, H))),
+                    events,
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(input, |ui| {
+                    if let Outcome::Done(act) = w.show_streams(ui, Pos2::ZERO) {
+                        done = Some(act);
+                    }
+                });
+                out.textures_delta.clear();
+            };
+            let pos = egui::pos2(100.0, 46.0 + ROW_H * (row as f32 + 0.5));
+            let button = |pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            frame(0.0, vec![]);
+            frame(0.1, vec![egui::Event::PointerMoved(pos)]);
+            for (n, pressed) in [true, false, true, false].into_iter().enumerate() {
+                frame(0.12 + 0.04 * n as f64, vec![button(pressed)]);
+            }
+            match done.unwrap_or_else(|| panic!("{name}: nothing done")) {
+                Act::Stream(c) => assert!(c.play && c.stream.name == name && name == "360p web"),
+                Act::Play(at, _) => assert!(
+                    at.starts_with(match name {
+                        "720p" => "magnet:?xt=urn:btih:3333",
+                        "480p" => "magnet:?xt=urn:btih:4444",
+                        "240p video" => "https://www.youtube.com/",
+                        _ => "https://shop.example/",
+                    }),
+                    "{name}: {at}"
+                ),
+                Act::Download(..) => panic!("{name} is downloaded, not played"),
+            }
+        }
     }
 }

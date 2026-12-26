@@ -633,7 +633,7 @@ msgstr[0] "{n} pauzirano"
 msgstr[1] "{n} pauzirano"
 msgstr[2] "{n} pauzirano"
 
-#. count in the Add torrent window
+#. count in addonstreams.rs; count in the Add torrent window
 #. a number of peers (computers sharing a torrent), after where they came from
 #. {n} = a number (keep the braces as they are)
 msgctxt "@plural"
@@ -729,6 +729,16 @@ msgid_plural "{n} sites saved to the file."
 msgstr[0] "{n} web-mjesto spremljeno u datoteku."
 msgstr[1] "{n} web-mjesta spremljena u datoteku."
 msgstr[2] "{n} web-mjesta spremljeno u datoteku."
+
+#. count in addonsdlg.rs
+#. Addons: torrent streams nobody is said to share are left out of the list ("With peers only" is ticked)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} torrent without peers is hidden."
+msgid_plural "{n} torrents without peers are hidden."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
 
 #. count in the main window
 #. event log entry: trackers were added to the torrent
@@ -2482,6 +2492,11 @@ msgstr "Benin"
 #. a country's name (where a download's server is)
 msgid "Bermuda"
 msgstr "Bermudi"
+
+#. text in addonsdlg.rs
+#. Addons: the streams' order: the best picture first
+msgid "Best"
+msgstr ""
 
 #. text in playlistdlg.rs
 #. a quality in Download video for a whole playlist: each video's best
@@ -9538,7 +9553,7 @@ msgstr "Pauzirano dok veza ima ograničen podatkovni promet"
 msgid "Paused, waiting and failed downloads show here."
 msgstr "Ovdje se prikazuju pauzirana, preuzimanja na čekanju i neuspjela preuzimanja."
 
-#. text in phonetorrent.rs; text in a download's progress window; text in the Add torrent window
+#. text in addonsdlg.rs; text in phonetorrent.rs; text in a download's progress window; text in the Add torrent window
 #. tab title: the other computers sharing the torrent
 #. Torrent settings: tab title: finding peers, encryption, blocked and banned peers
 msgid "Peers"
@@ -11399,7 +11414,7 @@ msgstr "Web-mjesta bez gumba za preuzimanje"
 msgid "Sites:"
 msgstr "Web‑mjesta:"
 
-#. text in filetreeview.rs; text in the Link grabber window; text in a download's progress window; text in the Scheduler window
+#. text in addonsdlg.rs; text in filetreeview.rs; text in the Link grabber window; text in a download's progress window; text in the Scheduler window
 #. column title: file size
 #. column title: the file's size
 msgid "Size"
@@ -11513,7 +11528,7 @@ msgstr "Stavka s nazivom {name} već postoji u mapi torrenta"
 msgid "Sort"
 msgstr "Sortiraj"
 
-#. text in phonedl.rs
+#. text in addonsdlg.rs; text in phonedl.rs
 #. the phone's sort dialog's title
 msgid "Sort by"
 msgstr "Sortiraj po"
@@ -15471,6 +15486,11 @@ msgstr "s Dodaj URL"
 #. Torrent settings, under "Use the proxy"
 msgid "With it, incoming connections, the DHT and local peers are off."
 msgstr "S njim su isključene dolazne veze, DHT i lokalni sudionici."
+
+#. text in addonsdlg.rs
+#. Addons: above the streams, ticked: torrents that nobody is said to share aren't listed
+msgid "With peers only"
+msgstr ""
 
 #. text in phonebrowser.rs
 #. the phone's browser's settings: under "Block ads and trackers"; EasyList and EasyPrivacy are names

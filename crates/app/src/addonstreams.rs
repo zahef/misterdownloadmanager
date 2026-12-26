@@ -43,6 +43,8 @@ pub struct Stream {
     pub file: String,
     pub size: Option<u64>,
     pub hash: String,
+    /// How many share it (a torrent), when the addon says.
+    pub peers: Option<u32>,
     /// The picture's height; 0 when it isn't said.
     pub height: u32,
     /// The sound: `EAC3 5.1`, `MP3 320 kbps`.
@@ -98,6 +100,8 @@ fn one(s: &Value, base: &str, from: &str, kind: &str, title: &str) -> Option<Str
     let name = text(s, "name");
     let said = format!("{name} {about} {file}").to_lowercase();
     let height = height(&said);
+    let peers = peers_field(s, hints)
+        .or_else(|| peers(&format!("{name} {about} {}", text(s, "title")).to_lowercase()));
     let by_name = matches!(&source, Source::Web(url, _)
         if extension(url).is_some_and(|e| SOUND_FILES.contains(&e.as_str())));
     Some(Stream {
@@ -112,6 +116,7 @@ fn one(s: &Value, base: &str, from: &str, kind: &str, title: &str) -> Option<Str
             .and_then(Value::as_u64)
             .or_else(|| size(&said)),
         hash: text(hints, "videoHash"),
+        peers,
         height,
         sound: sound(&said),
         sound_only: by_name || (is_sound(kind) && height == 0),
@@ -227,6 +232,59 @@ fn height(said: &str) -> u32 {
         .unwrap_or(0)
 }
 
+/// How many share it, in a field of the stream's own.
+fn peers_field(s: &Value, hints: &Value) -> Option<u32> {
+    let number = |v: &Value| {
+        let n = v
+            .as_u64()
+            .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))?;
+        Some(u32::try_from(n).unwrap_or(u32::MAX))
+    };
+    [s, hints].iter().find_map(|of| {
+        ["seeders", "seeds", "peers"]
+            .iter()
+            .find_map(|k| of.get(k).and_then(number))
+    })
+}
+
+/// The same in its words: `👤 123`, `seeders: 123`, `s: 123`, `123 seeds`, `1,234 peers`. Those
+/// who have all of it are taken before those who may have a part.
+fn peers(said: &str) -> Option<u32> {
+    let digit = |c: char| c.is_ascii_digit() || c == ',';
+    let number = |s: &str| -> Option<u32> { s.replace(',', "").parse().ok() };
+    let first = |s: &str| number(&s[..s.find(|c: char| !digit(c)).unwrap_or(s.len())]);
+    // An icon may be followed by the mark that asks for its coloured form.
+    let after = |s: &str| {
+        first(s.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ':' | '\u{fe0f}')))
+    };
+    let icon = ["👤", "👥"]
+        .iter()
+        .find_map(|i| said.split_once(i).and_then(|(_, rest)| after(rest)));
+    let named = |name: &str| {
+        said.match_indices(name).find_map(|(at, _)| {
+            let (before, rest) = (&said[..at], &said[at + name.len()..]);
+            let inside = |c: char| c.is_alphanumeric() || matches!(c, '\'' | '’');
+            if before.ends_with(inside) || rest.starts_with(inside) {
+                return None;
+            }
+            if let Some(n) = rest.trim_start().strip_prefix(':').and_then(after) {
+                return Some(n);
+            }
+            let before = before.trim_end();
+            let left = before.trim_end_matches(digit);
+            // `s` alone counts only with its colon; `1.2k seeds`, `x264 seeds` say no number.
+            (name != "s" && !left.ends_with(|c: char| c.is_alphanumeric() || c == '.'))
+                .then(|| number(&before[left.len()..]))
+                .flatten()
+        })
+    };
+    icon.or_else(|| {
+        ["seeders", "seeds", "seeder", "seed", "s", "peers", "peer"]
+            .iter()
+            .find_map(|name| named(name))
+    })
+}
+
 /// `1.51 gb`, `700mb`.
 fn size(said: &str) -> Option<u64> {
     [("gb", 30), ("gib", 30), ("mb", 20), ("mib", 20)]
@@ -312,12 +370,14 @@ fn rate(said: &str) -> Option<u32> {
 }
 
 /// Every addon's streams as one list, each stream once: the highest picture first (for sound, the
-/// highest bitrate), then in the addons' own order, `given` being in it; pages to open last.
+/// highest bitrate), then in the addons' own order, `given` being in it; pages to open last. A
+/// torrent several addons have keeps the most peers any of them says.
 pub fn ranked<'a>(given: impl Iterator<Item = &'a Stream>) -> Vec<Stream> {
     let mut out: Vec<Stream> = Vec::new();
     for s in given {
-        if out.iter().all(|o| !same(&o.source, &s.source)) {
-            out.push(s.clone());
+        match out.iter_mut().find(|o| same(&o.source, &s.source)) {
+            Some(o) => o.peers = o.peers.max(s.peers),
+            None => out.push(s.clone()),
         }
     }
     out.sort_by_key(|s| {
@@ -326,6 +386,34 @@ pub fn ranked<'a>(given: impl Iterator<Item = &'a Stream>) -> Vec<Stream> {
         (page, std::cmp::Reverse((s.height, rate)))
     });
     out
+}
+
+/// What the list of streams is in the order of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StreamSort {
+    /// As [`ranked`] gives them.
+    #[default]
+    Best,
+    Peers,
+    Size,
+}
+
+impl StreamSort {
+    pub const ALL: [StreamSort; 3] = [Self::Best, Self::Peers, Self::Size];
+
+    /// Puts streams already [`ranked`] in this order; equal ones stay as they were.
+    pub fn sort(self, all: &mut [Stream]) {
+        use std::cmp::Reverse;
+        let (peers, size) = (
+            |s: &Stream| s.peers.unwrap_or(0),
+            |s: &Stream| s.size.unwrap_or(0),
+        );
+        match self {
+            Self::Best => {}
+            Self::Peers => all.sort_by_key(|s| Reverse((peers(s), s.height, size(s)))),
+            Self::Size => all.sort_by_key(|s| Reverse((size(s), peers(s), s.height))),
+        }
+    }
 }
 
 fn same(a: &Source, b: &Source) -> bool {
@@ -338,6 +426,11 @@ fn same(a: &Source, b: &Source) -> bool {
 }
 
 impl Stream {
+    /// A torrent nobody is said to share: it would most likely never start.
+    pub fn no_peers(&self) -> bool {
+        matches!(self.source, Source::Torrent(_)) && self.peers.unwrap_or(0) == 0
+    }
+
     /// Its row: what it is, and what stands at the row's end.
     pub fn row(&self) -> (String, String) {
         let one_line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -355,6 +448,9 @@ impl Stream {
         if self.sound_only && !self.sound.is_empty() {
             end.push(self.sound.clone());
         }
+        // i18n: a number of peers (computers sharing a torrent), after where they came from
+        let peers = |n: u32| crate::i18n::tn(n.into(), "{n} peer", "{n} peers");
+        end.extend(self.peers.map(peers));
         end.extend(self.size.map(crate::model::size));
         end.push(self.from.clone());
         (name, end.join("  "))
@@ -497,6 +593,83 @@ mod tests {
             assert_eq!((x.height, x.sound.as_str()), (h, s), "{said}");
             assert_eq!(x.size, bytes, "{said}");
         }
+    }
+
+    #[test]
+    fn how_many_share_it_is_read_from_a_field_or_the_words() {
+        for (json, n) in [
+            (r#""seeders":12"#, Some(12)),
+            (r#""seeds":"7""#, Some(7)),
+            (r#""peers":3,"title":"👤 99""#, Some(3)),
+            (r#""behaviorHints":{"seeders":5}"#, Some(5)),
+            (r#""behaviorHints":{"peers":0}"#, Some(0)),
+            (r#""title":"Film.1080p\n👤 123 💾 1.5 GB""#, Some(123)),
+            (r#""description":"👥 8""#, Some(8)),
+            (r#""name":"1080p 41 seeders""#, Some(41)),
+            (r#""name":"1,234 Seeds""#, Some(1234)),
+            (r#""name":"1 seed""#, Some(1)),
+            (r#""title":"4 peers""#, Some(4)),
+            (r#""title":"S: 15 P: 2""#, Some(15)),
+            (r#""title":"Peers: 9 Seeders: 6""#, Some(6)),
+            (r#""title":"Seeds: 0""#, Some(0)),
+            // Read though the description is what is shown.
+            (r#""description":"WEB","title":"👤 2""#, Some(2)),
+            (r#""title":"Film 1080p x264 1.5 GB""#, None),
+            (r#""title":"Episodes: 12, it's: 3, S01E02""#, None),
+            (r#""title":"x264 seeds""#, None),
+        ] {
+            let s = read_one(&format!(r#"{{"url":"https://f.example/a",{json}}}"#));
+            assert_eq!(s.peers, n, "{json}");
+        }
+        let row = |n| {
+            let json = format!(r#"{{"name":"1080p","seeders":{n},"url":"https://f.example/a"}}"#);
+            read_one(&json).row().1
+        };
+        assert_eq!(row(123), "1080p  123 peers  A");
+        assert_eq!(row(1), "1080p  1 peer  A");
+    }
+
+    #[test]
+    fn streams_are_sorted_by_peers_and_by_size() {
+        let s = |name: &str, peers: u32, gb: u32| {
+            read_one(&format!(
+                r#"{{"name":"{name}","seeders":{peers},"title":"{gb} GB","url":"https://f.example/{name}"}}"#
+            ))
+        };
+        let bare = read_one(r#"{"name":"bare","url":"https://f.example/bare"}"#);
+        let given = [
+            bare,
+            s("720p", 50, 1),
+            s("1080p", 50, 2),
+            s("2160p", 3, 9),
+            s("480p", 90, 2),
+        ];
+        for (sort, want) in [
+            (StreamSort::Best, "2160p 1080p 720p 480p bare"),
+            (StreamSort::Peers, "480p 1080p 720p 2160p bare"),
+            (StreamSort::Size, "2160p 480p 1080p 720p bare"),
+        ] {
+            let mut all = ranked(given.iter());
+            sort.sort(&mut all);
+            let names: Vec<&str> = all.iter().map(|s| s.name.as_str()).collect();
+            assert_eq!(names.join(" "), want, "{sort:?}");
+        }
+    }
+
+    /// Only a torrent needs peers, and one addon's count does for another that says none.
+    #[test]
+    fn a_torrent_without_peers_is_told() {
+        let hash = "5d640678eae57c72c0d096904fd7d7405ece6653";
+        let torrent = |more: &str| read_one(&format!(r#"{{"infoHash":"{hash}"{more}}}"#));
+        let (none, zero, some) = (
+            torrent(""),
+            torrent(r#","seeders":0"#),
+            torrent(r#","seeders":4"#),
+        );
+        assert!(none.no_peers() && zero.no_peers() && !some.no_peers());
+        assert!(!read_one(r#"{"url":"https://f.example/a","seeders":0}"#).no_peers());
+        let all = ranked([none, some, zero].iter());
+        assert_eq!((all.len(), all[0].peers), (1, Some(4)));
     }
 
     #[test]

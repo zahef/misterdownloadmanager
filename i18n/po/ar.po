@@ -819,7 +819,7 @@ msgstr[3] "{n} متوقف مؤقتا"
 msgstr[4] "{n} متوقف مؤقتا"
 msgstr[5] "{n} متوقف مؤقتا"
 
-#. count in the Add torrent window
+#. count in addonstreams.rs; count in the Add torrent window
 #. a number of peers (computers sharing a torrent), after where they came from
 #. {n} = a number (keep the braces as they are)
 msgctxt "@plural"
@@ -945,6 +945,19 @@ msgstr[2] "تم حفظ موقعين {n} في الملف."
 msgstr[3] "تم حفظ {n} مواقع في الملف."
 msgstr[4] "تم حفظ {n} موقعا في الملف."
 msgstr[5] "تم حفظ موقع {n} في الملف."
+
+#. count in addonsdlg.rs
+#. Addons: torrent streams nobody is said to share are left out of the list ("With peers only" is ticked)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} torrent without peers is hidden."
+msgid_plural "{n} torrents without peers are hidden."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+msgstr[4] ""
+msgstr[5] ""
 
 #. count in the main window
 #. event log entry: trackers were added to the torrent
@@ -2743,6 +2756,11 @@ msgstr "بنين"
 #. a country's name (where a download's server is)
 msgid "Bermuda"
 msgstr "برمودا"
+
+#. text in addonsdlg.rs
+#. Addons: the streams' order: the best picture first
+msgid "Best"
+msgstr ""
 
 #. text in playlistdlg.rs
 #. a quality in Download video for a whole playlist: each video's best
@@ -9799,7 +9817,7 @@ msgstr "متوقف مؤقتا لأن الاتصال محدود"
 msgid "Paused, waiting and failed downloads show here."
 msgstr "تظهر التنزيلات المتوقفة مؤقتا وتلك التي في الانتظار والفاشلة هنا."
 
-#. text in phonetorrent.rs; text in a download's progress window; text in the Add torrent window
+#. text in addonsdlg.rs; text in phonetorrent.rs; text in a download's progress window; text in the Add torrent window
 #. tab title: the other computers sharing the torrent
 #. Torrent settings: tab title: finding peers, encryption, blocked and banned peers
 msgid "Peers"
@@ -11660,7 +11678,7 @@ msgstr "مواقع بدون زر التنزيل"
 msgid "Sites:"
 msgstr "المواقع:"
 
-#. text in filetreeview.rs; text in the Link grabber window; text in a download's progress window; text in the Scheduler window
+#. text in addonsdlg.rs; text in filetreeview.rs; text in the Link grabber window; text in a download's progress window; text in the Scheduler window
 #. column title: file size
 #. column title: the file's size
 msgid "Size"
@@ -11774,7 +11792,7 @@ msgstr "يوجد عنصر باسم {name} بالفعل في مجلد التور�
 msgid "Sort"
 msgstr "فرز"
 
-#. text in phonedl.rs
+#. text in addonsdlg.rs; text in phonedl.rs
 #. the phone's sort dialog's title
 msgid "Sort by"
 msgstr "الفرز حسب"
@@ -15732,6 +15750,11 @@ msgstr "مع إضافة عنوان URL"
 #. Torrent settings, under "Use the proxy"
 msgid "With it, incoming connections, the DHT and local peers are off."
 msgstr "معه، تتعطل الاتصالات الواردة وDHT والقرناء المحليون."
+
+#. text in addonsdlg.rs
+#. Addons: above the streams, ticked: torrents that nobody is said to share aren't listed
+msgid "With peers only"
+msgstr ""
 
 #. text in phonebrowser.rs
 #. the phone's browser's settings: under "Block ads and trackers"; EasyList and EasyPrivacy are names

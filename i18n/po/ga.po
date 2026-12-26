@@ -757,7 +757,7 @@ msgstr[2] "{n} íoslódáil ar sos"
 msgstr[3] "{n} íoslódáil ar sos"
 msgstr[4] "{n} íoslódálacha ar sos"
 
-#. count in the Add torrent window
+#. count in addonstreams.rs; count in the Add torrent window
 #. a number of peers (computers sharing a torrent), after where they came from
 #. {n} = a number (keep the braces as they are)
 msgctxt "@plural"
@@ -873,6 +873,18 @@ msgstr[1] "Sábháladh {n} shuíomh chuig an gcomhad."
 msgstr[2] "Sábháladh {n} suíomh chuig an gcomhad."
 msgstr[3] "Sábháladh {n} suíomh chuig an gcomhad."
 msgstr[4] "Sábháladh {n} suíomh chuig an gcomhad."
+
+#. count in addonsdlg.rs
+#. Addons: torrent streams nobody is said to share are left out of the list ("With peers only" is ticked)
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} torrent without peers is hidden."
+msgid_plural "{n} torrents without peers are hidden."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+msgstr[4] ""
 
 #. count in the main window
 #. event log entry: trackers were added to the torrent
@@ -2656,6 +2668,11 @@ msgstr "Beinin"
 #. a country's name (where a download's server is)
 msgid "Bermuda"
 msgstr "Beirmiúda"
+
+#. text in addonsdlg.rs
+#. Addons: the streams' order: the best picture first
+msgid "Best"
+msgstr ""
 
 #. text in playlistdlg.rs
 #. a quality in Download video for a whole playlist: each video's best
@@ -9712,7 +9729,7 @@ msgstr "Curtha ar shos fad atá an nasc tomhaiste"
 msgid "Paused, waiting and failed downloads show here."
 msgstr "Taispeántar íoslódálacha ar sos, ag feitheamh agus ar theip orthu anseo."
 
-#. text in phonetorrent.rs; text in a download's progress window; text in the Add torrent window
+#. text in addonsdlg.rs; text in phonetorrent.rs; text in a download's progress window; text in the Add torrent window
 #. tab title: the other computers sharing the torrent
 #. Torrent settings: tab title: finding peers, encryption, blocked and banned peers
 msgid "Peers"
@@ -11573,7 +11590,7 @@ msgstr "Suíomhanna gan an cnaipe íoslódála"
 msgid "Sites:"
 msgstr "Suímh:"
 
-#. text in filetreeview.rs; text in the Link grabber window; text in a download's progress window; text in the Scheduler window
+#. text in addonsdlg.rs; text in filetreeview.rs; text in the Link grabber window; text in a download's progress window; text in the Scheduler window
 #. column title: file size
 #. column title: the file's size
 msgid "Size"
@@ -11687,7 +11704,7 @@ msgstr "Tá rud éigin darb ainm {name} i bhfillteán an torrent cheana"
 msgid "Sort"
 msgstr "Sórtáil"
 
-#. text in phonedl.rs
+#. text in addonsdlg.rs; text in phonedl.rs
 #. the phone's sort dialog's title
 msgid "Sort by"
 msgstr "Sórtáil de réir"
@@ -15645,6 +15662,11 @@ msgstr "le Cuir URL leis"
 #. Torrent settings, under "Use the proxy"
 msgid "With it, incoming connections, the DHT and local peers are off."
 msgstr "Leis sin, tá naisc isteach, an DHT agus piaraí áitiúla múchta."
+
+#. text in addonsdlg.rs
+#. Addons: above the streams, ticked: torrents that nobody is said to share aren't listed
+msgid "With peers only"
+msgstr ""
 
 #. text in phonebrowser.rs
 #. the phone's browser's settings: under "Block ads and trackers"; EasyList and EasyPrivacy are names

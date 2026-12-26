@@ -247,7 +247,7 @@
 #. the phone's summary card: how many unfinished downloads aren't running
 #. {n} = a number (keep the braces as they are)
 @plural	{n} paused|{n} paused	{n} paused|{n} paused
-#. count in the Add torrent window
+#. count in addonstreams.rs; count in the Add torrent window
 #. a number of peers (computers sharing a torrent), after where they came from
 #. {n} = a number (keep the braces as they are)
 @plural	{n} peer|{n} peers	{n} peer|{n} peers
@@ -284,6 +284,10 @@
 #. count in the Options window
 #. {n} = a number (keep the braces as they are)
 @plural	{n} site saved to the file.|{n} sites saved to the file.	{n} site saved to the file.|{n} sites saved to the file.
+#. count in addonsdlg.rs
+#. Addons: torrent streams nobody is said to share are left out of the list ("With peers only" is ticked)
+#. {n} = a number (keep the braces as they are)
+@plural	{n} torrent without peers is hidden.|{n} torrents without peers are hidden.	{n} torrent without peers is hidden.|{n} torrents without peers are hidden.
 #. count in the main window
 #. event log entry: trackers were added to the torrent
 #. {n} = a number (keep the braces as they are)
@@ -1317,6 +1321,9 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Bermuda	Bermuda
+#. text in addonsdlg.rs
+#. Addons: the streams' order: the best picture first
+	Best	Best
 #. text in playlistdlg.rs
 #. a quality in Download video for a whole playlist: each video's best
 	Best quality	Best quality
@@ -5540,7 +5547,7 @@
 #. message or event log entry in the main window
 #. the phone's empty Unfinished filter: under its title
 	Paused, waiting and failed downloads show here.	Paused, waiting and failed downloads show here.
-#. text in phonetorrent.rs; text in a download's progress window; text in the Add torrent window
+#. text in addonsdlg.rs; text in phonetorrent.rs; text in a download's progress window; text in the Add torrent window
 #. tab title: the other computers sharing the torrent
 #. Torrent settings: tab title: finding peers, encryption, blocked and banned peers
 	Peers	Peers
@@ -6665,7 +6672,7 @@
 #. text in categories.rs
 #. label in the category window: the web sites a category takes files from
 	Sites:	Sites:
-#. text in filetreeview.rs; text in the Link grabber window; text in a download's progress window; text in the Scheduler window
+#. text in addonsdlg.rs; text in filetreeview.rs; text in the Link grabber window; text in a download's progress window; text in the Scheduler window
 #. column title: file size
 #. column title: the file's size
 	Size	Size
@@ -6733,7 +6740,7 @@
 	Something named {name} is already in the torrent's folder	Something named {name} is already in the torrent's folder
 #. text in phonedl.rs
 	Sort	Sort
-#. text in phonedl.rs
+#. text in addonsdlg.rs; text in phonedl.rs
 #. the phone's sort dialog's title
 	Sort by	Sort by
 #. text in the Download video window; text in videophone.rs
@@ -9104,6 +9111,9 @@
 #. text in the Add torrent window
 #. Torrent settings, under "Use the proxy"
 	With it, incoming connections, the DHT and local peers are off.	With it, incoming connections, the DHT and local peers are off.
+#. text in addonsdlg.rs
+#. Addons: above the streams, ticked: torrents that nobody is said to share aren't listed
+	With peers only	With peers only
 #. text in phonebrowser.rs
 #. the phone's browser's settings: under "Block ads and trackers"; EasyList and EasyPrivacy are names
 	With the EasyList and EasyPrivacy lists. Each site's shield turns it off for that site.	With the EasyList and EasyPrivacy lists. Each site's shield turns it off for that site.
