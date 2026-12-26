@@ -257,9 +257,9 @@ fn peers(said: &str) -> Option<u32> {
     let after = |s: &str| {
         first(s.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, ':' | '\u{fe0f}')))
     };
-    let icon = ["👤", "👥"]
+    let icon = ['👤', '👥']
         .iter()
-        .find_map(|i| said.split_once(i).and_then(|(_, rest)| after(rest)));
+        .find_map(|i| said.split_once(*i).and_then(|(_, rest)| after(rest)));
     let named = |name: &str| {
         said.match_indices(name).find_map(|(at, _)| {
             let (before, rest) = (&said[..at], &said[at + name.len()..]);
