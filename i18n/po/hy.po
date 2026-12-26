@@ -658,15 +658,6 @@ msgid_plural "{n} sites saved to the file."
 msgstr[0] "Ֆայլում պահպանվել է {n} կայք։"
 msgstr[1] "Ֆայլում պահպանվել են {n} կայքեր։"
 
-#. count in addonsdlg.rs
-#. Addons: streams an addon gave that are torrents; MDM takes torrents only from the public domain films' addon
-#. {n} = a number (keep the braces as they are)
-msgctxt "@plural"
-msgid "{n} torrent left out: only public domain films' are used."
-msgid_plural "{n} torrents left out: only public domain films' are used."
-msgstr[0] ""
-msgstr[1] ""
-
 #. count in the main window
 #. event log entry: trackers were added to the torrent
 #. {n} = a number (keep the braces as they are)
@@ -702,6 +693,15 @@ msgid "{n} tracker: {peers}"
 msgid_plural "{n} trackers: {peers}"
 msgstr[0] "{n} թրեքեր՝ {peers}"
 msgstr[1] "{n} թրեքերներ՝ {peers}"
+
+#. count in addonsdlg.rs
+#. Addons: torrent streams with an unreadable or missing infoHash were skipped
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} unreadable torrent stream was skipped."
+msgid_plural "{n} unreadable torrent streams were skipped."
+msgstr[0] ""
+msgstr[1] ""
 
 #. count in phone.rs; count in phonesystem.rs
 #. the phone's summary card: how many downloads wait in a queue for their turn
@@ -9626,7 +9626,9 @@ msgstr "{file}-ի առաջնահերթությունը՝ {priority}"
 msgid "Privacy policy"
 msgstr "Գաղտնիության քաղաքականություն"
 
-#. text in phonebrowser.rs
+#. text in addonsdlg.rs; checkbox in addonsdlg.rs; text in phonebrowser.rs
+#. Addons: an addon whose link contains private configuration or tokens (stored sealed)
+#. Addons: hides a private/configured addon link in the box and seals it on disk
 #. the phone's browser: the tab switcher's heading for the private tabs
 msgid "Private"
 msgstr "Անձնական"
@@ -11471,6 +11473,10 @@ msgstr "Աղբյուրի էջ"
 #. {source} = how the download was added, e.g. "from the browser" (keep the braces as they are)
 msgid "Source: {source}"
 msgstr "Աղբյուր՝ {source}"
+
+#. item in the Categories tree in addonstreams.rs
+msgid "sources"
+msgstr ""
 
 #. button in searchdlg.rs
 #. torrent search, adding a source: shows the folder its file is saved in

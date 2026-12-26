@@ -579,14 +579,6 @@ msgid "{n} site saved to the file."
 msgid_plural "{n} sites saved to the file."
 msgstr[0] "Đã lưu {n} trang web vào tệp."
 
-#. count in addonsdlg.rs
-#. Addons: streams an addon gave that are torrents; MDM takes torrents only from the public domain films' addon
-#. {n} = a number (keep the braces as they are)
-msgctxt "@plural"
-msgid "{n} torrent left out: only public domain films' are used."
-msgid_plural "{n} torrents left out: only public domain films' are used."
-msgstr[0] ""
-
 #. count in the main window
 #. event log entry: trackers were added to the torrent
 #. {n} = a number (keep the braces as they are)
@@ -618,6 +610,14 @@ msgctxt "@plural"
 msgid "{n} tracker: {peers}"
 msgid_plural "{n} trackers: {peers}"
 msgstr[0] "{n} trình theo dõi: {peers}"
+
+#. count in addonsdlg.rs
+#. Addons: torrent streams with an unreadable or missing infoHash were skipped
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} unreadable torrent stream was skipped."
+msgid_plural "{n} unreadable torrent streams were skipped."
+msgstr[0] ""
 
 #. count in phone.rs; count in phonesystem.rs
 #. the phone's summary card: how many downloads wait in a queue for their turn
@@ -9532,7 +9532,9 @@ msgstr "Độ ưu tiên của {file}: {priority}"
 msgid "Privacy policy"
 msgstr "Chính sách quyền riêng tư"
 
-#. text in phonebrowser.rs
+#. text in addonsdlg.rs; checkbox in addonsdlg.rs; text in phonebrowser.rs
+#. Addons: an addon whose link contains private configuration or tokens (stored sealed)
+#. Addons: hides a private/configured addon link in the box and seals it on disk
 #. the phone's browser: the tab switcher's heading for the private tabs
 msgid "Private"
 msgstr "Riêng tư"
@@ -11377,6 +11379,10 @@ msgstr "Trang nguồn"
 #. {source} = how the download was added, e.g. "from the browser" (keep the braces as they are)
 msgid "Source: {source}"
 msgstr "Nguồn: {source}"
+
+#. item in the Categories tree in addonstreams.rs
+msgid "sources"
+msgstr ""
 
 #. button in searchdlg.rs
 #. torrent search, adding a source: shows the folder its file is saved in

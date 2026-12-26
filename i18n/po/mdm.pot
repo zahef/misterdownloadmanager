@@ -657,15 +657,6 @@ msgid_plural "{n} sites saved to the file."
 msgstr[0] ""
 msgstr[1] ""
 
-#. count in addonsdlg.rs
-#. Addons: streams an addon gave that are torrents; MDM takes torrents only from the public domain films' addon
-#. {n} = a number (keep the braces as they are)
-msgctxt "@plural"
-msgid "{n} torrent left out: only public domain films' are used."
-msgid_plural "{n} torrents left out: only public domain films' are used."
-msgstr[0] ""
-msgstr[1] ""
-
 #. count in the main window
 #. event log entry: trackers were added to the torrent
 #. {n} = a number (keep the braces as they are)
@@ -699,6 +690,15 @@ msgstr[1] ""
 msgctxt "@plural"
 msgid "{n} tracker: {peers}"
 msgid_plural "{n} trackers: {peers}"
+msgstr[0] ""
+msgstr[1] ""
+
+#. count in addonsdlg.rs
+#. Addons: torrent streams with an unreadable or missing infoHash were skipped
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} unreadable torrent stream was skipped."
+msgid_plural "{n} unreadable torrent streams were skipped."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -9625,7 +9625,9 @@ msgstr ""
 msgid "Privacy policy"
 msgstr ""
 
-#. text in phonebrowser.rs
+#. text in addonsdlg.rs; checkbox in addonsdlg.rs; text in phonebrowser.rs
+#. Addons: an addon whose link contains private configuration or tokens (stored sealed)
+#. Addons: hides a private/configured addon link in the box and seals it on disk
 #. the phone's browser: the tab switcher's heading for the private tabs
 msgid "Private"
 msgstr ""
@@ -11469,6 +11471,10 @@ msgstr ""
 #. Link grabber: {source} is where the links came from ("Links from the browser", a file's name, "Pasted")
 #. {source} = how the download was added, e.g. "from the browser" (keep the braces as they are)
 msgid "Source: {source}"
+msgstr ""
+
+#. item in the Categories tree in addonstreams.rs
+msgid "sources"
 msgstr ""
 
 #. button in searchdlg.rs

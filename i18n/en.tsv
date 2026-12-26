@@ -284,10 +284,6 @@
 #. count in the Options window
 #. {n} = a number (keep the braces as they are)
 @plural	{n} site saved to the file.|{n} sites saved to the file.	{n} site saved to the file.|{n} sites saved to the file.
-#. count in addonsdlg.rs
-#. Addons: streams an addon gave that are torrents; MDM takes torrents only from the public domain films' addon
-#. {n} = a number (keep the braces as they are)
-@plural	{n} torrent left out: only public domain films' are used.|{n} torrents left out: only public domain films' are used.	{n} torrent left out: only public domain films' are used.|{n} torrents left out: only public domain films' are used.
 #. count in the main window
 #. event log entry: trackers were added to the torrent
 #. {n} = a number (keep the braces as they are)
@@ -304,6 +300,10 @@
 #. where a magnet's peers came from: {n} = trackers asked; {peers} = "3 peers"
 #. {n} = a number (keep the braces as they are)
 @plural	{n} tracker: {peers}|{n} trackers: {peers}	{n} tracker: {peers}|{n} trackers: {peers}
+#. count in addonsdlg.rs
+#. Addons: torrent streams with an unreadable or missing infoHash were skipped
+#. {n} = a number (keep the braces as they are)
+@plural	{n} unreadable torrent stream was skipped.|{n} unreadable torrent streams were skipped.	{n} unreadable torrent stream was skipped.|{n} unreadable torrent streams were skipped.
 #. count in phone.rs; count in phonesystem.rs
 #. the phone's summary card: how many downloads wait in a queue for their turn
 #. the phone's queue card: how many of its downloads wait for their turn
@@ -5645,7 +5645,9 @@
 	Priority of {file}: {priority}	Priority of {file}: {priority}
 #. link (opens a web page) in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phoneoptions.rs
 	Privacy policy	Privacy policy
-#. text in phonebrowser.rs
+#. text in addonsdlg.rs; checkbox in addonsdlg.rs; text in phonebrowser.rs
+#. Addons: an addon whose link contains private configuration or tokens (stored sealed)
+#. Addons: hides a private/configured addon link in the box and seals it on disk
 #. the phone's browser: the tab switcher's heading for the private tabs
 	Private	Private
 #. text in phonebrowser.rs
@@ -6759,6 +6761,8 @@
 #. Link grabber: {source} is where the links came from ("Links from the browser", a file's name, "Pasted")
 #. {source} = how the download was added, e.g. "from the browser" (keep the braces as they are)
 	Source: {source}	Source: {source}
+#. item in the Categories tree in addonstreams.rs
+	sources	sources
 #. button in searchdlg.rs
 #. torrent search, adding a source: shows the folder its file is saved in
 #. the trailing ... means it opens a window: keep it

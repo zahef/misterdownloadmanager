@@ -5,8 +5,8 @@
 //! MDM uses the protocol's four parts: catalogues (channels, titles), what is in one of their
 //! entries (a channel's videos, a series' episodes, a title's trailers), the streams of a video
 //! ([`crate::addonstreams`]), and subtitles. Each is asked of every addon that says it has it for
-//! that type and number ([`Addon::has`]). Of the torrents addons supply, only those of the addons
-//! in [`FREE`] are used, whose films are free to share.
+//! that type and number ([`Addon::has`]). Both public and private (configured/tokenized) addons
+//! are supported; private addon URLs are sealed on disk and masked in the UI and logs.
 //!
 //! This file holds no window and asks nothing: addresses, answers read, files saved. What is
 //! asked goes through [`crate::addonnet`].
@@ -18,18 +18,17 @@ use serde_json::Value;
 
 use crate::addonstreams::Stream;
 
-/// The catalogue a film's or an episode's number is looked up in (subtitles are asked by it).
+/// The catalogue a film's or an episode's number is looked up in (subtitles and stream-only
+/// addons' searches are asked by it).
 pub const TITLES: &str = "https://v3-cinemeta.strem.io";
-/// Addons whose torrents are used: each looked at, its list one of public domain films.
-const FREE: [&str; 1] = ["https://caching.stremio.net"];
 /// How many links one file may add.
 const MAX_LINKS: usize = 50;
 /// How large a list of addons is read.
 pub const MAX_FILE: u64 = 2 * 1024 * 1024;
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Addon {
-    /// Its address, without `/manifest.json`.
+    /// Its address, without `/manifest.json` (may include a query string for private addons).
     pub url: String,
     pub name: String,
     #[serde(default)]
@@ -50,6 +49,26 @@ pub struct Addon {
     pub prefixes: Vec<String>,
     #[serde(default)]
     pub off: bool,
+    /// Private/configured addon: its address is sealed on disk and masked in the UI and logs.
+    #[serde(default)]
+    pub private: bool,
+}
+
+impl std::fmt::Debug for Addon {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let shown = if self.private {
+            redact_url(&self.url)
+        } else {
+            self.url.clone()
+        };
+        f.debug_struct("Addon")
+            .field("url", &shown)
+            .field("name", &self.name)
+            .field("version", &self.version)
+            .field("off", &self.off)
+            .field("private", &self.private)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -177,13 +196,167 @@ pub fn json(body: &str) -> Result<Value, String> {
         .map_err(|_| crate::i18n::t("The addon's answer can't be read.").to_owned())
 }
 
+/// Whether `host` is this computer or a private local network address (RFC 1918, ULA, `.local`).
+fn is_local_host(host: &str) -> bool {
+    let bare = host.trim_matches(['[', ']']);
+    if bare.eq_ignore_ascii_case("localhost") || bare.to_ascii_lowercase().ends_with(".local") {
+        return true;
+    }
+    if let Ok(ip) = bare.parse::<std::net::IpAddr>() {
+        return match ip {
+            std::net::IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
+            std::net::IpAddr::V6(v6) => {
+                v6.is_loopback()
+                    || (v6.segments()[0] & 0xfe00) == 0xfc00
+                    || (v6.segments()[0] & 0xffc0) == 0xfe80
+            }
+        };
+    }
+    false
+}
+
+/// Heuristic: does this addon base URL carry embedded user configuration or credentials
+/// (debrid API keys, base64 config segments, query tokens, or basic auth)?
+pub fn looks_private(base: &str) -> bool {
+    let Ok(u) = url::Url::parse(base) else {
+        return false;
+    };
+    if !u.username().is_empty() || u.password().is_some() {
+        return true;
+    }
+    if u.query().is_some_and(|q| !q.is_empty()) {
+        return true;
+    }
+    for seg in u.path().split('/').filter(|s| !s.is_empty()) {
+        if seg == "manifest.json" {
+            continue;
+        }
+        let lower = seg.to_ascii_lowercase();
+        if seg.contains('=')
+            || seg.contains('|')
+            || seg.contains(':')
+            || lower.contains("%3d")
+            || lower.contains("%7c")
+            || seg.len() >= 24
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Mask userinfo, configuration path segments, and query parameters in an addon address for safe
+/// display in errors, lists, and logs.
+pub fn redact_url(raw: &str) -> String {
+    let Ok(u) = url::Url::parse(raw) else {
+        return "••••".to_owned();
+    };
+    let mut out = format!("{}://", u.scheme());
+    if !u.username().is_empty() || u.password().is_some() {
+        out.push_str("••••@");
+    }
+    if let Some(h) = u.host_str() {
+        out.push_str(h);
+    }
+    if let Some(p) = u.port() {
+        out.push(':');
+        out.push_str(&p.to_string());
+    }
+    let path = u
+        .path()
+        .strip_suffix("/manifest.json")
+        .unwrap_or(u.path())
+        .trim_end_matches('/');
+    if !path.is_empty() {
+        out.push_str("/••••");
+    }
+    if u.query().is_some_and(|q| !q.is_empty()) {
+        out.push_str("?••••");
+    }
+    out
+}
+
+/// Append a resource path `suffix` (starting with `/`) to an addon `base`, preserving any query
+/// string at the end (for private addons that authenticate with `?token=…`).
+pub fn with_path(base: &str, suffix: &str) -> String {
+    match base.split_once('?') {
+        Some((path, query)) if !query.is_empty() => {
+            format!("{}{suffix}?{query}", path.trim_end_matches('/'))
+        }
+        _ => format!("{}{suffix}", base.trim_end_matches('/')),
+    }
+}
+
+/// The addon's `manifest.json` address, preserving any query parameters.
+pub fn manifest_url(base: &str) -> String {
+    with_path(base, "/manifest.json")
+}
+
+/// Recognize a direct content ID typed in Search (e.g. `tt0133093`, `tt0903747:1:2`, `kitsu:1`).
+pub fn parse_direct_id(raw: &str) -> Option<(String, Option<&'static str>)> {
+    let s = raw.trim();
+    if s.is_empty() || s.contains(char::is_whitespace) {
+        return None;
+    }
+    if let Some(rest) = s.strip_prefix("tt") {
+        let mut parts = rest.split(':');
+        let digits = parts.next()?;
+        if digits.len() >= 5 && digits.bytes().all(|b| b.is_ascii_digit()) {
+            let tail: Vec<&str> = parts.collect();
+            if tail.is_empty() {
+                return Some((s.to_owned(), None));
+            }
+            if tail.len() == 2
+                && tail
+                    .iter()
+                    .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+            {
+                return Some((s.to_owned(), Some("series")));
+            }
+        }
+    }
+    for prefix in ["kitsu:", "tmdb:", "mal:", "anilist:"] {
+        if let Some(rest) = s.strip_prefix(prefix) {
+            let parts: Vec<&str> = rest.split(':').collect();
+            if (1..=3).contains(&parts.len())
+                && parts
+                    .iter()
+                    .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+            {
+                return Some((s.to_owned(), (parts.len() >= 2).then_some("series")));
+            }
+        }
+    }
+    None
+}
+
 /// The link a user gives: the addon's address (with or without `/manifest.json` or `/configure`),
-/// a `stremio://` one, or its page on stremio-addons.net. Secure addresses only, but for this
-/// computer's own.
+/// a `stremio://` one, or its page on stremio-addons.net. Preserves query tokens on private
+/// addons and allows local/LAN `http://` servers alongside `https://`.
 pub fn link(given: &str) -> Result<Link, String> {
     let given = given.trim();
     let given = match given.get(..10) {
-        Some(s) if s.eq_ignore_ascii_case("stremio://") => format!("https://{}", &given[10..]),
+        Some(s) if s.eq_ignore_ascii_case("stremio://") => {
+            let rest = &given[10..];
+            let authority = rest
+                .split(['/', '?', '#'])
+                .next()
+                .unwrap_or("")
+                .rsplit('@')
+                .next()
+                .unwrap_or("");
+            let host = if let Some(h) = authority.strip_prefix('[') {
+                h.split(']').next().unwrap_or("")
+            } else {
+                authority.split(':').next().unwrap_or("")
+            };
+            let scheme = if is_local_host(host) {
+                "http://"
+            } else {
+                "https://"
+            };
+            format!("{scheme}{rest}")
+        }
         _ if !given.contains("://") => format!("https://{given}"),
         _ => given.to_owned(),
     };
@@ -191,8 +364,8 @@ pub fn link(given: &str) -> Result<Link, String> {
     let bad = || crate::i18n::t("That isn't an addon's link.").to_owned();
     let mut u = url::Url::parse(&given).map_err(|_| bad())?;
     let host = u.host_str().ok_or_else(bad)?.to_owned();
-    let here = matches!(host.as_str(), "127.0.0.1" | "localhost" | "[::1]");
-    if u.scheme() != "https" && !(here && u.scheme() == "http") {
+    let local = is_local_host(&host);
+    if u.scheme() != "https" && !(local && u.scheme() == "http") {
         // i18n: Addons: the link typed isn't an https one
         return Err(crate::i18n::t("An addon's link must start with https://.").to_owned());
     }
@@ -202,13 +375,55 @@ pub fn link(given: &str) -> Result<Link, String> {
     ) {
         return Ok(Link::Page(u.into()));
     }
-    u.set_query(None);
-    u.set_fragment(None);
-    let mut base = u.as_str().trim_end_matches('/');
-    for end in ["/manifest.json", "/configure"] {
-        base = base.strip_suffix(end).unwrap_or(base);
+    // Stremio Web install links carry the real addon URL in `addon=...` (fragment or query),
+    // e.g. `https://web.stremio.com/#/addons?addon=https%3A%2F%2F...%2Fmanifest.json`.
+    if let Some(embedded) = embedded_addon_param(&u) {
+        return link(&embedded);
     }
-    Ok(Link::Addon(base.trim_end_matches('/').to_owned()))
+    if matches!(
+        host.to_ascii_lowercase().as_str(),
+        "web.stremio.com" | "app.strem.io" | "staging.strem.io"
+    ) {
+        // i18n: Addons: the user pasted Stremio Web's own address instead of an addon link
+        return Err(crate::i18n::t(
+            "That is Stremio Web's address, not an addon. Paste the addon's manifest.json or stremio:// link.",
+        )
+        .to_owned());
+    }
+    u.set_fragment(None);
+    let path = u.path().trim_end_matches('/').to_owned();
+    if let Some(stripped) = path.strip_suffix("/configure") {
+        u.set_path(stripped.trim_end_matches('/'));
+        u.set_query(None);
+    } else if let Some(stripped) = path.strip_suffix("/manifest.json") {
+        u.set_path(stripped.trim_end_matches('/'));
+    } else {
+        u.set_path(&path);
+    }
+    let query = u.query().map(str::to_owned);
+    u.set_query(None);
+    let base = u.as_str().trim_end_matches('/');
+    let out = match query.filter(|q| !q.is_empty()) {
+        Some(q) => format!("{base}?{q}"),
+        None => base.to_owned(),
+    };
+    Ok(Link::Addon(out))
+}
+
+fn embedded_addon_param(u: &url::Url) -> Option<String> {
+    let find_in = |qs: &str| {
+        url::form_urlencoded::parse(qs.as_bytes())
+            .find(|(k, _)| k == "addon")
+            .map(|(_, v)| v.into_owned())
+            .filter(|v| !v.trim().is_empty())
+    };
+    if let Some(frag) = u.fragment()
+        && let Some((_, qs)) = frag.split_once('?')
+        && let Some(found) = find_in(qs)
+    {
+        return Some(found);
+    }
+    u.query().and_then(find_in)
 }
 
 /// The addon named on its page of a list of addons: the first `…/manifest.json` address there.
@@ -261,11 +476,6 @@ pub fn links_in_file(content: &str) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-/// Whether this addon's films are free to share, so its torrents are used.
-pub fn free(base: &str) -> bool {
-    FREE.contains(&base)
-}
-
 /// An addon from its manifest, or why MDM can't use it.
 pub fn read(base: &str, body: &str) -> Result<Addon, String> {
     let v = json(body)?;
@@ -280,6 +490,7 @@ pub fn read(base: &str, body: &str) -> Result<Addon, String> {
         types: strings(list(&v, "types")),
         prefixes: strings(list(&v, "idPrefixes")),
         off: false,
+        private: looks_private(base),
     };
     if addon.name.is_empty() {
         // i18n: Addons: the address given answers, but not as an addon
@@ -385,7 +596,8 @@ pub fn catalog_url(base: &str, c: &Catalog, search: &str, genre: &str, skip: usi
     } else {
         format!("/{}", extra.join("&"))
     };
-    format!("{base}/catalog/{}/{}{extra}.json", enc(&c.kind), enc(&c.id))
+    let suffix = format!("/catalog/{}/{}{extra}.json", enc(&c.kind), enc(&c.id));
+    with_path(base, &suffix)
 }
 
 /// Where `what` (`meta`, `stream`, `subtitles`) is asked for the video numbered `id`, with
@@ -396,7 +608,8 @@ pub fn asked(base: &str, what: &str, kind: &str, id: &str, extra: &str) -> Strin
     } else {
         format!("/{extra}")
     };
-    format!("{base}/{what}/{}/{}{extra}.json", enc(kind), enc(id))
+    let suffix = format!("/{what}/{}/{}{extra}.json", enc(kind), enc(id));
+    with_path(base, &suffix)
 }
 
 /// What a video's file is known by, for subtitles that fit it: what isn't known isn't said.
@@ -785,12 +998,22 @@ fn load_from(f: &Path) -> Vec<Addon> {
     let Ok(body) = std::fs::read(f) else {
         return Vec::new();
     };
-    serde_json::from_slice(&body).unwrap_or_else(|e| {
+    let mut all: Vec<Addon> = serde_json::from_slice(&body).unwrap_or_else(|e| {
         // Kept under another name: the next save would write over it.
         tracing::warn!("addons: the list can't be read, set aside: {e}");
         let _ = std::fs::rename(f, f.with_extension("json.corrupt"));
         Vec::new()
-    })
+    });
+    for a in &mut all {
+        if a.private {
+            a.url = crate::settings::sealed::open(&a.url);
+        } else if looks_private(&a.url) {
+            // Migrate previously saved configured/tokenized addons to private automatically.
+            a.private = true;
+        }
+    }
+    all.retain(|a| !a.url.is_empty());
+    all
 }
 
 pub fn save(all: &[Addon]) -> Result<(), String> {
@@ -800,9 +1023,24 @@ pub fn save(all: &[Addon]) -> Result<(), String> {
 }
 
 fn save_to(f: &Path, all: &[Addon]) -> Result<(), String> {
-    let body = serde_json::to_vec_pretty(all).map_err(|e| e.to_string())?;
+    let disk: Vec<Addon> = all
+        .iter()
+        .cloned()
+        .map(|mut a| {
+            if a.private {
+                a.url = crate::settings::sealed::seal(&a.url);
+            }
+            a
+        })
+        .collect();
+    let body = serde_json::to_vec_pretty(&disk).map_err(|e| e.to_string())?;
     let new = f.with_extension("json.new");
     std::fs::write(&new, body).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o600));
+    }
     std::fs::rename(&new, f).map_err(|e| e.to_string())
 }
 
@@ -836,9 +1074,64 @@ mod tests {
             link("https://addon.example/set=1/manifest.json"),
             a("https://addon.example/set=1")
         );
+        // Stremio Web install links carry the real addon URL in the fragment's addon= parameter.
+        assert_eq!(
+            link(
+                "https://web.stremio.com/#/addons?addon=https%3A%2F%2Ftorrentio.strem.fun%2Frealdebrid%3DSECRET%2Fmanifest.json"
+            ),
+            a("https://torrentio.strem.fun/realdebrid=SECRET")
+        );
+        assert_eq!(
+            link(
+                "https://app.strem.io/#/addons?addon=https%3A%2F%2Fv3-cinemeta.strem.io%2Fmanifest.json"
+            ),
+            a("https://v3-cinemeta.strem.io")
+        );
+        assert!(link("https://web.stremio.com").is_err());
+        assert!(link("https://web.stremio.com/#/addons").is_err());
+        // Private addons with query tokens and local/LAN HTTP servers.
+        assert_eq!(
+            link("https://private.example/manifest.json?token=SECRET"),
+            a("https://private.example?token=SECRET")
+        );
+        assert_eq!(
+            manifest_url("https://private.example?token=SECRET"),
+            "https://private.example/manifest.json?token=SECRET"
+        );
+        assert_eq!(
+            asked(
+                "https://private.example?token=SECRET",
+                "stream",
+                "movie",
+                "tt0133093",
+                ""
+            ),
+            "https://private.example/stream/movie/tt0133093.json?token=SECRET"
+        );
         assert_eq!(
             link("http://127.0.0.1:7000/manifest.json"),
             a("http://127.0.0.1:7000")
+        );
+        assert_eq!(
+            link("http://192.168.1.50:7000/secret=1/manifest.json"),
+            a("http://192.168.1.50:7000/secret=1")
+        );
+        assert_eq!(
+            link("stremio://192.168.1.50:7000/manifest.json"),
+            a("http://192.168.1.50:7000")
+        );
+        assert!(looks_private(
+            "https://torrentio.strem.fun/realdebrid=SECRET"
+        ));
+        assert!(looks_private("https://private.example?token=SECRET"));
+        assert!(!looks_private("https://v3-cinemeta.strem.io"));
+        assert_eq!(
+            redact_url("https://torrentio.strem.fun/realdebrid=SECRET/manifest.json"),
+            "https://torrentio.strem.fun/••••"
+        );
+        assert_eq!(
+            redact_url("https://private.example?token=SECRET"),
+            "https://private.example?••••"
         );
         assert!(matches!(
             link("https://stremio-addons.net/addons/x"),
@@ -855,6 +1148,19 @@ mod tests {
         let page = r#"<a href="https://t.example/x"><link href="/manifest.json"><b data-u="https://addon.example/manifest.json">"#;
         assert_eq!(link_on_page(page).as_deref(), Some("https://addon.example"));
         assert_eq!(link_on_page("nothing"), None);
+    }
+
+    #[test]
+    fn direct_ids_are_recognized() {
+        assert_eq!(
+            parse_direct_id("tt0133093"),
+            Some(("tt0133093".into(), None))
+        );
+        assert_eq!(
+            parse_direct_id("tt0903747:1:2"),
+            Some(("tt0903747:1:2".into(), Some("series")))
+        );
+        assert_eq!(parse_direct_id("The Matrix"), None);
     }
 
     #[test]
@@ -933,8 +1239,6 @@ mod tests {
         let link = format!("magnet:?xt=urn:btih:{hash}&dn=One%20Week");
         assert_eq!(film_hash(&link), Some(hash.to_ascii_lowercase()));
         assert_eq!(film_hash("https://www.youtube.com/watch?v=x"), None);
-        assert!(free(FREE[0]));
-        assert!(!free("https://caching.stremio.net.t.example"));
     }
 
     #[test]

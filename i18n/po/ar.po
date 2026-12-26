@@ -946,19 +946,6 @@ msgstr[3] "تم حفظ {n} مواقع في الملف."
 msgstr[4] "تم حفظ {n} موقعا في الملف."
 msgstr[5] "تم حفظ موقع {n} في الملف."
 
-#. count in addonsdlg.rs
-#. Addons: streams an addon gave that are torrents; MDM takes torrents only from the public domain films' addon
-#. {n} = a number (keep the braces as they are)
-msgctxt "@plural"
-msgid "{n} torrent left out: only public domain films' are used."
-msgid_plural "{n} torrents left out: only public domain films' are used."
-msgstr[0] ""
-msgstr[1] ""
-msgstr[2] ""
-msgstr[3] ""
-msgstr[4] ""
-msgstr[5] ""
-
 #. count in the main window
 #. event log entry: trackers were added to the torrent
 #. {n} = a number (keep the braces as they are)
@@ -1010,6 +997,19 @@ msgstr[2] "{n} متتبعان: {peers}"
 msgstr[3] "{n} متتبعات: {peers}"
 msgstr[4] "{n} متتبعا: {peers}"
 msgstr[5] "{n} متتبع: {peers}"
+
+#. count in addonsdlg.rs
+#. Addons: torrent streams with an unreadable or missing infoHash were skipped
+#. {n} = a number (keep the braces as they are)
+msgctxt "@plural"
+msgid "{n} unreadable torrent stream was skipped."
+msgid_plural "{n} unreadable torrent streams were skipped."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+msgstr[4] ""
+msgstr[5] ""
 
 #. count in phone.rs; count in phonesystem.rs
 #. the phone's summary card: how many downloads wait in a queue for their turn
@@ -9974,7 +9974,9 @@ msgstr "أولوية {file}: {priority}"
 msgid "Privacy policy"
 msgstr "سياسة الخصوصية"
 
-#. text in phonebrowser.rs
+#. text in addonsdlg.rs; checkbox in addonsdlg.rs; text in phonebrowser.rs
+#. Addons: an addon whose link contains private configuration or tokens (stored sealed)
+#. Addons: hides a private/configured addon link in the box and seals it on disk
 #. the phone's browser: the tab switcher's heading for the private tabs
 msgid "Private"
 msgstr "خاص"
@@ -11819,6 +11821,10 @@ msgstr "صفحة المصدر"
 #. {source} = how the download was added, e.g. "from the browser" (keep the braces as they are)
 msgid "Source: {source}"
 msgstr "المصدر: {source}"
+
+#. item in the Categories tree in addonstreams.rs
+msgid "sources"
+msgstr ""
 
 #. button in searchdlg.rs
 #. torrent search, adding a source: shows the folder its file is saved in

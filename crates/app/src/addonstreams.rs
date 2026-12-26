@@ -1,8 +1,8 @@
 //! The streams addons give for a video ([`crate::addons`]): what each one is, which come first,
 //! and what of their names and descriptions is the picture's and the sound's.
 //!
-//! A stream is used when it is on the web (a file, HLS, DASH), a YouTube video, or a page to open.
-//! Torrents are used from the addons in `addons::FREE` alone; another's are counted and left out.
+//! A stream is used when it is on the web (a file, HLS, DASH), a YouTube video, a torrent
+//! (`infoHash`, with any trackers in `sources`), or a page to open.
 
 use serde_json::Value;
 
@@ -129,9 +129,30 @@ fn source(s: &Value, base: &str, title: &str, file: &str) -> Option<Source> {
     }
     let hash = text(s, "infoHash");
     if !hash.is_empty() {
-        let whole = hash.len() == 40 && hash.bytes().all(|b| b.is_ascii_hexdigit());
-        return (whole && addons::free(base)).then(|| {
-            let magnet = format!("magnet:?xt=urn:btih:{hash}&dn={}", enc(title));
+        let hex40 = hash.len() == 40 && hash.bytes().all(|b| b.is_ascii_hexdigit());
+        let base32 = hash.len() == 32
+            && hash
+                .bytes()
+                .all(|b| matches!(b, b'A'..=b'Z' | b'a'..=b'z' | b'2'..=b'7'));
+        return (hex40 || base32).then(|| {
+            let dn = if !file.is_empty() { file } else { title };
+            let mut magnet = format!(
+                "magnet:?xt=urn:btih:{}&dn={}",
+                hash.to_ascii_lowercase(),
+                enc(dn)
+            );
+            for src in list(s, "sources") {
+                let Some(tr) = src.as_str().and_then(|v| v.strip_prefix("tracker:")) else {
+                    continue;
+                };
+                let tr = tr.trim();
+                if let Ok(u) = url::Url::parse(tr)
+                    && matches!(u.scheme(), "http" | "https" | "udp" | "ws" | "wss")
+                {
+                    magnet.push_str("&tr=");
+                    magnet.push_str(&enc(tr));
+                }
+            }
             Source::Torrent(magnet)
         });
     }
@@ -394,29 +415,43 @@ mod tests {
         assert!(matches!(page.source, Source::Page(_)));
     }
 
-    /// Torrents of other addons than the free one, other programs' addresses and this computer's
-    /// own (from an addon on the web) are no streams.
+    /// Valid torrent streams work from any public or private addon (with tracker sources); malformed
+    /// hashes, other programs' addresses and this computer's own (from an addon on the web) are
+    /// ignored.
     #[test]
     fn what_is_not_used_is_left_out() {
         let hash = "5d640678eae57c72c0d096904fd7d7405ece6653";
         let body = format!(
-            r#"{{"streams":[{{"infoHash":"{hash}"}},{{"url":"file:///c:/x"}},{{"url":"http://127.0.0.1:1/x.mp4"}},{{"url":"rtmp://x/y"}},{{}},7]}}"#
+            r#"{{"streams":[{{"infoHash":"{hash}","sources":["tracker:udp://t.example:6969/announce","tracker:javascript:alert(1)"]}},{{"infoHash":"bad"}},{{"url":"file:///c:/x"}},{{"url":"http://127.0.0.1:1/x.mp4"}},{{"url":"rtmp://x/y"}},{{}},7]}}"#
         );
-        let a = read(&body, "https://a.example", "A", "movie", "F").unwrap();
-        assert_eq!((a.streams.len(), a.left_out), (0, 1));
-        let free = "https://caching.stremio.net";
-        let a = read(&body, free, "P", "movie", "One Week").unwrap();
-        assert_eq!((a.streams.len(), a.left_out), (1, 0));
-        let magnet = format!("magnet:?xt=urn:btih:{hash}&dn=One%20Week");
+        let a = read(
+            &body,
+            "https://torrentio.strem.fun",
+            "Torrentio",
+            "movie",
+            "One Week",
+        )
+        .unwrap();
+        assert_eq!((a.streams.len(), a.left_out), (1, 1));
+        let magnet = format!(
+            "magnet:?xt=urn:btih:{hash}&dn=One%20Week&tr=udp%3A%2F%2Ft.example%3A6969%2Fannounce"
+        );
         assert_eq!(a.streams[0].source, Source::Torrent(magnet));
         // An addon of this computer may name its addresses.
         let a = read(&body, "http://127.0.0.1:7000", "L", "movie", "F").unwrap();
-        assert_eq!(a.streams.len(), 1);
+        assert_eq!(a.streams.len(), 2);
         for broken in ["", "<html>", "{\"streams\":["] {
-            assert!(read(broken, free, "P", "movie", "F").is_err());
+            assert!(read(broken, "https://a.example", "P", "movie", "F").is_err());
         }
         assert_eq!(
-            read(r#"{"streams":null}"#, free, "P", "movie", "F").unwrap(),
+            read(
+                r#"{"streams":null}"#,
+                "https://a.example",
+                "P",
+                "movie",
+                "F"
+            )
+            .unwrap(),
             Answer::default()
         );
     }

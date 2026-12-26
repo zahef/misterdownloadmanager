@@ -161,20 +161,38 @@ async fn get_with(
 }
 
 async fn ask(url: &str, wait: Duration) -> Result<Vec<u8>, String> {
-    let url = url::Url::parse(url).map_err(|e| e.to_string())?;
+    let parsed = url::Url::parse(url).map_err(|_| "invalid addon URL".to_owned())?;
     let mut opts = crate::settings::own_net();
     // Someone waits: a server that errs is asked once more, not until the time is up.
     opts.max_retries = 1;
     let remote = crate::torrents::Remote {
-        url,
+        url: parsed,
         parts: crate::app::RequestParts {
             headers: Default::default(),
             opts,
         },
     };
     crate::torrents::fetch_within(remote, crate::search::MAX_ANSWER, wait)
-        .await?
+        .await
+        .map_err(|e| scrub_url(&e, url))?
         .ok_or_else(|| crate::i18n::t("too large an answer to read").to_owned())
+}
+
+fn scrub_url(msg: &str, url: &str) -> String {
+    let redacted = crate::addons::redact_url(url);
+    let mut out = msg.replace(url, &redacted);
+    if let Ok(u) = url::Url::parse(url) {
+        if let Some(q) = u.query()
+            && !q.is_empty()
+        {
+            out = out.replace(q, "••••");
+        }
+        let path = u.path().trim_end_matches('/');
+        if path.len() > 1 && crate::addons::looks_private(url) {
+            out = out.replace(path, "/••••");
+        }
+    }
+    out
 }
 
 #[cfg(test)]

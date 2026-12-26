@@ -226,6 +226,8 @@ pub struct AddonsWindow {
     pub asks: Vec<Ask>,
     addons: Vec<Addon>,
     link: String,
+    link_last: String,
+    private_link: bool,
     /// Read and shown, not added until the user says so.
     offered: Vec<Addon>,
     place: Place,
@@ -268,6 +270,10 @@ fn uses(a: &Addon) -> String {
     if gives("subtitles") {
         // i18n: Addons: what an addon has
         all.push(t("Subtitles"));
+    }
+    if a.private {
+        // i18n: Addons: an addon whose link contains private configuration or tokens (stored sealed)
+        all.push(t("Private"));
     }
     let mut said = all.join(", ");
     if a.off {
@@ -321,7 +327,7 @@ impl AddonsWindow {
         let addons = addons::load();
         let refresh = addons.iter().map(|a| Ask {
             want: Want::Refresh(a.url.clone()),
-            url: format!("{}/manifest.json", a.url),
+            url: addons::manifest_url(&a.url),
             keep: Some(addonnet::MANIFEST),
             file: None,
         });
@@ -329,6 +335,8 @@ impl AddonsWindow {
             asks: refresh.collect(),
             addons,
             link: String::new(),
+            link_last: String::new(),
+            private_link: false,
             offered: Vec::new(),
             place: Place::default(),
             view: View::List,
@@ -482,7 +490,7 @@ impl AddonsWindow {
     fn ask_link(&mut self, link: Link) {
         match link {
             Link::Addon(base) => {
-                let url = format!("{base}/manifest.json");
+                let url = addons::manifest_url(&base);
                 self.ask(Want::Manifest(base), url, None);
             }
             Link::Page(url) => self.ask(Want::Page, url, None),
@@ -514,7 +522,15 @@ impl AddonsWindow {
         let Some(a) = self.place.chosen.and_then(|i| self.addons.get(i)).cloned() else {
             return;
         };
-        if a.off || a.catalogs.is_empty() {
+        if a.off {
+            return;
+        }
+        // Stream-only addons (such as Torrentio) have no catalogues of their own: open Search
+        // across titles so their streams can be used immediately.
+        if a.catalogs.is_empty() {
+            if a.gives("stream") {
+                self.open_all();
+            }
             return;
         }
         let first = a.catalogs.iter().position(|c| !c.search_only).unwrap_or(0);
@@ -526,7 +542,9 @@ impl AddonsWindow {
         self.ask_entries(false);
     }
 
-    /// Every addon's catalogues that can be searched, as one.
+    /// Every addon's catalogues that can be searched, as one. When only stream/subtitle addons
+    /// are installed (no catalogue addon yet), falls back to Cinemeta so movies and series can
+    /// still be searched right away.
     fn open_all(&mut self) {
         let mut catalogs: Vec<Catalog> = Vec::new();
         for a in self.addons.iter().filter(|a| !a.off) {
@@ -541,6 +559,22 @@ impl AddonsWindow {
                         ..Catalog::default()
                     });
                 }
+            }
+        }
+        if catalogs.is_empty()
+            && self
+                .addons
+                .iter()
+                .any(|a| !a.off && (a.gives("stream") || a.gives("subtitles")))
+        {
+            for kind in ["movie", "series"] {
+                catalogs.push(Catalog {
+                    kind: kind.to_owned(),
+                    name: t("Every addon").to_owned(),
+                    search: true,
+                    search_only: true,
+                    ..Catalog::default()
+                });
             }
         }
         if catalogs.is_empty() {
@@ -564,7 +598,7 @@ impl AddonsWindow {
         let View::Browse(b) = &mut self.view else {
             return;
         };
-        let Some(c) = b.addon.catalogs.get(b.catalog) else {
+        let Some(c) = b.addon.catalogs.get(b.catalog).cloned() else {
             return;
         };
         if !more {
@@ -573,10 +607,44 @@ impl AddonsWindow {
             b.place = Place::default();
             b.end = false;
         }
-        let search = if c.search { b.search.trim() } else { "" };
+        let search = if c.search {
+            b.search.trim().to_owned()
+        } else {
+            String::new()
+        };
         if c.search_only && search.is_empty() {
             // i18n: Addons: a catalogue that only answers a search
             self.note = t("Type what to look for and press Search.").to_owned();
+            return;
+        }
+        // Direct IMDb / Kitsu / TMDB ID typed in Search (e.g. tt0133093 or tt0903747:1:1).
+        if !more && let Some((direct_id, inferred)) = addons::parse_direct_id(&search) {
+            let kind = inferred.unwrap_or(&c.kind).to_owned();
+            let entry = Entry {
+                id: direct_id.clone(),
+                kind: kind.clone(),
+                name: direct_id.clone(),
+                year: String::new(),
+                about: String::new(),
+                picture: None,
+            };
+            b.entries = vec![entry.clone()];
+            b.place.chosen = Some(0);
+            b.end = true;
+            if inferred == Some("series") && direct_id.contains(':') {
+                b.open = Some(Opened {
+                    entry: Some(entry.clone()),
+                    videos: vec![addons::itself(&entry)],
+                    place: Place {
+                        first: 0,
+                        chosen: Some(0),
+                    },
+                    ..Opened::default()
+                });
+                self.ask_streams();
+            } else {
+                self.ask_videos();
+            }
             return;
         }
         let genre = match b.genre {
@@ -589,11 +657,28 @@ impl AddonsWindow {
             if b.addon.url.is_empty() {
                 let same = |x: &&Catalog| x.search && x.kind == c.kind;
                 for x in a.catalogs.iter().filter(|x| !a.off && same(x)) {
-                    from.push((n, addons::catalog_url(&a.url, x, search, genre, skip)));
+                    from.push((n, addons::catalog_url(&a.url, x, &search, genre, skip)));
                 }
             } else if a.url == b.addon.url {
-                from.push((n, addons::catalog_url(&a.url, c, search, genre, skip)));
+                from.push((n, addons::catalog_url(&a.url, &c, &search, genre, skip)));
             }
+        }
+        // Fallback to Cinemeta catalog search when Search all has only stream/subtitle addons.
+        if from.is_empty()
+            && b.addon.url.is_empty()
+            && matches!(c.kind.as_str(), "movie" | "series")
+            && !search.is_empty()
+        {
+            let fallback = Catalog {
+                kind: c.kind.clone(),
+                id: "top".to_owned(),
+                search: true,
+                ..Catalog::default()
+            };
+            from.push((
+                usize::MAX,
+                addons::catalog_url(addons::TITLES, &fallback, &search, "", skip),
+            ));
         }
         self.listing = !from.is_empty();
         for (n, url) in from {
@@ -618,20 +703,27 @@ impl AddonsWindow {
             about: e.about.clone(),
             ..Opened::default()
         });
-        let from = self.having("meta", &e.kind, &e.id, "");
+        let mut from = self.having("meta", &e.kind, &e.id, "");
+        // For series with no meta addon installed, ask Cinemeta so episodes are listed.
+        if from.is_empty() && e.kind == "series" && e.id.starts_with("tt") {
+            from.push((
+                usize::MAX,
+                addons::asked(addons::TITLES, "meta", &e.kind, &e.id, ""),
+            ));
+        }
         self.listing = true;
         if from.is_empty() {
             self.settled();
         }
         for (n, url) in from {
-            let own = self.addons[n].url == own;
+            let own = n != usize::MAX && self.addons[n].url == own;
             self.ask(Want::Meta(turn, n, own), url, Some(addonnet::META));
         }
     }
 
     /// The streams of the chosen video, and the subtitles for it, from every addon that has any.
     fn ask_streams(&mut self) {
-        let View::Browse(b) = &self.view else {
+        let View::Browse(b) = &mut self.view else {
             return;
         };
         let Some(o) = &b.open else { return };
@@ -710,12 +802,12 @@ impl AddonsWindow {
             View::Finding(f) => (f.of.is_some() && f.found.is_empty()).then(nothing),
             View::Browse(b) => {
                 if let Some(s) = &b.streams {
-                    if s.left_out > 0 {
+                    if s.list.is_empty() && s.left_out > 0 {
                         Some(crate::i18n::tn(
                             s.left_out as u64,
-                            // i18n: Addons: streams an addon gave that are torrents; MDM takes torrents only from the public domain films' addon
-                            "{n} torrent left out: only public domain films' are used.",
-                            "{n} torrents left out: only public domain films' are used.",
+                            // i18n: Addons: torrent streams with an unreadable or missing infoHash were skipped
+                            "{n} unreadable torrent stream was skipped.",
+                            "{n} unreadable torrent streams were skipped.",
                         ))
                     } else {
                         // i18n: Addons: the addons asked gave no stream for the film or episode
@@ -764,7 +856,11 @@ impl AddonsWindow {
             }
         };
         if let Some(a) = self.addons.iter_mut().find(|a| a.url == base) {
-            let new = Addon { off: a.off, ..new };
+            let new = Addon {
+                off: a.off,
+                private: a.private || new.private,
+                ..new
+            };
             if *a != new {
                 *a = new;
                 self.keep();
@@ -915,10 +1011,17 @@ impl AddonsWindow {
                 None => return Err(t("That page doesn't give the addon's link.").to_owned()),
             },
             Want::Manifest(base) => {
-                let a = addons::read(&base, said).map_err(|e| {
-                    let host = base.trim_start_matches("https://");
-                    format!("{host}: {e}")
+                let mut a = addons::read(&base, said).map_err(|e| {
+                    let shown = if addons::looks_private(&base) || self.private_link {
+                        addons::redact_url(&base)
+                    } else {
+                        base.trim_start_matches("https://").to_owned()
+                    };
+                    format!("{shown}: {e}")
                 })?;
+                if self.private_link {
+                    a.private = true;
+                }
                 self.offered.retain(|b| b.url != a.url);
                 self.offered.push(a);
             }
@@ -937,15 +1040,20 @@ impl AddonsWindow {
                 }
             }
             Want::Meta(_, n, own) => {
-                let Some(a) = self.addons.get(n) else {
-                    return Ok(());
+                let (url, name) = if n == usize::MAX {
+                    (addons::TITLES, "Cinemeta")
+                } else {
+                    let Some(a) = self.addons.get(n) else {
+                        return Ok(());
+                    };
+                    (a.url.as_str(), a.name.as_str())
                 };
                 if let View::Browse(b) = &mut self.view
                     && let Some(o) = &mut b.open
                     && let Some(e) = &o.entry
                 {
-                    let got = addons::meta(said, &a.url, &a.name, e)?;
-                    let rank = if own { 0 } else { n + 1 };
+                    let got = addons::meta(said, url, name, e)?;
+                    let rank = if own { 0 } else { n.saturating_add(1) };
                     // Not in place of one the user is choosing from.
                     let better = o.rank.is_none_or(|r| rank < r) && o.place.chosen.is_none();
                     if better && !got.videos.is_empty() {
@@ -1095,7 +1203,13 @@ impl AddonsWindow {
         let rc = r(o, 60.0, 14.0, W - 60.0 - 100.0 - 12.0, 22.0);
         // i18n: Addons: the label of the box an addon's link is pasted in
         label(ui, o, rc, "Link:");
-        let edit = winui::edit(ui, rc, &mut self.link, true, false);
+        let edit = winui::edit(ui, rc, &mut self.link, true, self.private_link);
+        if self.link != self.link_last {
+            self.link_last.clone_from(&self.link);
+            if let Ok(Link::Addon(base)) = addons::link(&self.link) {
+                self.private_link = addons::looks_private(&base);
+            }
+        }
         // i18n: Addons: the button that adds the addon whose link is in the box
         let add = winui::button(
             ui,
@@ -1107,9 +1221,17 @@ impl AddonsWindow {
         )
         .clicked();
         let enter = edit.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let _ = winui::checkbox(
+            ui,
+            egui::pos2(o.x + 60.0, o.y + 42.0),
+            &mut self.private_link,
+            // i18n: Addons: hides a private/configured addon link in the box and seals it on disk
+            "Private",
+            true,
+        );
         winui::text(
             ui.painter(),
-            o.x + 60.0,
+            o.x + 146.0,
             o.y + 54.0,
             // i18n: Addons: what may be pasted as an addon's link
             t("The addon's link, or its page on stremio-addons.net. Add only addons you trust."),
@@ -1160,6 +1282,8 @@ impl AddonsWindow {
             if button(ui, o, 12.0, 120.0, "Add these", true) {
                 self.accept();
                 self.link.clear();
+                self.link_last.clear();
+                self.private_link = false;
             } else if button(ui, o, 140.0, 80.0, "Cancel", true) {
                 self.offered.clear();
             }
@@ -1168,7 +1292,7 @@ impl AddonsWindow {
         let chosen = self.place.chosen.and_then(|i| self.addons.get(i)).cloned();
         let can_open = chosen
             .as_ref()
-            .is_some_and(|a| !a.off && !a.catalogs.is_empty());
+            .is_some_and(|a| !a.off && (!a.catalogs.is_empty() || a.gives("stream")));
         // i18n: Addons: opens the chosen addon's channels or titles
         let open = button(ui, o, 12.0, 80.0, "Open", can_open);
         let off = chosen.as_ref().is_some_and(|a| a.off);
@@ -1931,7 +2055,7 @@ mod tests {
         answer(&mut w, "/subtitles/", Ok(r#"{"subtitles":[]}"#));
         let names: Vec<&str> = streams(&w).list.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(names, ["1080p zero", "1080p two"]);
-        assert!(w.note.contains("A1: no answer in time") && w.note.contains("torrent"));
+        assert!(w.note.contains("A1: no answer in time"));
     }
 
     /// Subtitles are asked for again by the stream's own file, and those named like it lead.
@@ -2002,5 +2126,69 @@ mod tests {
         assert!(w.addons[0].off && w.addons[0].name == "New" && w.waiting == 0);
         w.came(Want::Refresh("https://a1.example".into()), Err("x".into()));
         assert!(w.addons[1].name == "A1" && w.note.is_empty());
+    }
+
+    /// Adding a stream-only addon (public or private, like Torrentio 0.0.15) with no catalog
+    /// addon installed: opening it searches via Cinemeta fallback and loads both torrent and
+    /// direct HTTP/debrid streams.
+    #[test]
+    fn stream_only_addon_like_torrentio_searches_and_loads_torrents() {
+        let mut w = empty();
+        w.add_link("https://torrentio.strem.fun/realdebrid=SECRETKEY/manifest.json");
+        let ask = w.asks.pop().unwrap();
+        assert_eq!(
+            ask.address(),
+            "https://torrentio.strem.fun/realdebrid=SECRETKEY/manifest.json"
+        );
+        let manifest = br#"{"id":"com.stremio.torrentio.addon","version":"0.0.15","name":"Torrentio","resources":["stream"],"types":["movie","series"],"idPrefixes":["tt","kitsu"],"catalogs":[]}"#;
+        w.came(ask.want, Ok(manifest.to_vec()));
+        assert_eq!(w.offered.len(), 1);
+        assert!(
+            w.offered[0].private,
+            "configured URL auto-detected as private"
+        );
+        w.addons = std::mem::take(&mut w.offered);
+
+        // Opening the stream-only addon opens Search with Cinemeta movie & series fallback.
+        w.place.chosen = Some(0);
+        w.open_addon();
+        let View::Browse(b) = &mut w.view else {
+            panic!("expected browse view")
+        };
+        assert_eq!(b.addon.catalogs.len(), 2);
+        b.search = "Matrix".into();
+        w.ask_entries(false);
+        assert_eq!(
+            answer(
+                &mut w,
+                "v3-cinemeta.strem.io/catalog/movie/top/search=Matrix.json",
+                Ok(
+                    r#"{"metas":[{"id":"tt0133093","type":"movie","name":"The Matrix","releaseInfo":"1999"}]}"#
+                ),
+            ),
+            1
+        );
+
+        let View::Browse(b) = &mut w.view else {
+            panic!()
+        };
+        b.place.chosen = Some(0);
+        w.ask_videos();
+        let hash = "0123456789abcdef0123456789abcdef01234567";
+        assert_eq!(
+            answer(
+                &mut w,
+                "torrentio.strem.fun/realdebrid=SECRETKEY/stream/movie/tt0133093.json",
+                Ok(&format!(
+                    r#"{{"streams":[{{"name":"Torrentio 1080p","title":"The.Matrix.1999.1080p","infoHash":"{hash}"}},{{"name":"RD+ 4K","url":"https://rd.example/matrix.mkv"}}]}}"#
+                )),
+            ),
+            1
+        );
+        assert_eq!(
+            streams(&w).list.len(),
+            2,
+            "both torrent and HTTP streams loaded"
+        );
     }
 }
