@@ -6,7 +6,7 @@
 //! addons have is asked of all of them at once, and listed as each answers: their order in the
 //! list says whose comes first, and one that fails is only named in the note.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -48,8 +48,10 @@ pub enum Want {
     Manifest(String),
     /// The same of an addon that is in the list: it may have changed since.
     Refresh(String),
-    /// A catalogue's entries, after those listed.
-    Entries(u64, usize),
+    /// A catalogue's entries, after those listed; of which genre, if of one.
+    Entries(u64, usize, String),
+    /// What a search left out of the entry of this number: its genres and rating.
+    About(String),
     /// What is in an entry; whether from the addon whose catalogue listed it.
     Meta(u64, usize, bool),
     Streams(u64, usize),
@@ -95,12 +97,42 @@ impl Ask {
 const W: f32 = 820.0;
 const H: f32 = 500.0;
 const ROW_H: f32 = 20.0;
+/// An entry's row, with its picture: six in the list.
+const ENTRY_H: f32 = 19.0 * ROW_H / 6.0;
+/// The titles of a search whose genres and rating are asked for, at most.
+const ABOUT: usize = 40;
+/// Of several genres chosen, so many are asked of an addon: what it gives must be of them all,
+/// and the rest only leave some of it out.
+const ASKED_GENRES: usize = 3;
+/// The genres of the titles' catalogue ([`addons::TITLES`]), and those of series alone.
+const GENRES: [&str; 19] = [
+    "Action",
+    "Adventure",
+    "Animation",
+    "Biography",
+    "Comedy",
+    "Crime",
+    "Documentary",
+    "Drama",
+    "Family",
+    "Fantasy",
+    "History",
+    "Horror",
+    "Mystery",
+    "Romance",
+    "Sci-Fi",
+    "Sport",
+    "Thriller",
+    "War",
+    "Western",
+];
+const SERIES_GENRES: [&str; 3] = ["Game-Show", "Reality-TV", "Talk-Show"];
 /// The list beside a picture; without one it takes the window's width.
 const LIST_W: f32 = 560.0;
 /// Lines of a subtitle shown before it is saved.
 const LOOK: usize = 30;
 /// Pictures kept (a long look through a catalogue doesn't fill the memory).
-const PICTURES: usize = 60;
+const PICTURES: usize = 120;
 
 enum Picture {
     Asked,
@@ -202,17 +234,73 @@ impl Streams {
 struct Browse {
     addon: Addon,
     catalog: usize,
-    /// 0: every genre.
-    genre: usize,
+    /// Those chosen, as the catalogue has them; none: every genre.
+    genres: BTreeSet<String>,
     search: String,
-    /// Each addon's, by its place.
-    got: BTreeMap<usize, Vec<Entry>>,
+    /// The words the entries listed were searched with.
+    asked: String,
+    /// The entries whose genres and rating were asked for ([`Want::About`]).
+    looked_up: HashSet<String>,
+    /// Each addon's, by its place and the genre asked for.
+    got: BTreeMap<(usize, String), Vec<Entry>>,
     entries: Vec<Entry>,
     place: Place,
     /// The last page gave nothing more.
     end: bool,
     open: Option<Opened>,
     streams: Option<Streams>,
+}
+
+impl Browse {
+    /// The entries again, each once in the addons' order: an addon answered, or other genres are
+    /// chosen, all of which an entry must be of. An addon asked for one says its answers are of
+    /// it, and one that says no genres of its entries is believed; a search's say their own. The
+    /// entry chosen stays the same.
+    fn list(&mut self) {
+        let was = self.place.chosen.and_then(|i| self.entries.get(i));
+        let was = was.map(|e| e.id.clone());
+        let searched = !self.asked.is_empty();
+        let mut given = HashSet::new();
+        for ((_, genre), all) in &self.got {
+            given.extend(all.iter().map(|e| (e.id.as_str(), genre.as_str())));
+        }
+        let fits = |e: &&Entry| {
+            let is = |g: &String| {
+                e.is_of(g) || (!searched && given.contains(&(e.id.as_str(), g.as_str())))
+            };
+            (!searched && e.genres.is_empty()) || self.genres.iter().all(is)
+        };
+        let mut seen = HashSet::new();
+        let all = self.got.values().flatten().filter(fits);
+        let all = all.filter(|e| seen.insert(&e.id)).cloned().collect();
+        self.entries = all;
+        self.place.chosen = was.and_then(|w| self.entries.iter().position(|e| e.id == w));
+    }
+
+    /// The genre of that row of the drop-down is chosen, or no longer; row 0 is every genre.
+    /// Whether they are to be asked for.
+    fn press_genre(&mut self, row: usize) -> bool {
+        let c = self.addon.catalogs.get(self.catalog);
+        match row.checked_sub(1).and_then(|n| c?.genres.get(n)) {
+            Some(g) => {
+                if !self.genres.remove(g) {
+                    self.genres.insert(g.clone());
+                }
+            }
+            None => self.genres.clear(),
+        }
+        self.genres_changed()
+    }
+
+    /// Whether the genres now chosen are to be asked for: a search's results are here already.
+    fn genres_changed(&mut self) -> bool {
+        let here = !self.asked.is_empty() && self.asked == self.search.trim();
+        if here {
+            self.place.first = 0;
+            self.list();
+        }
+        !here
+    }
 }
 
 /// Subtitles for one video.
@@ -417,8 +505,8 @@ impl AddonsWindow {
         self.place = Place::default();
     }
 
-    /// Does as a click would (off-screen checks): `search=<text>` in every addon, `choose=<row>`
-    /// in the list shown, `subtitle=<n>`, `look`, `play`, `download`.
+    /// Does as a click would (off-screen checks): `search=<text>` in every addon, `genre=<name>,<name>`
+    /// of the catalogue shown, `choose=<row>` in the list shown, `subtitle=<n>`, `look`, `play`, `download`.
     pub fn told(&mut self, what: &str) {
         let (what, with) = what.split_once('=').unwrap_or((what, ""));
         let n = with.parse().unwrap_or(0);
@@ -432,6 +520,15 @@ impl AddonsWindow {
             ("search", ..) => {
                 b.search = with.to_owned();
                 self.ask_entries(false);
+            }
+            ("genre", ..) => {
+                let c = b.addon.catalogs.get(b.catalog);
+                let all = c.iter().flat_map(|c| &c.genres);
+                let named = |g: &&String| with.split(',').any(|w| w == g.as_str());
+                b.genres = all.filter(named).cloned().collect();
+                if b.genres_changed() {
+                    self.ask_entries(false);
+                }
             }
             ("choose", Some(s), _) => {
                 s.place.chosen = Some(n);
@@ -559,6 +656,18 @@ impl AddonsWindow {
         self.ask_entries(false);
     }
 
+    /// The genres of every addon's catalogues of `kind`, each once, sorted. A year is none (a
+    /// catalogue of new films gives them so).
+    fn genres_of(&self, kind: &str) -> Vec<String> {
+        let on = self.addons.iter().filter(|a| !a.off);
+        let all = on.flat_map(|a| a.catalogs.iter().filter(|c| c.kind == kind));
+        let mut all: Vec<String> = all.flat_map(|c| c.genres.iter().cloned()).collect();
+        all.retain(|g| !g.trim().is_empty() && !g.bytes().all(|b| b.is_ascii_digit()));
+        all.sort_by_key(|g| g.to_lowercase());
+        all.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+        all
+    }
+
     /// Every addon's catalogues that can be searched, as one. When only stream/subtitle addons
     /// are installed (no catalogue addon yet), falls back to Cinemeta so movies and series can
     /// still be searched right away.
@@ -573,6 +682,8 @@ impl AddonsWindow {
                         name: t("Every addon").to_owned(),
                         search: true,
                         search_only: true,
+                        genres: self.genres_of(&c.kind),
+                        pages: true,
                         ..Catalog::default()
                     });
                 }
@@ -584,12 +695,16 @@ impl AddonsWindow {
                 .iter()
                 .any(|a| !a.off && (a.gives("stream") || a.gives("subtitles")))
         {
-            for kind in ["movie", "series"] {
+            for (kind, more) in [("movie", &[][..]), ("series", &SERIES_GENRES[..])] {
+                let mut genres: Vec<&str> = [&GENRES[..], more].concat();
+                genres.sort_unstable();
                 catalogs.push(Catalog {
                     kind: kind.to_owned(),
                     name: t("Every addon").to_owned(),
                     search: true,
                     search_only: true,
+                    genres: genres.into_iter().map(str::to_owned).collect(),
+                    pages: true,
                     ..Catalog::default()
                 });
             }
@@ -621,6 +736,8 @@ impl AddonsWindow {
         if !more {
             b.got.clear();
             b.entries.clear();
+            b.asked.clear();
+            b.looked_up.clear();
             b.place = Place::default();
             b.end = false;
         }
@@ -629,7 +746,9 @@ impl AddonsWindow {
         } else {
             String::new()
         };
-        if c.search_only && search.is_empty() {
+        // Every addon's: those with that genre list it without a search.
+        let every = b.addon.url.is_empty();
+        if c.search_only && search.is_empty() && (!every || b.genres.is_empty()) {
             // i18n: Addons: a catalogue that only answers a search
             self.note = t("Type what to look for and press Search.").to_owned();
             return;
@@ -642,6 +761,8 @@ impl AddonsWindow {
                 kind: kind.clone(),
                 name: direct_id.clone(),
                 year: String::new(),
+                genres: Vec::new(),
+                rating: String::new(),
                 about: String::new(),
                 picture: None,
             };
@@ -664,42 +785,105 @@ impl AddonsWindow {
             }
             return;
         }
-        let genre = match b.genre {
-            0 => "",
-            n => c.genres.get(n - 1).map_or("", String::as_str),
+        b.asked.clone_from(&search);
+        // How many of each addon's are here already.
+        let skip = |n: usize, genre: &str| match b.got.get(&(n, genre.to_owned())) {
+            Some(got) if more => got.len(),
+            _ => 0,
         };
-        let skip = if more { b.entries.len() } else { 0 };
-        let mut from: Vec<(usize, String)> = Vec::new();
+        // A search is of every genre, and its results are chosen from.
+        let mut genres: Vec<&str> = b.genres.iter().map(String::as_str).collect();
+        if genres.is_empty() || !search.is_empty() {
+            genres = vec![""];
+        }
+        let mut from: Vec<(usize, String, String)> = Vec::new();
         for (n, a) in self.addons.iter().enumerate() {
-            if b.addon.url.is_empty() {
+            if every && !search.is_empty() {
                 let same = |x: &&Catalog| x.search && x.kind == c.kind;
                 for x in a.catalogs.iter().filter(|x| !a.off && same(x)) {
-                    from.push((n, addons::catalog_url(&a.url, x, &search, genre, skip)));
+                    from.push((
+                        n,
+                        String::new(),
+                        addons::catalog_url(&a.url, x, &search, "", 0),
+                    ));
                 }
+            } else if every {
+                // The first of its catalogues with each genre, as it writes it.
+                let of = |genre: &&str| {
+                    let mut all = a.catalogs.iter().filter(|x| !a.off && (!more || x.pages));
+                    all.find_map(|x| {
+                        let own = x.genres.iter().find(|g| g.eq_ignore_ascii_case(genre));
+                        let own = own.filter(|_| x.kind == c.kind && !x.search_only)?;
+                        let url = addons::catalog_url(&a.url, x, "", own, skip(n, genre));
+                        Some((n, (*genre).to_owned(), url))
+                    })
+                };
+                from.extend(genres.iter().filter_map(of).take(ASKED_GENRES));
             } else if a.url == b.addon.url {
-                from.push((n, addons::catalog_url(&a.url, &c, &search, genre, skip)));
+                from.extend(genres.iter().take(ASKED_GENRES).map(|genre| {
+                    let url = addons::catalog_url(&a.url, &c, &search, genre, skip(n, genre));
+                    (n, (*genre).to_owned(), url)
+                }));
             }
         }
-        // Fallback to Cinemeta catalog search when Search all has only stream/subtitle addons.
-        if from.is_empty()
-            && b.addon.url.is_empty()
-            && matches!(c.kind.as_str(), "movie" | "series")
-            && !search.is_empty()
-        {
+        // Fallback to Cinemeta's catalogue when Search all has only stream/subtitle addons.
+        let none = || {
+            let mut all = self.addons.iter().filter(|a| !a.off);
+            !all.any(|a| a.catalogs.iter().any(|x| x.search))
+        };
+        if from.is_empty() && every && matches!(c.kind.as_str(), "movie" | "series") && none() {
             let fallback = Catalog {
                 kind: c.kind.clone(),
                 id: "top".to_owned(),
                 search: true,
                 ..Catalog::default()
             };
-            from.push((
-                usize::MAX,
-                addons::catalog_url(addons::TITLES, &fallback, &search, "", skip),
-            ));
+            let n = usize::MAX;
+            from.extend(genres.iter().take(ASKED_GENRES).map(|genre| {
+                let at = skip(n, genre);
+                let url = addons::catalog_url(addons::TITLES, &fallback, &search, genre, at);
+                (n, (*genre).to_owned(), url)
+            }));
         }
+        // Until an answer has something new.
+        b.end = true;
         self.listing = !from.is_empty();
-        for (n, url) in from {
-            self.ask(Want::Entries(turn, n), url, Some(addonnet::CATALOG));
+        for (n, genre, url) in from {
+            self.ask(Want::Entries(turn, n, genre), url, Some(addonnet::CATALOG));
+        }
+    }
+
+    /// The entries of a search that came without genres and rating: an addon that knows them is
+    /// asked, beside what the window waits for.
+    fn ask_about(&mut self) {
+        let View::Browse(b) = &mut self.view else {
+            return;
+        };
+        if b.asked.is_empty() {
+            return;
+        }
+        let room = ABOUT.saturating_sub(b.looked_up.len());
+        let bare = b.got.values().flatten().filter(|e| {
+            let title = e.id.starts_with("tt") && matches!(e.kind.as_str(), "movie" | "series");
+            title && e.genres.is_empty() && !b.looked_up.contains(&e.id)
+        });
+        let bare: Vec<(String, String)> = bare
+            .map(|e| (e.kind.clone(), e.id.clone()))
+            .take(room)
+            .collect();
+        b.looked_up.extend(bare.iter().map(|(_, id)| id.clone()));
+        for (kind, id) in bare {
+            let knows = self.having("meta", &kind, &id, "").into_iter().next();
+            let url = knows.map_or_else(
+                || addons::asked(addons::TITLES, "meta", &kind, &id, ""),
+                |(_, url)| url,
+            );
+            self.asks.push(Ask {
+                want: Want::About(id),
+                url,
+                keep: Some(addonnet::META),
+                file: None,
+            });
         }
     }
 
@@ -717,7 +901,7 @@ impl AddonsWindow {
         b.streams = None;
         b.open = Some(Opened {
             entry: Some(e.clone()),
-            about: e.about.clone(),
+            about: e.said(),
             ..Opened::default()
         });
         let mut from = self.having("meta", &e.kind, &e.id, "");
@@ -847,7 +1031,7 @@ impl AddonsWindow {
                             .to_owned()
                     })
                 } else {
-                    b.entries.is_empty().then(nothing)
+                    b.got.values().all(Vec::is_empty).then(nothing)
                 }
             }
         };
@@ -994,9 +1178,25 @@ impl AddonsWindow {
                 let base = base.clone();
                 return self.refreshed(&base, res);
             }
+            // Of the same title whatever is shown now; without an answer its row says less.
+            Want::About(id) => {
+                let said = res.map(|b| addons::entry_of(&String::from_utf8_lossy(&b)));
+                if let (View::Browse(b), Ok(Ok(more))) = (&mut self.view, said) {
+                    let all = b.got.values_mut().flatten();
+                    for e in all.filter(|e| e.id == *id) {
+                        e.genres.clone_from(&more.genres);
+                        e.rating.clone_from(&more.rating);
+                        if e.about.is_empty() {
+                            e.about.clone_from(&more.about);
+                        }
+                    }
+                    b.list();
+                }
+                return;
+            }
             Want::Page | Want::Manifest(_) | Want::Picture => (None, None),
             Want::Titles(n) | Want::File(n, _) | Want::Look(n, _) => (Some(*n), None),
-            Want::Entries(n, at)
+            Want::Entries(n, at, _)
             | Want::Meta(n, at, _)
             | Want::Streams(n, at)
             | Want::Subtitles(n, at) => (Some(*n), Some(*at)),
@@ -1006,6 +1206,10 @@ impl AddonsWindow {
         }
         self.waiting = self.waiting.saturating_sub(1);
         if let Err(e) = res.and_then(|body| self.take(want, &body)) {
+            // More can be asked for again.
+            if let View::Browse(b) = &mut self.view {
+                b.end = false;
+            }
             match from.and_then(|n| self.addons.get(n)) {
                 Some(a) => self.failed.push(format!("{}: {e}", a.name)),
                 None => self.note = e,
@@ -1020,7 +1224,7 @@ impl AddonsWindow {
         let said = String::from_utf8_lossy(body);
         let said = said.as_ref();
         match want {
-            Want::Picture | Want::Refresh(_) => {}
+            Want::Picture | Want::Refresh(_) | Want::About(_) => {}
             Want::Page => match addons::link_on_page(said) {
                 Some(base) => self.ask_link(Link::Addon(base)),
                 // i18n: Addons: the page given doesn't name its addon's address
@@ -1041,19 +1245,17 @@ impl AddonsWindow {
                 self.offered.retain(|b| b.url != a.url);
                 self.offered.push(a);
             }
-            Want::Entries(_, n) => {
+            Want::Entries(_, n, genre) => {
                 let new = addons::entries(said)?;
                 if let View::Browse(b) = &mut self.view {
-                    let before = b.entries.len();
-                    let was = b.place.chosen.and_then(|i| b.entries.get(i));
-                    let was = was.map(|e| e.id.clone());
-                    b.got.entry(n).or_default().extend(new);
-                    let mut seen = HashSet::new();
-                    let all = b.got.values().flatten();
-                    b.entries = all.filter(|e| seen.insert(&e.id)).cloned().collect();
-                    b.place.chosen = was.and_then(|w| b.entries.iter().position(|e| e.id == w));
-                    b.end = b.entries.len() == before;
+                    let here = |e: &Entry| b.got.values().flatten().any(|o| o.id == e.id);
+                    if !new.iter().all(here) {
+                        b.end = false;
+                    }
+                    b.got.entry((n, genre)).or_default().extend(new);
+                    b.list();
                 }
+                self.ask_about();
             }
             Want::Meta(_, n, own) => {
                 let (url, name) = if n == usize::MAX {
@@ -1401,20 +1603,22 @@ impl AddonsWindow {
             asked |= n != b.catalog;
             b.catalog = n;
             if asked {
-                b.genre = 0;
+                b.genres.clear();
             }
         }
         let c = b.addon.catalogs.get(b.catalog).cloned().unwrap_or_default();
         // i18n: Addons: a catalogue's genres: every one of them
-        let mut genres = vec![t("All genres")];
-        genres.extend(c.genres.iter().map(String::as_str));
+        let all = t("All genres");
+        let genres: Vec<(&str, bool)> = c
+            .genres
+            .iter()
+            .map(|g| (g.as_str(), b.genres.contains(g)))
+            .collect();
+        let face = genres_said(&b.genres, all);
         let rc = r(o, 200.0, 14.0, 180.0, 22.0);
-        let some = genres.len() > 1;
-        if let Some(n) = winui::combo_light(ui, rc, &genres, b.genre, some, "addons-genre") {
-            asked |= n != b.genre;
-            b.genre = n;
-            // A genre is chosen or words are searched, not both.
-            b.search.clear();
+        let some = !genres.is_empty();
+        if let Some(row) = winui::combo_checks(ui, rc, &face, all, &genres, some, "addons-genre") {
+            asked |= b.press_genre(row);
         }
         let rc = r(o, 392.0, 14.0, W - 392.0 - 104.0, 22.0);
         let edit = winui::edit(ui, rc, &mut b.search, c.search, false);
@@ -1434,17 +1638,32 @@ impl AddonsWindow {
         let enter = edit.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         asked |= go.clicked() || (enter && c.search);
 
-        let rows: Vec<(String, String)> = b
-            .entries
-            .iter()
-            .map(|e| (e.name.clone(), e.year.clone()))
-            .collect();
         let area = r(o, 12.0, 46.0, LIST_W, 19.0 * ROW_H);
-        let opened = rows_in(ui, area, "addons-entries", &rows, &mut b.place, "");
+        // All of a search's may be of other genres.
+        let left_out = b.entries.is_empty() && b.got.values().any(|g| !g.is_empty());
+        let none = if left_out { t("Nothing found.") } else { "" };
+        let (all, pictures, asks) = (&b.entries, &mut self.pictures, &mut self.asks);
+        let opened = list_in(
+            ui,
+            area,
+            "addons-entries",
+            (all.len(), ENTRY_H),
+            &mut b.place,
+            none,
+            |i| entry_said(&all[i]),
+            |p, i, row, inks| {
+                let e = &all[i];
+                let url = e.picture.as_deref();
+                let tex = url.and_then(|url| picture(p.ctx(), pictures, asks, url));
+                draw_entry(p, e, row, inks, tex);
+            },
+        );
         let shown = b.place.chosen.and_then(|i| b.entries.get(i)).cloned();
-        let more = c.pages && !b.end && !b.entries.is_empty();
+        // Every addon's are searched at once, and only a genre goes on.
+        let pages = c.pages && (!b.addon.url.is_empty() || b.asked.is_empty());
+        let more = pages && !b.end && b.got.values().any(|g| !g.is_empty());
         if let Some(e) = &shown {
-            self.panel(ui, o, e.picture.as_deref(), &e.name, &e.about);
+            self.panel(ui, o, e.picture.as_deref(), &e.name, &e.said());
         }
         // i18n: Addons: goes back to the list before
         let back = button(ui, o, 12.0, 90.0, "Back", true);
@@ -1809,38 +2028,10 @@ impl AddonsWindow {
             room.max.y = room.min.y - 8.0;
         }
         let bottom = o.y + 46.0 + 19.0 * ROW_H;
-        if let Some(url) = url {
-            if self.pictures.len() > PICTURES && !self.pictures.contains_key(url) {
-                self.pictures.clear();
-            }
-            let asks = &mut self.asks;
-            let p = self.pictures.entry(url.to_owned()).or_insert_with(|| {
-                asks.push(Ask {
-                    want: Want::Picture,
-                    url: url.to_owned(),
-                    keep: None,
-                    file: None,
-                });
-                Picture::Asked
-            });
-            if let Picture::Came(img) = p {
-                let img = std::mem::take(img);
-                *p = Picture::Shown(ui.ctx().load_texture(
-                    "addons-picture",
-                    img,
-                    egui::TextureOptions::LINEAR,
-                ));
-            }
-            if let Picture::Shown(tex) = p {
-                let size = tex.size_vec2();
-                let scale = (room.width() / size.x).min(room.height() / size.y).min(1.0);
-                ui.painter().image(
-                    tex.id(),
-                    Rect::from_center_size(room.center(), size * scale),
-                    Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                    egui::Color32::WHITE,
-                );
-            }
+        if let Some(url) = url
+            && let Some(tex) = picture(ui.ctx(), &mut self.pictures, &mut self.asks, url)
+        {
+            draw_picture(ui.painter(), &tex, room);
         }
         let p = ui.painter();
         let mut y = room.bottom() + 20.0;
@@ -1857,6 +2048,109 @@ impl AddonsWindow {
             }
             y += 6.0;
         }
+    }
+}
+
+/// The picture at `url`, once it is here; asked for the first time it is wanted.
+fn picture(
+    ctx: &egui::Context,
+    pictures: &mut HashMap<String, Picture>,
+    asks: &mut Vec<Ask>,
+    url: &str,
+) -> Option<egui::TextureHandle> {
+    if pictures.len() > PICTURES && !pictures.contains_key(url) {
+        pictures.clear();
+    }
+    let p = pictures.entry(url.to_owned()).or_insert_with(|| {
+        asks.push(Ask {
+            want: Want::Picture,
+            url: url.to_owned(),
+            keep: None,
+            file: None,
+        });
+        Picture::Asked
+    });
+    if let Picture::Came(img) = p {
+        let img = std::mem::take(img);
+        let tex = ctx.load_texture("addons-picture", img, egui::TextureOptions::LINEAR);
+        *p = Picture::Shown(tex);
+    }
+    match p {
+        Picture::Shown(tex) => Some(tex.clone()),
+        _ => None,
+    }
+}
+
+/// `tex` in the middle of `room`, as large as fits and no larger than it is.
+fn draw_picture(p: &egui::Painter, tex: &egui::TextureHandle, room: Rect) {
+    let size = tex.size_vec2();
+    let scale = (room.width() / size.x).min(room.height() / size.y).min(1.0);
+    p.image(
+        tex.id(),
+        Rect::from_center_size(room.center(), size * scale),
+        Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+        egui::Color32::WHITE,
+    );
+}
+
+/// What the genres' closed drop-down says: those chosen, or `all`.
+fn genres_said(chosen: &BTreeSet<String>, all: &str) -> String {
+    if chosen.is_empty() {
+        return all.to_owned();
+    }
+    chosen.iter().cloned().collect::<Vec<_>>().join(", ")
+}
+
+/// The lines under an entry's name: its genres; its year and rating.
+fn entry_lines(e: &Entry) -> [String; 2] {
+    let end = [e.year.as_str(), e.rating.as_str()];
+    let end: Vec<&str> = end.into_iter().filter(|s| !s.is_empty()).collect();
+    [e.genres.join(", "), end.join("  -  ")]
+}
+
+/// An entry's row, as a screen reader says it.
+fn entry_said(e: &Entry) -> String {
+    let [genres, end] = entry_lines(e);
+    let all = [e.name.clone(), genres, end];
+    let all: Vec<String> = all.into_iter().filter(|s| !s.is_empty()).collect();
+    all.join("  ")
+}
+
+/// An entry's row: its picture (a plain box until it comes), then its name over [`entry_lines`].
+fn draw_entry(
+    p: &egui::Painter,
+    e: &Entry,
+    row: Rect,
+    (ink, soft): (egui::Color32, egui::Color32),
+    tex: Option<egui::TextureHandle>,
+) {
+    let colors = crate::theme::colors();
+    let high = row.height() - 6.0;
+    let room = Rect::from_min_size(
+        row.min + egui::vec2(6.0, 3.0),
+        egui::vec2((high * 2.0 / 3.0).round(), high),
+    );
+    match &tex {
+        Some(tex) => draw_picture(p, tex, room),
+        None => {
+            p.rect_filled(room, 0.0, colors.window);
+            let line = Stroke::new(1.0, colors.list_frame);
+            p.rect_stroke(room, 0.0, line, egui::StrokeKind::Inside);
+        }
+    }
+    let x = room.right() + 10.0;
+    let [genres, end] = entry_lines(e);
+    let all = [
+        (e.name.as_str(), winui::tahoma_bold(), ink),
+        (&genres, winui::tahoma(), soft),
+        (&end, winui::tahoma(), soft),
+    ];
+    let all: Vec<_> = all.into_iter().filter(|(s, ..)| !s.is_empty()).collect();
+    let mut y = row.center().y - 9.0 * (all.len() as f32 - 1.0);
+    for (s, font, ink) in all {
+        let s = winui::ellipsize(p, &font, s, row.right() - x - 8.0);
+        p.text(egui::pos2(x, y), Align2::LEFT_CENTER, s, font, ink);
+        y += 18.0;
     }
 }
 
@@ -1908,14 +2202,66 @@ fn rows_in(
     place: &mut Place,
     empty: &str,
 ) -> bool {
+    list_in(
+        ui,
+        area,
+        id,
+        (rows.len(), ROW_H),
+        place,
+        empty,
+        |i| format!("{}  {}", rows[i].0, rows[i].1),
+        |p, i, row, (ink, soft)| {
+            let (name, more) = &rows[i];
+            let font = FontId::proportional(12.0);
+            let y = row.center().y;
+            let more = winui::ellipsize(p, &font, more, area.width() * 0.5);
+            let end = p.text(
+                egui::pos2(row.right() - 6.0, y),
+                Align2::RIGHT_CENTER,
+                more,
+                font.clone(),
+                soft,
+            );
+            let room = end.left() - row.left() - 18.0;
+            let name = winui::ellipsize(p, &font, name, room);
+            p.text(
+                egui::pos2(row.left() + 6.0, y),
+                Align2::LEFT_CENTER,
+                name,
+                font,
+                ink,
+            );
+        },
+    )
+}
+
+/// The same of `len` rows as high as `row_h`, each said by `said` and drawn by `draw` with the
+/// inks of its text and of what is beside it.
+#[allow(clippy::too_many_arguments)]
+fn list_in(
+    ui: &mut Ui,
+    area: Rect,
+    id: &str,
+    (len, row_h): (usize, f32),
+    place: &mut Place,
+    empty: &str,
+    said: impl Fn(usize) -> String,
+    mut draw: impl FnMut(&egui::Painter, usize, Rect, (egui::Color32, egui::Color32)),
+) -> bool {
     let colors = *crate::theme::colors();
     let p = ui.painter().clone();
     p.rect_filled(area, 0.0, colors.list);
-    let fit = (area.height() / ROW_H) as usize;
-    let last = rows.len().saturating_sub(fit);
+    // Rows that fill the area to a hair fit in it.
+    let fit = (area.height() / row_h + 0.01) as usize;
+    let last = len.saturating_sub(fit);
     if ui.rect_contains_pointer(area) {
-        let by = (ui.input(|i| i.smooth_scroll_delta.y) / ROW_H) as i64;
-        place.first = (place.first as i64 - by).max(0) as usize;
+        // What doesn't make a row yet counts with the wheel's next move.
+        let kept = egui::Id::unique((id, "wheel"));
+        let moved = ui.input(|i| i.smooth_scroll_delta.y);
+        let moved = moved + ui.data(|d| d.get_temp::<f32>(kept)).unwrap_or(0.0);
+        let by = (moved / row_h).trunc();
+        ui.data_mut(|d| d.insert_temp(kept, moved - by * row_h));
+        place.first = (place.first as i64 - by as i64).max(0) as usize;
     }
     place.first = place.first.min(last);
     let bar = if last > 0 {
@@ -1924,11 +2270,10 @@ fn rows_in(
         0.0
     };
     let mut opened = false;
-    for (k, (name, more)) in rows.iter().skip(place.first).take(fit).enumerate() {
-        let i = place.first + k;
+    for i in place.first..len.min(place.first + fit) {
         let row = Rect::from_min_size(
-            egui::pos2(area.left(), area.top() + k as f32 * ROW_H),
-            egui::vec2(area.width() - bar, ROW_H),
+            egui::pos2(area.left(), area.top() + (i - place.first) as f32 * row_h),
+            egui::vec2(area.width() - bar, row_h),
         );
         let resp = ui.interact(row, egui::Id::unique((id, i)), Sense::click());
         if resp.clicked() || resp.double_clicked() {
@@ -1936,39 +2281,26 @@ fn rows_in(
         }
         opened |= resp.double_clicked();
         let chosen = place.chosen == Some(i);
-        let said = format!("{name}  {more}");
-        winui::expose(&resp, egui::Role::ListBoxOption, &said, true, Some(chosen));
+        winui::expose(
+            &resp,
+            egui::Role::ListBoxOption,
+            &said(i),
+            true,
+            Some(chosen),
+        );
         if chosen {
             p.rect_filled(row, 0.0, colors.selection);
         } else if resp.hovered() {
             p.rect_filled(row, 0.0, colors.selection_inactive);
         }
-        let (ink, soft) = if chosen {
+        let inks = if chosen {
             (colors.selection_text, colors.selection_muted)
         } else {
             (colors.text, colors.muted)
         };
-        let font = FontId::proportional(12.0);
-        let y = row.center().y;
-        let more = winui::ellipsize(&p, &font, more, area.width() * 0.5);
-        let end = p.text(
-            egui::pos2(row.right() - 6.0, y),
-            Align2::RIGHT_CENTER,
-            more,
-            font.clone(),
-            soft,
-        );
-        let room = end.left() - row.left() - 18.0;
-        let name = winui::ellipsize(&p, &font, name, room);
-        p.text(
-            egui::pos2(row.left() + 6.0, y),
-            Align2::LEFT_CENTER,
-            name,
-            font,
-            ink,
-        );
+        draw(&p, i, row, inks);
     }
-    if rows.is_empty() {
+    if len == 0 {
         p.text(
             area.center(),
             Align2::CENTER_CENTER,
@@ -1990,7 +2322,7 @@ fn rows_in(
         );
         let mut pos = place.first as f32;
         let id = egui::Id::unique((id, "bar"));
-        let (n, page) = (rows.len() as f32, fit as f32);
+        let (n, page) = (len as f32, fit as f32);
         if crate::scrollbar::bar(ui, id, track, true, n, page, 1.0, &mut pos) {
             place.first = (pos.round().max(0.0) as usize).min(last);
             ui.ctx().request_repaint();
@@ -2110,7 +2442,14 @@ mod tests {
         let ids: Vec<&str> = b.entries.iter().map(|e| e.id.as_str()).collect();
         assert_eq!(ids, ["tt1", "tt2"], "each once, in the list's order");
 
+        // What the search left out of the two is asked for beside it.
+        assert_eq!(answer(&mut w, "/meta/movie/tt", Err("none")), 2);
+        assert!(w.note.is_empty());
+
         // No addon says more of it: straight on to its streams.
+        let View::Browse(b) = &mut w.view else {
+            panic!()
+        };
         b.place.chosen = Some(0);
         w.ask_videos();
         assert_eq!(w.asks.len(), 4, "three for streams, one for subtitles");
@@ -2133,6 +2472,338 @@ mod tests {
         let names: Vec<&str> = streams(&w).list.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(names, ["1080p zero", "1080p two"]);
         assert!(w.note.contains("A1: no answer in time"));
+    }
+
+    fn browse(w: &mut AddonsWindow) -> &mut Browse {
+        let View::Browse(b) = &mut w.view else {
+            panic!()
+        };
+        b
+    }
+
+    fn ids(w: &mut AddonsWindow) -> Vec<String> {
+        browse(w).entries.iter().map(|e| e.id.clone()).collect()
+    }
+
+    fn asked(w: &AddonsWindow) -> Vec<&str> {
+        w.asks.iter().map(|a| a.url.as_str()).collect()
+    }
+
+    /// Addons with a searchable catalogue each, of these genres (JSON), at `https://g0.example`, ….
+    fn with_genres(genres: &[&str]) -> AddonsWindow {
+        let mut w = empty();
+        for (n, g) in genres.iter().enumerate() {
+            let m = format!(
+                r#"{{"name":"G{n}","resources":["catalog"],"types":["movie"],"catalogs":[
+                {{"type":"movie","id":"new","extra":[{{"name":"genre","isRequired":true,"options":["2026","2025"]}}]}},
+                {{"type":"movie","id":"top","extra":[{{"name":"search"}},{{"name":"skip"}},{{"name":"genre","options":{g}}}]}}]}}"#
+            );
+            let a = addons::read(&format!("https://g{n}.example"), &m).unwrap();
+            w.addons.push(a);
+        }
+        w
+    }
+
+    const FILMS: &str = r#"{"metas":[{"id":"x1","type":"movie","name":"One","genres":["War"]},
+        {"id":"x2","type":"movie","name":"Two","genres":["Drama","action"]}]}"#;
+
+    /// Every addon's genres are one list (a year is none), and one is browsed without a search,
+    /// asked of the addons that have it, page after page.
+    #[test]
+    fn a_genre_of_every_addon_is_browsed_without_a_search() {
+        let mut w = with_genres(&[r#"["War","Action"]"#, r#"["action","Sci-Fi"]"#]);
+        w.open_all();
+        assert_eq!(
+            browse(&mut w).addon.catalogs[0].genres,
+            ["Action", "Sci-Fi", "War"]
+        );
+        assert!(
+            w.asks.is_empty() && !w.note.is_empty(),
+            "nothing chosen yet"
+        );
+        w.told("genre=Action");
+        assert!(w.note.is_empty());
+        // Each by its own name for it.
+        assert_eq!(
+            asked(&w),
+            [
+                "https://g0.example/catalog/movie/top/genre=Action.json",
+                "https://g1.example/catalog/movie/top/genre=action.json"
+            ]
+        );
+        answer(&mut w, "g0.", Ok(FILMS));
+        answer(&mut w, "g1.", Ok(r#"{"metas":[]}"#));
+        // As the addon gave them, whatever genres it writes beside them.
+        assert_eq!(ids(&mut w), ["x1", "x2"]);
+        assert!(!browse(&mut w).end, "one had something new");
+        w.ask_entries(true);
+        assert_eq!(
+            asked(&w),
+            [
+                "https://g0.example/catalog/movie/top/genre=Action&skip=2.json",
+                "https://g1.example/catalog/movie/top/genre=action.json"
+            ]
+        );
+        answer(&mut w, "g0.", Ok(FILMS));
+        answer(&mut w, "g1.", Ok(r#"{"metas":[]}"#));
+        assert!(ids(&mut w).len() == 2 && browse(&mut w).end);
+        w.told("genre=War");
+        assert_eq!(
+            asked(&w),
+            ["https://g0.example/catalog/movie/top/genre=War.json"]
+        );
+    }
+
+    /// With only addons of streams, the genres are the titles' own catalogue's.
+    #[test]
+    fn genres_are_there_without_a_catalogue_addon() {
+        let m = r#"{"name":"S","resources":["stream"],"types":["movie","series"],"catalogs":[]}"#;
+        let mut w = empty();
+        w.addons.push(addons::read("https://s.example", m).unwrap());
+        w.open_all();
+        let c = &browse(&mut w).addon.catalogs;
+        let has = |n: usize, g: &str| c[n].genres.iter().any(|x| x == g);
+        assert!(has(0, "Sci-Fi") && has(1, "Sci-Fi"));
+        assert!(!has(0, "Talk-Show") && has(1, "Talk-Show"));
+        w.told("genre=Sci-Fi");
+        let at = format!("{}/catalog/movie/top/genre=Sci-Fi.json", addons::TITLES);
+        assert_eq!(asked(&w), [at]);
+    }
+
+    /// A genre chosen over a search's results leaves those of it, asking nothing again. Genres a
+    /// search leaves out are asked for, title by title, and nobody waits for them.
+    #[test]
+    fn a_genre_filters_the_results_of_a_search() {
+        let mut w = with_genres(&[r#"["War","Action"]"#]);
+        w.told("search=film");
+        assert_eq!(
+            asked(&w),
+            ["https://g0.example/catalog/movie/top/search=film.json"]
+        );
+        answer(&mut w, "g0.", Ok(FILMS));
+        browse(&mut w).place.chosen = Some(1);
+        w.told("genre=Action");
+        assert_eq!(ids(&mut w), ["x2"]);
+        assert_eq!(browse(&mut w).place.chosen, Some(0), "the same film");
+        w.told("genre=");
+        assert_eq!(ids(&mut w), ["x1", "x2"]);
+        assert!(w.asks.is_empty());
+
+        w.told("search=other");
+        let bare = r#"{"metas":[{"id":"tt1","type":"movie","name":"A"},{"id":"tt2","type":"movie","name":"B"}]}"#;
+        answer(&mut w, "g0.", Ok(bare));
+        assert!(w.waiting == 0 && w.asks.len() == 2);
+        w.told("genre=War");
+        assert!(ids(&mut w).is_empty() && w.note.is_empty());
+        let more = r#"{"meta":{"id":"tt2","genres":["War"],"imdbRating":"7.8"}}"#;
+        assert_eq!(answer(&mut w, "/meta/movie/tt2.json", Ok(more)), 1);
+        assert_eq!(answer(&mut w, "/meta/movie/tt1.json", Err("no answer")), 1);
+        assert_eq!(ids(&mut w), ["tt2"]);
+        assert_eq!(browse(&mut w).entries[0].rating, "IMDb 7.8");
+        assert!(w.note.is_empty() && w.asks.is_empty(), "asked once");
+    }
+
+    /// Several genres: an addon is asked for each, and what is listed is of them all; the
+    /// drop-down's first row is every genre again.
+    #[test]
+    fn several_genres_are_chosen_at_once() {
+        let mut w = with_genres(&[r#"["Action","Drama","War"]"#]);
+        w.open_all();
+        let at = |g: &str| format!("https://g0.example/catalog/movie/top/genre={g}.json");
+        let all = |b: &Browse| genres_said(&b.genres, "All genres");
+        assert_eq!(all(browse(&mut w)), "All genres");
+        assert!(browse(&mut w).press_genre(3));
+        w.ask_entries(false);
+        assert_eq!(asked(&w), [at("War")]);
+        assert_eq!(all(browse(&mut w)), "War");
+        w.asks.clear();
+        assert!(browse(&mut w).press_genre(1));
+        w.ask_entries(false);
+        assert_eq!(asked(&w), [at("Action"), at("War")]);
+        assert_eq!(all(browse(&mut w)), "Action, War");
+        // x3 came for both, though it names one; x4 names none.
+        let action = r#"{"metas":[{"id":"x1","type":"movie","name":"1","genres":["Action"]},
+            {"id":"x2","type":"movie","name":"2","genres":["war","Action"]},
+            {"id":"x3","type":"movie","name":"3","genres":["Action"]},
+            {"id":"x4","type":"movie","name":"4"}]}"#;
+        let war = r#"{"metas":[{"id":"x3","type":"movie","name":"3","genres":["Action"]},
+            {"id":"x5","type":"movie","name":"5","genres":["War"]}]}"#;
+        answer(&mut w, "Action", Ok(action));
+        assert_eq!(ids(&mut w), ["x2", "x4"]);
+        answer(&mut w, "War", Ok(war));
+        assert_eq!(ids(&mut w), ["x2", "x3", "x4"]);
+        // The next page of each goes on from its own.
+        w.ask_entries(true);
+        assert_eq!(asked(&w), [at("Action&skip=4"), at("War&skip=2")]);
+        w.asks.clear();
+        assert!(browse(&mut w).press_genre(1) && browse(&mut w).press_genre(0));
+        assert!(browse(&mut w).genres.is_empty());
+        w.ask_entries(false);
+        assert!(w.asks.is_empty() && ids(&mut w).is_empty() && !w.note.is_empty());
+    }
+
+    /// Every one chosen leaves a search's results; none, and all are back.
+    #[test]
+    fn several_genres_filter_the_results_of_a_search() {
+        let mut w = with_genres(&[r#"["Action","Drama","War"]"#]);
+        w.told("search=film");
+        answer(&mut w, "g0.", Ok(FILMS));
+        let b = browse(&mut w);
+        assert!(!b.press_genre(1) && !b.press_genre(2));
+        assert_eq!(ids(&mut w), ["x2"], "Drama and action");
+        assert!(!browse(&mut w).press_genre(3));
+        assert!(ids(&mut w).is_empty(), "nothing is of all three");
+        assert!(!browse(&mut w).press_genre(0));
+        assert_eq!(ids(&mut w), ["x1", "x2"]);
+        assert!(w.asks.is_empty());
+        // Chosen before the search: it asks for the words alone.
+        browse(&mut w).press_genre(3);
+        browse(&mut w).search = "other".into();
+        w.ask_entries(false);
+        assert_eq!(
+            asked(&w),
+            ["https://g0.example/catalog/movie/top/search=other.json"]
+        );
+        answer(&mut w, "g0.", Ok(FILMS));
+        assert_eq!(ids(&mut w), ["x1"]);
+    }
+
+    /// The genres' list stays open while they are ticked, by the keys here, and Escape closes it
+    /// and not the window.
+    #[test]
+    fn the_genres_list_stays_open_as_they_are_ticked() {
+        let mut w = with_genres(&[r#"["Action","Drama","War"]"#]);
+        w.open_all();
+        let ctx = egui::Context::default();
+        let mut t = 0.0;
+        let mut frame = |w: &mut AddonsWindow, key: Option<(egui::Key, egui::Modifiers)>| {
+            t += 0.1;
+            let input = egui::RawInput {
+                time: Some(t),
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(W, H))),
+                events: key
+                    .map(|(key, modifiers)| egui::Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers,
+                    })
+                    .into_iter()
+                    .collect(),
+                ..Default::default()
+            };
+            let mut escape = false;
+            let mut out = ctx.run_ui(input, |ui| {
+                let _ = w.show_entries(ui, Pos2::ZERO);
+                escape = winui::escape_pressed(ui);
+            });
+            out.textures_delta.clear();
+            escape
+        };
+        let none = egui::Modifiers::NONE;
+        frame(&mut w, None);
+        // The catalogue, then the genres.
+        frame(&mut w, Some((egui::Key::Tab, none)));
+        frame(&mut w, Some((egui::Key::Tab, none)));
+        frame(&mut w, Some((egui::Key::F4, none)));
+        for key in [egui::Key::ArrowDown, egui::Key::Space] {
+            frame(&mut w, Some((key, none)));
+        }
+        let chosen = |w: &mut AddonsWindow| genres_said(&browse(w).genres, "");
+        assert_eq!(chosen(&mut w), "Action");
+        for key in [egui::Key::ArrowDown, egui::Key::ArrowDown, egui::Key::Enter] {
+            frame(&mut w, Some((key, none)));
+        }
+        assert_eq!(chosen(&mut w), "Action, War");
+        assert!(
+            !frame(&mut w, Some((egui::Key::Escape, none))),
+            "the list's"
+        );
+        frame(&mut w, None);
+        assert!(
+            frame(&mut w, Some((egui::Key::Escape, none))),
+            "the window's"
+        );
+    }
+
+    #[test]
+    fn a_row_says_genres_year_and_rating() {
+        let all = addons::entries(
+            r#"{"metas":[{"id":"1","type":"movie","name":"A","releaseInfo":"1999","genres":["Action","Sci-Fi"],"imdbRating":"7.8"},
+            {"id":"2","type":"movie","name":"B","imdbRating":"5"},{"id":"3","type":"movie","name":"C"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            entry_lines(&all[0]),
+            ["Action, Sci-Fi", "1999  -  IMDb 7.8"]
+        );
+        assert_eq!(entry_said(&all[0]), "A  Action, Sci-Fi  1999  -  IMDb 7.8");
+        assert_eq!(
+            (entry_said(&all[1]), entry_said(&all[2])),
+            ("B  IMDb 5".into(), "C".into())
+        );
+    }
+
+    /// The rows shown, and no others, ask for their pictures, once each; the wheel moves them.
+    #[test]
+    fn rows_shown_ask_for_their_pictures() {
+        let mut w = with_genres(&[r#"["War"]"#]);
+        w.told("genre=War");
+        w.told("search=");
+        w.told("genre=War");
+        let films: Vec<String> = (0..20)
+            .map(|n| {
+                format!(r#"{{"id":"x{n}","type":"movie","name":"{n}","poster":"https://p.example/{n}.jpg"}}"#)
+            })
+            .collect();
+        answer(
+            &mut w,
+            "g0.",
+            Ok(&format!(r#"{{"metas":[{}]}}"#, films.join(","))),
+        );
+        w.asks.clear();
+        let ctx = egui::Context::default();
+        let frame = |w: &mut AddonsWindow, t: f64, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                time: Some(t),
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(W, H))),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                let _ = w.show_entries(ui, Pos2::ZERO);
+            });
+            out.textures_delta.clear();
+        };
+        frame(&mut w, 0.0, vec![]);
+        frame(
+            &mut w,
+            0.1,
+            vec![egui::Event::PointerMoved(egui::pos2(100.0, 200.0))],
+        );
+        assert_eq!(asked(&w).len(), 6);
+        assert_eq!(asked(&w)[5], "https://p.example/5.jpg");
+        let url = "https://p.example/0.jpg".to_owned();
+        w.picture_came(
+            url.clone(),
+            Ok(egui::ColorImage::filled([2, 3], egui::Color32::RED)),
+        );
+        frame(&mut w, 0.15, vec![]);
+        assert!(matches!(w.pictures[&url], Picture::Shown(_)));
+        let wheel = egui::Event::MouseWheel {
+            source: egui::MouseWheelSource::Unknown,
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, -2.0 * ENTRY_H - 4.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&mut w, 0.2, vec![wheel]);
+        for n in 0..60 {
+            frame(&mut w, 0.22 + 0.016 * f64::from(n), vec![]);
+        }
+        assert_eq!(browse(&mut w).place.first, 2);
+        assert_eq!(asked(&w).len(), 8);
     }
 
     /// Subtitles are asked for again by the stream's own file, and those named like it lead.

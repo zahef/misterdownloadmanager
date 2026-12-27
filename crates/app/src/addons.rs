@@ -125,8 +125,24 @@ pub struct Entry {
     pub kind: String,
     pub name: String,
     pub year: String,
+    pub genres: Vec<String>,
+    /// "IMDb 7.8", or empty.
+    pub rating: String,
     pub about: String,
     pub picture: Option<String>,
+}
+
+impl Entry {
+    /// Its year, genres and rating on a line, then its description.
+    pub fn said(&self) -> String {
+        let genres = self.genres.join(", ");
+        lines([&self.year, &genres, &self.rating], &self.about)
+    }
+
+    /// Whether it is of `genre`, however an addon writes it.
+    pub fn is_of(&self, genre: &str) -> bool {
+        self.genres.iter().any(|g| g.eq_ignore_ascii_case(genre))
+    }
 }
 
 /// A video of an entry.
@@ -651,16 +667,58 @@ pub fn entries(body: &str) -> Result<Vec<Entry>, String> {
     let v = json(body)?;
     Ok(list(&v, "metas")
         .iter()
-        .map(|m| Entry {
-            id: text(m, "id"),
-            kind: text(m, "type"),
-            name: text(m, "name"),
-            year: text(m, "releaseInfo"),
-            about: text(m, "description"),
-            picture: web(text(m, "poster")),
-        })
+        .map(entry)
         .filter(|e| !e.id.is_empty() && !e.kind.is_empty() && !e.name.is_empty())
         .collect())
+}
+
+/// The entry an addon's page of it is about: a search often lists it without genres or rating.
+pub fn entry_of(body: &str) -> Result<Entry, String> {
+    Ok(entry(json(body)?.get("meta").unwrap_or(&Value::Null)))
+}
+
+fn entry(m: &Value) -> Entry {
+    Entry {
+        id: text(m, "id"),
+        kind: text(m, "type"),
+        name: text(m, "name"),
+        year: text(m, "releaseInfo"),
+        genres: genres(m),
+        rating: rating(m),
+        about: text(m, "description"),
+        picture: web(text(m, "poster")),
+    }
+}
+
+/// `"genres":["Action","Drama"]`, `genre` in its place, or either as `"Action, Drama"`.
+fn genres(m: &Value) -> Vec<String> {
+    let of = |key: &str| {
+        let mut all = strings(list(m, key));
+        if all.is_empty() {
+            all = text(m, key).split(',').map(str::to_owned).collect();
+        }
+        let all = all.iter().map(|g| g.trim().to_owned());
+        all.filter(|g| !g.is_empty()).collect::<Vec<_>>()
+    };
+    Some(of("genres"))
+        .filter(|g| !g.is_empty())
+        .unwrap_or_else(|| of("genre"))
+}
+
+fn rating(m: &Value) -> String {
+    match text(m, "imdbRating") {
+        r if r.is_empty() => r,
+        r => format!("IMDb {r}"),
+    }
+}
+
+/// `facts` on a line, those there are, then `about`.
+fn lines<const N: usize>(facts: [&str; N], about: &str) -> String {
+    let some = |all: &[&str], by: &str| {
+        let all: Vec<&str> = all.iter().copied().filter(|s| !s.is_empty()).collect();
+        all.join(by)
+    };
+    some(&[some(&facts, " - ").as_str(), about], "\n")
 }
 
 pub fn youtube(id: &str) -> Option<String> {
@@ -768,25 +826,15 @@ fn video(x: &Value, base: &str, from: &str, entry: &Entry) -> Video {
 
 /// When it came out, how long it is, its genres and its rating on a line, then its description.
 fn about(m: &Value) -> String {
-    let genres = [list(m, "genres"), list(m, "genre")];
-    let genres = genres.iter().find(|g| !g.is_empty()).copied();
-    let rating = text(m, "imdbRating");
-    let facts = [
-        text(m, "releaseInfo"),
-        text(m, "runtime"),
-        strings(genres.unwrap_or_default()).join(", "),
-        if rating.is_empty() {
-            rating
-        } else {
-            format!("IMDb {rating}")
-        },
-    ];
-    let facts: Vec<&str> = facts.iter().map(String::as_str).collect();
-    let facts: Vec<&str> = facts.into_iter().filter(|f| !f.is_empty()).collect();
-    let said = [facts.join(" - "), text(m, "description")];
-    let said: Vec<&str> = said.iter().map(String::as_str).collect();
-    let said: Vec<&str> = said.into_iter().filter(|s| !s.is_empty()).collect();
-    said.join("\n")
+    lines(
+        [
+            &text(m, "releaseInfo"),
+            &text(m, "runtime"),
+            &genres(m).join(", "),
+            &rating(m),
+        ],
+        &text(m, "description"),
+    )
 }
 
 pub fn subtitles(body: &str, base: &str) -> Result<Vec<Subtitle>, String> {
@@ -1287,9 +1335,36 @@ mod tests {
             kind: kind.into(),
             name: "N".into(),
             year: "2020".into(),
+            genres: Vec::new(),
+            rating: String::new(),
             about: String::new(),
             picture: None,
         }
+    }
+
+    #[test]
+    fn an_entry_says_its_genres_and_rating() {
+        let all = entries(
+            r#"{"metas":[
+          {"id":"1","type":"movie","name":"A","releaseInfo":"1999","genres":["Action"," Sci-Fi",""],"genre":["X"],"imdbRating":"8.7","description":"Long."},
+          {"id":"2","type":"movie","name":"B","genre":["Drama"],"imdbRating":7.5},
+          {"id":"3","type":"movie","name":"C","genres":[],"genre":"Comedy, Family,"},
+          {"id":"4","type":"movie","name":"D","imdbRating":""}]}"#,
+        )
+        .unwrap();
+        let of = |n: usize| (all[n].genres.join("|"), all[n].rating.as_str());
+        assert_eq!(of(0), ("Action|Sci-Fi".into(), "IMDb 8.7"));
+        assert_eq!(of(1), ("Drama".into(), "IMDb 7.5"));
+        assert_eq!(of(2), ("Comedy|Family".into(), ""));
+        assert_eq!(of(3), (String::new(), ""));
+        assert_eq!(all[0].said(), "1999 - Action, Sci-Fi - IMDb 8.7\nLong.");
+        assert_eq!(
+            (all[1].said(), all[3].said()),
+            ("Drama - IMDb 7.5".into(), String::new())
+        );
+        assert!(all[0].is_of("sci-fi") && !all[0].is_of("Drama"));
+        let one = entry_of(r#"{"meta":{"id":"1","genres":["War"]}}"#).unwrap();
+        assert!(one.is_of("War") && entry_of(r#"{"meta":null}"#).unwrap().id.is_empty());
     }
 
     #[test]

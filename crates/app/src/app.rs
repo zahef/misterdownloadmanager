@@ -5612,8 +5612,8 @@ impl App {
             "torrent-search" => self.run(Cmd::TorrentSearch, None, ctx),
             // Tasks → Addons, by name (off-screen pictures and checks): `addons:add=<link>` as if
             // typed, `addons:accept`, `addons:open=<place in the list>`; then `addons:search=`
-            // (every addon), `addons:choose=<row>`, `addons:play`, `addons:download`,
-            // `addons:subtitle=<n>`, `addons:look`.
+            // (every addon), `addons:genre=<name>,<name>`, `addons:choose=<row>`, `addons:play`,
+            // `addons:download`, `addons:subtitle=<n>`, `addons:look`.
             "addons" => {
                 self.run(Cmd::Addons, None, ctx);
                 if let Some(w) = &mut self.addons_dlg {

@@ -6855,6 +6855,8 @@ pub enum ItemIcon {
     Shell(crate::chrome::IconKey),
     /// A browser's own logo (browsericons.rs).
     Browser(crate::browsericons::Browser),
+    /// A check box, ticked or not: a list several of whose items are chosen ([`combo_checks`]).
+    Check(bool),
 }
 
 /// Draws `icon` in the screen rect `rc` ([`MARK`] points square) on whole pixels; `ink` colours a
@@ -6869,6 +6871,10 @@ pub fn item_icon(ui: &Ui, p: &Painter, icon: &ItemIcon, rc: Rect, ink: Color32, 
     match icon {
         ItemIcon::Shell(key) => crate::chrome::ShellIcons::paint_rect(ui, &p, key, rc),
         ItemIcon::Browser(b) => crate::browsericons::paint(ui, &p, *b, rc, ink),
+        ItemIcon::Check(on) => {
+            let rc = Rect::from_min_size(rc.min + vec2(1.0, 1.0), vec2(13.0, 13.0));
+            check_box_glyph(&p, rc, *on, State::Normal);
+        }
     }
 }
 
@@ -8524,6 +8530,107 @@ pub fn menu_button(ui: &mut Ui, rc: Rect, label: &str, items: &[&str], id: &str)
     }
     ui.data_mut(|d| d.insert_temp(key, open));
     chosen
+}
+
+/// A drop-down any number of whose `items` are ticked (each with whether it is): its first row,
+/// `all`, is ticked when none is, and `face` is what the closed box says. The list stays open as
+/// they are ticked, until Escape or a press elsewhere. Returns the row pressed this frame, `all`
+/// being 0. The texts are shown as they are.
+pub fn combo_checks(
+    ui: &mut Ui,
+    rc: Rect,
+    face: &str,
+    all: &str,
+    items: &[(&str, bool)],
+    enabled: bool,
+    id: &str,
+) -> Option<usize> {
+    let key = widget_id(ui, ("combo-checks", id));
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let resp = ui.interact(rc, key.with("button"), sense);
+    pass_focus_on(ui, &resp, enabled);
+    let resp = opener_click(ui, resp);
+    focus_on_press(&resp);
+    let mut open = ui.data(|d| d.get_temp::<bool>(key).unwrap_or(false)) && enabled;
+    if enabled && take_open_for_shot(id) {
+        open = true;
+    }
+    let popup_id = format!("combo-checks-{}", key.short_debug_format());
+    // Enter on a closed one is the window's default button's.
+    let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+    if resp.clicked() && !enter {
+        open = !open;
+    }
+    if resp.has_focus() && enabled && !open {
+        let opener = ui.input_mut(|i| {
+            i.consume_key(egui::Modifiers::ALT, egui::Key::ArrowDown)
+                || i.consume_key(egui::Modifiers::NONE, egui::Key::F4)
+        });
+        if opener {
+            open = true;
+            crate::chrome::start_at(ui.ctx(), &popup_id, 0);
+        }
+    }
+    let p = ui.painter().clone();
+    dropdown_frame_light(&p, rc, State::of(&resp, enabled).open_if(open));
+    let color = if enabled {
+        LIGHT_TEXT()
+    } else {
+        LIGHT_DISABLED()
+    };
+    expose_value(&resp, egui::Role::ComboBox, face, enabled);
+    let label = ellipsize(&p, &tahoma(), face, rc.width() - 5.0 - 19.0);
+    let at = lead(rc) + FACE_LEAD * fwd();
+    let drawn = text_start(&p, tahoma(), at, rc.top() + 13.0, &label, color);
+    if label != face && !open {
+        full_on_hover(ui, drawn, ("combo-checks-label", id), face);
+    }
+    let chevron_x = if rtl() {
+        rc.left() + 5.0
+    } else {
+        rc.right() - 13.0
+    };
+    chevron_light(&p, pos2(chevron_x, rc.top() + 8.0), enabled);
+    show_focus(ui, &resp, rc.shrink(3.0));
+    let mut pressed = None;
+    if open {
+        use crate::chrome::{MenuEntry, PopupResult, label as menu_label};
+        let none = items.iter().all(|(_, on)| !on);
+        let rows = std::iter::once((all, none)).chain(items.iter().copied());
+        let on: Vec<bool> = rows.clone().map(|(_, on)| on).collect();
+        let entries: Vec<MenuEntry<usize>> = rows
+            .enumerate()
+            .map(|(i, (s, on))| MenuEntry::Item(menu_label(&s.replace('&', "&&")), i, true, on))
+            .collect();
+        let by_key =
+            ui.input(|i| i.key_pressed(egui::Key::Enter) || i.key_pressed(egui::Key::Space));
+        let icon = |i: &usize| Some(ItemIcon::Check(on[*i]));
+        match crate::chrome::popup_list(ui.ctx(), &popup_id, rc, &entries, &icon) {
+            PopupResult::Chosen(i) => {
+                pressed = Some(i);
+                // The keys go on from the row they ticked.
+                if by_key {
+                    crate::chrome::start_at(ui.ctx(), &popup_id, i);
+                }
+                ui.ctx().request_repaint();
+            }
+            PopupResult::Dismissed => {
+                open = false;
+                resp.request_focus();
+            }
+            PopupResult::Open | PopupResult::Neighbor(_) => {}
+        }
+        // The keys went to the list: the window's default button doesn't take Enter too, nor its
+        // Close Escape.
+        take_key(ui, egui::Key::Enter);
+        take_key(ui, egui::Key::Escape);
+    }
+    ui.data_mut(|d| d.insert_temp(key, open));
+    pressed
 }
 
 /// A [`menu_button`]'s width for `label` in this language: its text, its chevron and their
