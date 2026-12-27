@@ -5542,6 +5542,8 @@ impl App {
                 .refresh(&self.rt, self.settings.public_trackers_list());
             self.public_list_to_torrents();
         }
+        self.torrent_host
+            .set_lookup_trackers(self.lookup_trackers());
         // Sharing, paused for a metered connection, or waiting for "Keep sharing?": the
         // session holds them.
         let sharing = (self.settings.shares_finished()
@@ -5563,6 +5565,7 @@ impl App {
             });
         let busy = sharing
             || checking
+            || self.torrent_host.looking_up()
             || self.torrent_dlg.is_some()
             || self
                 .items
@@ -11447,6 +11450,7 @@ impl App {
                 dir: None,
                 group: None,
                 tell: true,
+                film: None,
                 aria2: None,
             });
             return;
@@ -12399,6 +12403,7 @@ impl App {
                     dir: None,
                     group: None,
                     tell: true,
+                    film: Some(hash.clone()),
                     aria2: None,
                 });
             }
@@ -12417,7 +12422,8 @@ impl App {
                 .find(|i| i.torrent.as_ref().is_some_and(|t| t.hash == hash));
             let Some(i) = item else {
                 // Its files are being looked up; not added after all, MDM has said why.
-                if !self.remote_torrents.is_empty() {
+                let looked = |l: &crate::remote::Lookup| l.film.as_ref() == Some(&hash);
+                if self.remote_torrents.iter().any(looked) {
                     said.push((
                         hash.clone(),
                         crate::i18n::t("Looking for peers...").to_owned(),
@@ -12503,10 +12509,8 @@ impl App {
                         mdm_torrent::Source::File(crate::torrents::fetch_torrent(remote).await?)
                     }
                 };
-                let t = host.session(known).await?;
-                t.metadata(&src, std::time::Duration::from_secs(180), None)
+                host.look_up(known, &src, std::time::Duration::from_secs(180), None)
                     .await
-                    .map_err(|e| crate::errors::torrent(&e))
             }
             .await;
             out.lock().unwrap().push(RssEvent::Looked {
@@ -12664,6 +12668,20 @@ impl App {
                 ],
             ));
         }
+    }
+
+    /// The trackers a public torrent gets when it is added (the user's own, and the public list
+    /// while its switch is on), for a magnet's look-up to ask as well.
+    fn lookup_trackers(&self) -> Vec<String> {
+        let mut list = self.settings.torrent_extra_trackers.clone();
+        if self.settings.torrent_public_trackers
+            && let Some((_, public)) = self
+                .public_trackers
+                .current(self.settings.public_trackers_list())
+        {
+            list.extend(public);
+        }
+        list
     }
 
     /// The public tracker list (#1776) added to every torrent in the list that hasn't got this
@@ -13597,6 +13615,7 @@ impl App {
                 dir: None,
                 group: None,
                 tell: false,
+                film: None,
                 aria2: None,
             });
             return line(&AddAnswer {
@@ -13664,13 +13683,9 @@ impl App {
             self.session_hashes(),
         );
         self.rt.spawn(async move {
-            let res = match host.session(known).await {
-                Ok(t) => t
-                    .metadata(&source, crate::torrentdlg::METADATA_WAIT, None)
-                    .await
-                    .map_err(|e| crate::errors::torrent(&e)),
-                Err(e) => Err(e),
-            };
+            let res = host
+                .look_up(known, &source, crate::torrentdlg::METADATA_WAIT, None)
+                .await;
             *out.lock().unwrap() = Some(res);
         });
         slot
@@ -14019,6 +14034,7 @@ impl App {
                 dir,
                 group,
                 tell,
+                film,
                 aria2,
                 ..
             } = l;
@@ -14035,7 +14051,11 @@ impl App {
                     tracing::warn!("remote control: a torrent could not be read: {e}");
                     if tell {
                         self.notice = Some((
-                            crate::i18n::mark("Link grabber"),
+                            if film.is_some() {
+                                crate::i18n::mark("Addons")
+                            } else {
+                                crate::i18n::mark("Link grabber")
+                            },
                             crate::i18n::fmt(
                                 // i18n: Link grabber added a magnet link whose torrent could not be found; {error} says why
                                 crate::i18n::t(
@@ -20319,11 +20339,9 @@ impl App {
             self.rt.spawn(async move {
                 let res = async {
                     let bytes = mdm_torrent::read_file(&path).map_err(|e| e.to_string())?;
-                    let t = host.session(known).await?;
                     let src = mdm_torrent::Source::File(bytes);
-                    t.metadata(&src, std::time::Duration::from_secs(60), None)
+                    host.look_up(known, &src, std::time::Duration::from_secs(60), None)
                         .await
-                        .map_err(|e| crate::errors::torrent(&e))
                 }
                 .await;
                 out.lock().unwrap().push((path, res));
@@ -20910,6 +20928,7 @@ impl App {
                 dir,
                 group,
                 tell: true,
+                film: None,
                 aria2: None,
             });
         }
@@ -34321,6 +34340,133 @@ mod tracker_remove_tests {
             std::thread::yield_now();
         }
         assert!(film.with_extension("ara.srt").is_file());
+    }
+
+    /// Addons → Play, from the magnet to the player: the session, idle for long and with other
+    /// settings than those wanted now, isn't stopped under the look-up, however late a peer
+    /// answers; then the film downloads in order and opens once. A film that can't be looked up
+    /// is told as Addons, and isn't waited for any more.
+    #[test]
+    fn play_looks_a_film_up_downloads_and_opens_it() {
+        use mdm_torrent::{Config, Torrents, librqbit};
+        let _ = data_dir();
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = app(dir.path());
+        app.items.clear();
+        app.settings.show_progress = false;
+        app.settings.show_complete = false;
+        app.downloads = dir.path().join("downloads");
+        let rt = app.rt.clone();
+        let config = |name: &str| Config {
+            offline: true,
+            dht: false,
+            require_authorization: false,
+            ..Config::new(dir.path().join(name))
+        };
+        // One peer has the film; the way to it (`gate`) opens later.
+        let film = dir.path().join("seed").join("Film.mp4");
+        std::fs::create_dir_all(film.parent().unwrap()).unwrap();
+        std::fs::write(&film, vec![7u8; 200_000]).unwrap();
+        let (open, gate) = tokio::sync::watch::channel(false);
+        let (seeder, hash, peer) = rt.block_on(async {
+            let made = librqbit::create_torrent(
+                &film,
+                librqbit::CreateTorrentOptions {
+                    name: None,
+                    trackers: Vec::new(),
+                    piece_length: Some(16384),
+                },
+                &librqbit::spawn_utils::BlockingSpawner::new(1),
+            )
+            .await
+            .unwrap();
+            let seeder = Torrents::start(config("s1")).await.unwrap();
+            let hash = seeder
+                .add(
+                    &made.as_bytes().unwrap(),
+                    film.parent().unwrap(),
+                    None,
+                    Vec::new(),
+                    false,
+                )
+                .await
+                .unwrap();
+            let to = seeder.listen_addr().unwrap().port();
+            let door = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let peer = door.local_addr().unwrap();
+            tokio::spawn(async move {
+                while let Ok((mut a, _)) = door.accept().await {
+                    let mut gate = gate.clone();
+                    tokio::spawn(async move {
+                        let _ = gate.wait_for(|open| *open).await;
+                        let mut b = tokio::net::TcpStream::connect(("127.0.0.1", to)).await?;
+                        tokio::io::copy_bidirectional(&mut a, &mut b).await
+                    });
+                }
+            });
+            (seeder, hash, peer)
+        });
+        app.torrent_host = crate::torrents::Host::new(Some(Config {
+            lab_peers: vec![peer],
+            // Where the app gives a torrent its files (`prepare_storage`).
+            state_dir: crate::torrents::state_dir().unwrap(),
+            ..config("s2")
+        }));
+        app.torrent_idle_since = Instant::now().checked_sub(Duration::from_secs(120));
+        *dialogs::PREVIEWED.lock().unwrap() = Some(Vec::new());
+        let opened = || dialogs::PREVIEWED.lock().unwrap().clone().unwrap();
+        let until = Instant::now() + Duration::from_secs(60);
+        let wait = || {
+            assert!(Instant::now() < until, "not in a minute");
+            // sleep-ok: a poll interval; the loops wait for the session's own state.
+            std::thread::sleep(Duration::from_millis(20));
+        };
+
+        app.play_film(hash.clone(), &format!("magnet:?xt=urn:btih:{hash}"));
+        while app.torrent_host.get().is_none() {
+            wait();
+        }
+        for _ in 0..3 {
+            app.torrent_tick();
+            assert!(
+                app.torrent_host.get().is_some(),
+                "stopped under the look-up"
+            );
+        }
+        open.send(true).unwrap();
+        let ctx = egui::Context::default();
+        while !app.films.is_empty() {
+            app.poll(&ctx);
+            app.poll_remote_torrents();
+            app.poll_films(&ctx);
+            wait();
+        }
+        assert!(app.notice.is_none(), "{:?}", app.notice);
+        let spec = app.items[0].torrent.as_ref().unwrap();
+        assert!(spec.in_order && spec.hash == hash);
+        assert_eq!(opened(), [crate::torrents::preview_file(spec).unwrap()]);
+        assert!(!app.torrent_host.looking_up());
+
+        for (film, title) in [(None, "Link grabber"), (Some("ab".repeat(20)), "Addons")] {
+            app.films.extend(film.clone());
+            app.remote_torrents.push(crate::remote::Lookup {
+                slot: Arc::new(Mutex::new(Some(Err("nobody".into())))),
+                category: None,
+                queue: None,
+                start: true,
+                from_magnet: true,
+                dir: None,
+                group: None,
+                tell: true,
+                film,
+                aria2: None,
+            });
+            app.poll_remote_torrents();
+            app.poll_films(&ctx);
+            assert_eq!(app.notice.take().unwrap().0, title);
+            assert!(app.films.is_empty());
+        }
+        rt.block_on(seeder.stop());
     }
 
     #[test]

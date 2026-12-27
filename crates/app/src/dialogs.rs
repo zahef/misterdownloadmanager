@@ -8294,11 +8294,19 @@ fn preview_part(part: PathBuf, file: &Path, link: bool) {
     });
 }
 
+/// Tests: the files [`preview_torrent`] would have opened, once there is a list to put them in.
+#[cfg(test)]
+pub static PREVIEWED: std::sync::Mutex<Option<Vec<PathBuf>>> = std::sync::Mutex::new(None);
+
 /// "Preview" of a torrent: its video or sound file (`torrents::preview_file`, from the
 /// torrent's own list) opens with its program. Returns at once.
 pub fn preview_torrent(file: PathBuf) {
     if !previewable_name(&file) {
         return;
+    }
+    #[cfg(test)]
+    if let Some(opened) = PREVIEWED.lock().unwrap().as_mut() {
+        return opened.push(file);
     }
     crate::launch::spawn("preview", move || {
         open_download_now(&file, false);

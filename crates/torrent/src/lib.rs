@@ -872,6 +872,8 @@ impl Lookup {
 pub struct Torrents {
     session: Arc<Session>,
     api: Api,
+    /// Tests: `Config::local_udp_trackers`.
+    local_udp_trackers: bool,
     /// Through a proxy: UDP trackers are dropped (`trackers::allowed`).
     proxied: bool,
     /// A test's session, on loopback ([`Config::offline`]).
@@ -1481,6 +1483,7 @@ impl Torrents {
             api,
             proxied,
             offline: cfg.offline,
+            local_udp_trackers: cfg.local_udp_trackers,
             lab_peers: cfg.lab_peers.clone(),
             session_dir: cfg.state_dir.join("session"),
             checks,
@@ -1517,6 +1520,20 @@ impl Torrents {
         wait: Duration,
         lookup: Option<&Lookup>,
     ) -> Result<Meta, TorrentError> {
+        self.metadata_asking(src, wait, lookup, &[]).await
+    }
+
+    /// [`Self::metadata`], a magnet asking these trackers too (`trackers::for_lookup`). They are
+    /// for the look-up alone: `Meta::torrent` doesn't have them, since only its files say
+    /// whether it is private.
+    pub async fn metadata_asking(
+        &self,
+        src: &Source,
+        wait: Duration,
+        lookup: Option<&Lookup>,
+        more: &[String],
+    ) -> Result<Meta, TorrentError> {
+        let mut asked: Vec<String> = Vec::new();
         // The peers a magnet names (`x.pe`, #2738), held to the rule of the peers others name.
         let mut named: Vec<SocketAddr> = match src {
             Source::Magnet(m) => trackers::magnet_peers(m, |a| self.may_ask(a)),
@@ -1528,6 +1545,18 @@ impl Torrents {
             // Only the trackers MDM may contact (#40, `trackers`).
             Source::Magnet(m) => {
                 let m = trackers::filter_magnet(m, self.proxied);
+                asked = if self.local_udp_trackers {
+                    more.to_vec()
+                } else {
+                    trackers::for_lookup(&m, more, self.proxied)
+                };
+                // As librqbit writes them in the .torrent it makes, to be found there again.
+                for t in &mut asked {
+                    if let Ok(u) = url::Url::parse(t) {
+                        *t = u.to_string();
+                    }
+                }
+                let m = trackers::magnet_with(&m, &asked);
                 if let Some(l) = lookup {
                     l.trackers
                         .store(trackers::in_magnet(&m).len(), Ordering::Relaxed);
@@ -1588,6 +1617,12 @@ impl Torrents {
                 padding: f.attrs().padding,
             })
             .collect();
+        let mut torrent = r.torrent_bytes.to_vec();
+        for t in &asked {
+            if let Some(without) = trackers::edit(&torrent, t, &[]) {
+                torrent = without;
+            }
+        }
         Ok(Meta {
             name: r
                 .info
@@ -1597,7 +1632,7 @@ impl Torrents {
             info_hash: r.info_hash.as_string(),
             files,
             piece_length: r.info.lengths().default_piece_length(),
-            torrent: r.torrent_bytes.to_vec(),
+            torrent,
             peers,
         })
     }
@@ -7049,6 +7084,65 @@ mod tests {
         eprintln!("#92: the file list through the DHT in {took:?}");
         seeder.stop().await;
         leecher.stop().await;
+    }
+
+    /// A magnet link with no trackers, and no DHT: the list's tracker is asked, and isn't in
+    /// the .torrent made from the look-up.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_magnet_without_trackers_asks_the_ones_given() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("seed").join("set");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("a.bin"), vec![7u8; 100_000]).unwrap();
+        let torrent = make_torrent(&src).await;
+        let seeder = Torrents::start(offline(&tmp.path().join("s1")))
+            .await
+            .unwrap();
+        let hash = seeder
+            .add(&torrent, &src, None, Vec::new(), false)
+            .await
+            .unwrap();
+        let magnet = Source::Magnet(format!("magnet:?xt=urn:btih:{hash}"));
+        let tracker = Recorder::udp().await;
+        let list = vec![format!("udp://{}/announce", tracker.addr)];
+        let asking = Torrents::start(Config {
+            dht: false,
+            listen_ip: Some(Ipv4Addr::LOCALHOST.into()),
+            upnp: false,
+            lsd: false,
+            local_udp_trackers: true,
+            require_authorization: false,
+            ..Config::new(tmp.path().join("s2"))
+        })
+        .await
+        .unwrap();
+        let wait = Duration::from_secs(3);
+        assert!(asking.metadata(&magnet, wait, None).await.is_err());
+        assert!(tracker.seen().is_empty(), "nobody to ask");
+        let lookup = Lookup::default();
+        let _ = asking
+            .metadata_asking(&magnet, wait, Some(&lookup), &list)
+            .await;
+        assert_eq!(lookup.status().trackers, 1);
+        assert!(!tracker.seen().is_empty(), "the list's tracker was asked");
+        asking.stop().await;
+
+        // The file list comes (from a peer named here): the tracker isn't kept with it.
+        let got = Torrents::start(Config {
+            lab_peers: vec![seeder.listen_addr().expect("seeder listens")],
+            local_udp_trackers: true,
+            ..offline(&tmp.path().join("s3"))
+        })
+        .await
+        .unwrap();
+        let meta = got
+            .metadata_asking(&magnet, Duration::from_secs(20), None, &list)
+            .await
+            .unwrap();
+        assert_eq!(meta.info_hash, hash);
+        assert!(trackers::listed(&meta.torrent).is_empty());
+        got.stop().await;
+        seeder.stop().await;
     }
 
     /// A peer on this computer that the DHT names is left alone: like a tracker there

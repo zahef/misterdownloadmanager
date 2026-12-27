@@ -437,6 +437,7 @@ impl App {
                 dir: a.dir.clone(),
                 group: None,
                 tell: false,
+                film: None,
                 aria2: Some(Lookup {
                     gid: a.gid.clone(),
                     files: a.select.clone(),

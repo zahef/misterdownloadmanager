@@ -576,13 +576,7 @@ impl TorrentDialog {
                     }
                 },
             };
-            let res = match host.session(known).await {
-                Ok(t) => t
-                    .metadata(&src, METADATA_WAIT, Some(&watch))
-                    .await
-                    .map_err(|e| crate::errors::torrent(&e)),
-                Err(e) => Err(e),
-            };
+            let res = host.look_up(known, &src, METADATA_WAIT, Some(&watch)).await;
             let res = match res {
                 Ok(m) if listed.contains(&m.info_hash) => {
                     compare(m.info_hash, mdm_torrent::trackers::listed(&m.torrent)).await

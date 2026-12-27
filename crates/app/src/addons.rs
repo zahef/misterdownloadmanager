@@ -1050,8 +1050,8 @@ fn save_to(f: &Path, all: &[Addon]) -> Result<(), String> {
 
 /// The torrent's hash in a film's magnet link ([`torrents`]), as MDM's list has it.
 pub fn film_hash(magnet: &str) -> Option<String> {
-    let rest = magnet.strip_prefix("magnet:?xt=urn:btih:")?;
-    Some(rest.split('&').next()?.to_ascii_lowercase())
+    magnet.strip_prefix("magnet:")?;
+    mdm_torrent::trackers::magnet_hash(magnet)
 }
 
 #[cfg(test)]

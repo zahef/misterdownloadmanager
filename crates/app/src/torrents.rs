@@ -941,6 +941,19 @@ pub struct Host {
     waiting: Arc<Mutex<Vec<String>>>,
     deleting: Arc<Mutex<HashMap<String, Vec<PathBuf>>>>,
     initializing: Arc<Mutex<HashMap<String, OwnershipReady>>>,
+    /// The look-ups under way ([`Host::look_up`]).
+    looking: Arc<std::sync::atomic::AtomicUsize>,
+    /// The trackers a magnet's look-up asks besides its own (`set_lookup_trackers`).
+    lookup_trackers: Arc<Mutex<Vec<String>>>,
+}
+
+/// A look-up under way, counted until it ends or is given up.
+struct Looking(Arc<std::sync::atomic::AtomicUsize>);
+
+impl Drop for Looking {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 type OwnershipReady = tokio::sync::watch::Receiver<Option<Result<(), String>>>;
@@ -1043,6 +1056,8 @@ impl Host {
             waiting: Arc::new(Mutex::new(Vec::new())),
             deleting: Arc::new(Mutex::new(HashMap::new())),
             initializing: Arc::new(Mutex::new(HashMap::new())),
+            looking: Arc::default(),
+            lookup_trackers: Arc::default(),
         };
         host.set_config(wanted);
         host
@@ -1699,6 +1714,35 @@ impl Host {
         *cell = Some(t.clone());
         *self.running.lock().unwrap() = Some(cfg);
         Ok(t)
+    }
+
+    /// A torrent's files (`Torrents::metadata`): the one way the app looks them up. The session
+    /// is needed until it ends ([`Host::looking_up`]): stopped as idle under it, no peer could
+    /// answer any more, and the look-up waited out its time.
+    pub async fn look_up(
+        &self,
+        known: HashSet<String>,
+        src: &mdm_torrent::Source,
+        wait: std::time::Duration,
+        progress: Option<&mdm_torrent::Lookup>,
+    ) -> Result<mdm_torrent::Meta, String> {
+        self.looking
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let _looking = Looking(self.looking.clone());
+        let more = self.lookup_trackers.lock().unwrap().clone();
+        self.session(known)
+            .await?
+            .metadata_asking(src, wait, progress, &more)
+            .await
+            .map_err(|e| crate::errors::torrent(&e))
+    }
+
+    pub fn looking_up(&self) -> bool {
+        self.looking.load(std::sync::atomic::Ordering::SeqCst) > 0
+    }
+
+    pub fn set_lookup_trackers(&self, list: Vec<String>) {
+        *self.lookup_trackers.lock().unwrap() = list;
     }
 
     /// Stop the session now, whatever it is doing (the network adapter changed, #35: its sockets

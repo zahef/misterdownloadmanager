@@ -199,6 +199,31 @@ pub fn missing(have: &[String], offered: &[String], proxied: bool) -> Vec<String
     out
 }
 
+/// The trackers of `offered` a magnet link's look-up asks besides the link's own (the public
+/// list, the user's own). None when the link names an HTTP(S) tracker MDM may contact: a private
+/// torrent's does (its passkey is in it), and it isn't told to others (BEP 27). A link with no
+/// tracker, or UDP ones alone, finds nobody where UDP is blocked: the DHT is UDP as well.
+pub fn for_lookup(magnet: &str, offered: &[String], proxied: bool) -> Vec<String> {
+    let have = in_magnet(magnet);
+    if have
+        .iter()
+        .any(|t| allowed(t, proxied) && !t.to_ascii_lowercase().starts_with("udp:"))
+    {
+        return Vec::new();
+    }
+    missing(&have, offered, proxied)
+}
+
+/// `magnet` with these trackers after its own.
+pub fn magnet_with(magnet: &str, more: &[String]) -> String {
+    let mut out = magnet.to_owned();
+    for t in more {
+        out.push_str("&tr=");
+        out.extend(url::form_urlencoded::byte_serialize(t.as_bytes()));
+    }
+    out
+}
+
 /// The parts of a magnet link MDM reads (BEP 9): its hash (`xt`), its name (`dn`) and its
 /// trackers (`tr`). The rest isn't passed on: the files are chosen in Add torrent, not by the
 /// link (`so=`).
@@ -695,6 +720,27 @@ mod tests {
     }
 
     use super::*;
+
+    /// Addons → Play: a stream often names no tracker, or UDP ones alone.
+    #[test]
+    fn a_look_up_asks_the_lists_trackers_unless_the_link_may_be_private() {
+        let s = |l: &[&str]| l.iter().map(|t| t.to_string()).collect::<Vec<_>>();
+        let list = s(&[
+            "udp://t.example:1337/announce",
+            "https://t.example/announce?a=1&b=2",
+            "http://127.0.0.1/announce",
+        ]);
+        let bare = format!("magnet:?xt=urn:btih:{}", "ab".repeat(20));
+        let more = for_lookup(&bare, &list, false);
+        assert_eq!(more, list[..2], "not the one on this computer");
+        assert_eq!(in_magnet(&magnet_with(&bare, &more)), more);
+        // One it has already isn't asked twice; through a proxy there is no UDP.
+        let udp = format!("{bare}&tr=udp%3A%2F%2Ft.example%3A1337%2Fannounce");
+        assert_eq!(for_lookup(&udp, &list, false), list[1..2]);
+        assert_eq!(for_lookup(&bare, &list, true), list[1..2]);
+        let own = format!("{bare}&tr=https%3A%2F%2Fprivate.example%2Fkey%2Fannounce");
+        assert!(for_lookup(&own, &list, false).is_empty());
+    }
 
     #[test]
     fn local_and_odd_trackers_are_dropped() {
