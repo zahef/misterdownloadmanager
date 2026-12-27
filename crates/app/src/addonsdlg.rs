@@ -524,7 +524,8 @@ impl AddonsWindow {
             ("genre", ..) => {
                 let c = b.addon.catalogs.get(b.catalog);
                 let all = c.iter().flat_map(|c| &c.genres);
-                let named = |g: &&String| with.split(',').any(|w| w == g.as_str());
+                // `/show` comes in lower case.
+                let named = |g: &&String| with.split(',').any(|w| g.eq_ignore_ascii_case(w));
                 b.genres = all.filter(named).cloned().collect();
                 if b.genres_changed() {
                     self.ask_entries(false);
@@ -2565,7 +2566,7 @@ mod tests {
         let has = |n: usize, g: &str| c[n].genres.iter().any(|x| x == g);
         assert!(has(0, "Sci-Fi") && has(1, "Sci-Fi"));
         assert!(!has(0, "Talk-Show") && has(1, "Talk-Show"));
-        w.told("genre=Sci-Fi");
+        w.told("genre=sci-fi");
         let at = format!("{}/catalog/movie/top/genre=Sci-Fi.json", addons::TITLES);
         assert_eq!(asked(&w), [at]);
     }
