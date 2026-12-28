@@ -1340,6 +1340,8 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Bhutan	Bhutan
+#. item in the Categories tree in addons.rs
+	bindings	bindings
 #. text in cnl.rs
 #. button in the Click'n'Load window: refuse this site's links (remembered)
 	Block	Block

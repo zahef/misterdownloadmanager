@@ -64,8 +64,10 @@ pub enum Want {
     File(u64, Subtitle),
     /// A subtitle itself, to look at.
     Look(u64, Subtitle),
-    /// Where a photo of the actor of this name is.
-    Photo(String),
+    /// Where a photo of the actor of this name is: their own page, or a search for it.
+    Photo(String, bool),
+    /// Everyone who is in the title of this number.
+    Cast(String),
     /// A picture, by its address.
     Picture,
 }
@@ -135,6 +137,8 @@ const SERIES_GENRES: [&str; 3] = ["Game-Show", "Reality-TV", "Talk-Show"];
 const LIST_W: f32 = 560.0;
 /// Lines of a subtitle shown before it is saved.
 const LOOK: usize = 30;
+/// With no more actors than this, the addons gave the first few: the others are looked for.
+const FEW_ACTORS: usize = 4;
 /// Pictures kept (a long look through a catalogue doesn't fill the memory).
 const PICTURES: usize = 120;
 
@@ -382,6 +386,29 @@ impl Browse {
         }
         self.entries = all;
         self.place.chosen = was.and_then(|w| self.entries.iter().position(|e| e.id == w));
+    }
+
+    /// The entry of that number has a picture after all.
+    fn pictured(&mut self, id: &str, at: &Option<String>) {
+        let all = self.got.values_mut().flatten().chain(&mut self.entries);
+        for e in all.filter(|e| e.id == id && e.picture.is_none()) {
+            e.picture.clone_from(at);
+        }
+    }
+
+    /// Everyone who is in the title of that number, after those its addons named, also where Back
+    /// goes to. Whether they are the first named in the information shown.
+    fn cast_came(&mut self, id: &str, all: Vec<addons::CastMember>) -> bool {
+        if let Some(i) = self.info.as_mut().filter(|i| i.entry.id == id) {
+            let cast = &mut i.meta.get_or_insert_default().cast;
+            let first = cast.is_empty() && !all.is_empty();
+            addons::add_cast(cast, all);
+            return first;
+        }
+        if let Some(b) = &mut self.behind {
+            b.cast_came(id, all);
+        }
+        false
     }
 
     /// The genre of that row of the drop-down is chosen, or no longer; row 0 is every genre.
@@ -697,6 +724,9 @@ impl AddonsWindow {
         self.waiting = 0;
         self.listing = false;
         self.failed.clear();
+        // What couldn't be had is looked for again.
+        self.pictures.retain(|_, p| !matches!(p, Picture::None));
+        self.photos.retain(|_, at| at.is_some());
         self.turn
     }
 
@@ -1156,6 +1186,8 @@ impl AddonsWindow {
         let Some((e, v)) = o.entry.clone().zip(self.chosen_video()) else {
             return;
         };
+        let shown = v.picture.clone().filter(|url| !failed(&self.pictures, url));
+        let shown = shown.or_else(|| poster_at(&self.pictures, &e));
         let turn = self.fresh();
         self.note.clear();
         let mut from = Vec::new();
@@ -1172,7 +1204,7 @@ impl AddonsWindow {
             title: full_title(&e, &v),
             kind: e.kind,
             id: v.id,
-            picture: v.picture.or(e.picture),
+            picture: shown,
             got: BTreeMap::from([(0, v.streams)]),
             ..Streams::default()
         };
@@ -1401,9 +1433,35 @@ impl AddonsWindow {
     /// An answer the app fetched, or why it couldn't.
     pub fn came(&mut self, want: Want, res: Result<Vec<u8>, String>) {
         let (turn, from) = match &want {
-            Want::Photo(name) => {
-                let at = res.map(|b| addons::photo_of(&String::from_utf8_lossy(&b)));
-                self.photos.insert(name.clone(), at.ok().flatten());
+            Want::Photo(name, searched) => {
+                let at = res.ok().and_then(|b| {
+                    let said = String::from_utf8_lossy(&b);
+                    if *searched {
+                        addons::photo_found(&said, name)
+                    } else {
+                        addons::photo_of(&said)
+                    }
+                });
+                if at.is_none() && !searched {
+                    self.asks.push(Ask {
+                        want: Want::Photo(name.clone(), true),
+                        url: addons::person_search_url(name),
+                        keep: Some(addonnet::META),
+                        file: None,
+                    });
+                } else {
+                    self.photos.insert(name.clone(), at);
+                }
+                return;
+            }
+            // Without an answer, those the addons named are all there is.
+            Want::Cast(id) => {
+                let all = res.and_then(|b| addons::cast_of(&String::from_utf8_lossy(&b)));
+                if let (View::Browse(b), Ok(all)) = (&mut self.view, all)
+                    && b.cast_came(id, all)
+                {
+                    self.note.clear();
+                }
                 return;
             }
             Want::Refresh(base) => {
@@ -1422,6 +1480,7 @@ impl AddonsWindow {
                         if e.about.is_empty() {
                             e.about.clone_from(&more.about);
                         }
+                        e.picture = e.picture.take().or_else(|| more.picture.clone());
                     }
                     b.list();
                 }
@@ -1439,6 +1498,7 @@ impl AddonsWindow {
             return;
         }
         self.waiting = self.waiting.saturating_sub(1);
+        let info = matches!(want, Want::Info(..));
         if let Err(e) = res.and_then(|body| self.take(want, &body)) {
             // More can be asked for again.
             if let View::Browse(b) = &mut self.view {
@@ -1452,13 +1512,35 @@ impl AddonsWindow {
         if self.waiting == 0 && self.listing {
             self.settled();
         }
+        if self.waiting == 0 && info {
+            self.ask_cast();
+        }
+    }
+
+    /// Everyone who is in the title of the information shown, when the addons named few. Not
+    /// waited for: those named are there to click meanwhile.
+    fn ask_cast(&mut self) {
+        let View::Browse(b) = &self.view else { return };
+        let Some(i) = &b.info else { return };
+        let named = i.meta.as_ref().map_or(0, |m| m.cast.len());
+        if named <= FEW_ACTORS
+            && let Some(url) = addons::cast_url(&i.entry.id)
+        {
+            self.asks.push(Ask {
+                want: Want::Cast(i.entry.id.clone()),
+                url,
+                keep: Some(addonnet::META),
+                file: None,
+            });
+        }
     }
 
     fn take(&mut self, want: Want, body: &[u8]) -> Result<(), String> {
         let said = String::from_utf8_lossy(body);
         let said = said.as_ref();
         match want {
-            Want::Picture | Want::Photo(_) | Want::Refresh(_) | Want::About(_) => {}
+            Want::Picture | Want::Photo(..) | Want::Cast(_) | Want::Refresh(_) | Want::About(_) => {
+            }
             Want::Page => match addons::link_on_page(said) {
                 Some(base) => self.ask_link(Link::Addon(base)),
                 // i18n: Addons: the page given doesn't name its addon's address
@@ -1515,12 +1597,15 @@ impl AddonsWindow {
                     if e.genres.is_empty() {
                         e.genres.clone_from(&got.genres);
                     }
-                    e.picture = e.picture.take().or(more.picture);
-                    // One that names the actors is best.
-                    let had = i.meta.as_ref().map(|m| !m.cast.is_empty());
-                    if had.is_none() || (had == Some(false) && !got.cast.is_empty()) {
-                        i.meta = Some(got);
+                    e.picture = e.picture.take().or_else(|| more.picture.clone());
+                    // One that names the actors is best; the others may name more.
+                    match &mut i.meta {
+                        Some(m) if !m.cast.is_empty() => addons::add_cast(&mut m.cast, got.cast),
+                        Some(_) if got.cast.is_empty() => {}
+                        m => *m = Some(got),
                     }
+                    let id = e.id.clone();
+                    b.pictured(&id, &more.picture);
                 }
             }
             Want::Meta(_, n, own) => {
@@ -1534,9 +1619,12 @@ impl AddonsWindow {
                 };
                 if let View::Browse(b) = &mut self.view
                     && let Some(o) = &mut b.open
-                    && let Some(e) = &o.entry
+                    && let Some(e) = &mut o.entry
                 {
                     let got = addons::meta(said, url, name, e)?;
+                    let poster = addons::entry_of(said)?.picture;
+                    e.picture = e.picture.take().or_else(|| poster.clone());
+                    let id = e.id.clone();
                     let rank = if own { 0 } else { n.saturating_add(1) };
                     // Not in place of one the user is choosing from.
                     let better = o.rank.is_none_or(|r| rank < r) && o.place.chosen.is_none();
@@ -1547,6 +1635,7 @@ impl AddonsWindow {
                             o.about = got.about;
                         }
                     }
+                    b.pictured(&id, &poster);
                 }
             }
             Want::Streams(_, n) => {
@@ -1634,7 +1723,7 @@ impl AddonsWindow {
         let p = match res {
             Ok(img) => Picture::Came(img),
             Err(e) => {
-                tracing::debug!("addons: no picture: {e}");
+                tracing::debug!(host = addonnet::host(&url), "addons: no picture: {e}");
                 Picture::None
             }
         };
@@ -1955,8 +2044,8 @@ impl AddonsWindow {
             |i| entry_said(&all[i]),
             |p, i, row, inks| {
                 let e = &all[i];
-                let url = e.picture.as_deref();
-                let tex = url.and_then(|url| picture(p.ctx(), pictures, asks, url));
+                let url = poster_at(pictures, e);
+                let tex = url.and_then(|url| picture(p.ctx(), pictures, asks, &url));
                 draw_entry(p, e, row, inks, tex);
             },
         );
@@ -1965,7 +2054,8 @@ impl AddonsWindow {
         let pages = c.pages && (!b.addon.url.is_empty() || b.asked.is_empty());
         let more = pages && !b.end && b.got.values().any(|g| !g.is_empty());
         if let Some(e) = &shown {
-            self.panel(ui, o, e.picture.as_deref(), &e.name, &e.said());
+            let url = poster_at(&self.pictures, e);
+            self.panel(ui, o, url.as_deref(), &e.name, &e.said());
         }
         // i18n: Addons: goes back to the list before
         let back = bottom_button(ui, o, 12.0, 90.0, "Back", true);
@@ -2064,7 +2154,8 @@ impl AddonsWindow {
             |n| m.cast[n].name.clone(),
             |p, n, row, (ink, _)| {
                 let c = &m.cast[n];
-                let url = c.photo.clone().or_else(|| photo(photos, asks, &c.name));
+                let own = c.photo.clone().filter(|url| !failed(pictures, url));
+                let url = own.or_else(|| photo(photos, asks, &c.name));
                 let tex = url.and_then(|url| picture(p.ctx(), pictures, asks, &url));
                 draw_actor(p, &c.name, row, ink, tex);
             },
@@ -2081,8 +2172,8 @@ impl AddonsWindow {
         }
 
         let room = r(o, 12.0, 14.0, 200.0, 300.0);
-        let tex = e.picture.as_deref();
-        let tex = tex.and_then(|u| picture(ui.ctx(), &mut self.pictures, &mut self.asks, u));
+        let url = poster_at(&self.pictures, &e);
+        let tex = url.and_then(|u| picture(ui.ctx(), &mut self.pictures, &mut self.asks, &u));
         if let Some(tex) = tex {
             draw_picture(ui.painter(), &tex, room);
         }
@@ -2164,7 +2255,8 @@ impl AddonsWindow {
             Some(v) => (v.picture.clone(), op.about.clone()),
             None => (None, op.about.clone()),
         };
-        let picture = picture.or(entry.picture.clone());
+        let picture = picture.filter(|url| !failed(&self.pictures, url));
+        let picture = picture.or_else(|| poster_at(&self.pictures, &entry));
         let name = chosen
             .as_ref()
             .map_or(entry.name.clone(), |v| v.title.clone());
@@ -2547,6 +2639,18 @@ impl AddonsWindow {
     }
 }
 
+/// Whether the picture at `url` was asked for and there is none.
+fn failed(pictures: &HashMap<String, Picture>, url: &str) -> bool {
+    matches!(pictures.get(url), Some(Picture::None))
+}
+
+/// Where the entry's poster is: the titles' own catalogue may have one when its addon gave none,
+/// or one that can't be had.
+fn poster_at(pictures: &HashMap<String, Picture>, e: &Entry) -> Option<String> {
+    let own = e.picture.clone().filter(|url| !failed(pictures, url));
+    own.or_else(|| addons::poster_url(&e.id))
+}
+
 /// The picture at `url`, once it is here; asked for the first time it is wanted.
 fn picture(
     ctx: &egui::Context,
@@ -2661,9 +2765,9 @@ fn photo(
     }
     photos.insert(name.to_owned(), None);
     asks.push(Ask {
-        want: Want::Photo(name.to_owned()),
+        want: Want::Photo(name.to_owned(), false),
         url: addons::person_url(name),
-        keep: None,
+        keep: Some(addonnet::META),
         file: None,
     });
     None
@@ -3382,6 +3486,17 @@ mod tests {
     const HEAT: &str = r#"{"meta":{"id":"tt1","type":"movie","name":"Heat","releaseInfo":"1995","runtime":"170 min",
         "cast":["Ann Actor","Bob Player"],"director":["Dee Rector"],"genres":["Crime"],"imdbRating":"8.3","description":"Long."}}"#;
 
+    const EVERYONE: &str = r#"{"results":{"bindings":[
+        {"nameLabel":{"value":"Di Star"},"known":{"value":"2"}},
+        {"nameLabel":{"value":"bob player"},"known":{"value":"5"},"photo":{"value":"http://commons.wikimedia.org/wiki/Special:FilePath/B.jpg"}},
+        {"nameLabel":{"value":"Cy Star"},"known":{"value":"4"}}]}}"#;
+
+    fn cast_said(b: &Browse) -> String {
+        let m = b.info.as_ref().unwrap().meta.as_ref().unwrap();
+        let all: Vec<&str> = m.cast.iter().map(|c| c.name.as_str()).collect();
+        all.join(", ")
+    }
+
     /// The information of the first of two entries, from the titles' own catalogue.
     fn on_info() -> AddonsWindow {
         let mut w = with_genres(&[r#"["War"]"#]);
@@ -3395,6 +3510,8 @@ mod tests {
             [format!("{}/meta/movie/tt1.json", addons::TITLES)]
         );
         assert_eq!(answer(&mut w, "/meta/", Ok(HEAT)), 1);
+        // Two actors are few.
+        assert_eq!(asked(&w), [addons::cast_url("tt1").unwrap()]);
         w
     }
 
@@ -3413,6 +3530,7 @@ mod tests {
         assert!(b.info.is_some() && b.open.as_ref().unwrap().entry.as_ref().unwrap().id == "tt1");
         // Nobody knows it: that is said.
         b.open = None;
+        w.asks.clear();
         w.told("info=1");
         assert!(w.asks.is_empty() && !w.note.is_empty());
     }
@@ -3424,6 +3542,7 @@ mod tests {
         let mut w = on_info();
         w.open_actor(9);
         assert!(browse(&mut w).info.is_some(), "no such actor");
+        let everyone = std::mem::take(&mut w.asks).pop().unwrap();
         w.told("actor=0");
         let at =
             |base: &str, kind: &str| format!("{base}/catalog/{kind}/top/search=Ann%20Actor.json");
@@ -3456,8 +3575,14 @@ mod tests {
         let b = browse(&mut w);
         b.open = None;
         assert_eq!(b.actor, "Ann Actor");
-        let behind = b.behind.take().unwrap();
-        assert!(behind.info.is_some() && behind.entries.len() == 2);
+        // The rest of the cast comes late: Back still finds it there.
+        w.came(everyone.want, Ok(EVERYONE.into()));
+        let behind = browse(&mut w).behind.take().unwrap();
+        assert_eq!(
+            cast_said(&behind),
+            "Ann Actor, Bob Player, Cy Star, Di Star"
+        );
+        assert_eq!(behind.entries.len(), 2);
     }
 
     /// The entries' list drawn once more, after `events`.
@@ -3618,6 +3743,8 @@ mod tests {
     fn actors_photos_are_looked_for_once() {
         let mut w = on_info();
         w.asks.clear();
+        let poster = addons::poster_url("tt1").unwrap();
+        w.pictures.insert(poster, Picture::Asked);
         let ctx = egui::Context::default();
         let info = |w: &mut AddonsWindow| {
             let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
@@ -3637,11 +3764,77 @@ mod tests {
         assert_eq!(answer(&mut w, "Bob_Player", Err("404")), 1);
         info(&mut w);
         info(&mut w);
+        // Bob has no page of that name: a search may find his.
+        let search = addons::person_search_url("Bob Player");
+        assert_eq!(asked(&w), [search.as_str(), "https://p.example/ann.jpg"]);
+        assert_eq!(answer(&mut w, "w/api.php", Err("429")), 1);
+        info(&mut w);
         assert_eq!(asked(&w), ["https://p.example/ann.jpg"]);
+        // Shown again, he is looked for again, and Ann isn't.
+        w.fresh();
+        info(&mut w);
+        info(&mut w);
+        assert_eq!(asked(&w), ["https://p.example/ann.jpg", looked[1].as_str()]);
         assert!(w.waiting == 0 && w.failed.is_empty());
         assert_eq!(
             (initials("Ann van Lee"), initials("Cher")),
             ("AL".into(), "C".into())
+        );
+    }
+
+    /// An addon's own photo that can't be had leaves the actor's other one to be looked for.
+    #[test]
+    fn a_photo_that_fails_is_replaced() {
+        let mut w = on_info();
+        answer(&mut w, "wikidata", Ok(EVERYONE));
+        assert_eq!(
+            cast_said(browse(&mut w)),
+            "Ann Actor, Bob Player, Cy Star, Di Star"
+        );
+        let ctx = egui::Context::default();
+        let info = |w: &mut AddonsWindow| {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let _ = w.show_info(ui, Pos2::ZERO);
+            });
+            out.textures_delta.clear();
+        };
+        info(&mut w);
+        let bob = addons::person_url("Bob Player");
+        let own = "https://commons.wikimedia.org/wiki/Special:FilePath/B.jpg?width=250";
+        assert!(asked(&w).contains(&own) && !asked(&w).contains(&bob.as_str()));
+        w.picture_came(own.to_owned(), Err("404".into()));
+        info(&mut w);
+        assert!(asked(&w).contains(&bob.as_str()));
+    }
+
+    /// A poster that is missing or fails is looked for in the titles' own catalogue, and one an
+    /// addon's page of the title has is taken into the list.
+    #[test]
+    fn a_missing_poster_is_looked_for_elsewhere() {
+        let mut w = with_genres(&[r#"["War"]"#]);
+        w.told("search=x");
+        let two = r#"{"metas":[{"id":"tt1","type":"movie","name":"A","genres":["War"],"poster":"https://p.example/1"},
+            {"id":"tt2","type":"movie","name":"B","genres":["War"]},{"id":"x3","type":"movie","name":"C","genres":["War"]}]}"#;
+        answer(&mut w, "g0.", Ok(two));
+        w.asks.clear();
+        let ctx = egui::Context::default();
+        let hub = |n: u32| addons::poster_url(&format!("tt{n}")).unwrap();
+        drawn(&ctx, &mut w, vec![]);
+        assert_eq!(asked(&w), ["https://p.example/1".to_owned(), hub(2)]);
+        w.asks.clear();
+        w.picture_came("https://p.example/1".into(), Err("404".into()));
+        w.picture_came(hub(2), Err("404".into()));
+        drawn(&ctx, &mut w, vec![]);
+        w.picture_came(hub(1), Err("404".into()));
+        drawn(&ctx, &mut w, vec![]);
+        assert_eq!(asked(&w), [hub(1)], "each once");
+        w.asks.clear();
+        w.told("info=1");
+        let b = r#"{"meta":{"id":"tt2","type":"movie","name":"B","poster":"https://p.example/2"}}"#;
+        answer(&mut w, "/meta/", Ok(b));
+        assert_eq!(
+            browse(&mut w).entries[1].picture.as_deref(),
+            Some("https://p.example/2")
         );
     }
 

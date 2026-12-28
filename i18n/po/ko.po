@@ -2348,6 +2348,10 @@ msgstr "최고 품질"
 msgid "Bhutan"
 msgstr "부탄"
 
+#. item in the Categories tree in addons.rs
+msgid "bindings"
+msgstr ""
+
 #. text in cnl.rs
 #. button in the Click'n'Load window: refuse this site's links (remembered)
 msgid "Block"

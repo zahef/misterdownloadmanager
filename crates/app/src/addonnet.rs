@@ -112,7 +112,7 @@ fn kept() -> &'static Kept {
     KEPT.get_or_init(|| Kept::new(mdm_ipc::data_dir().map(|d| d.join("addon-cache"))))
 }
 
-fn host(url: &str) -> String {
+pub fn host(url: &str) -> String {
     let host = url::Url::parse(url).ok();
     host.and_then(|u| u.host_str().map(str::to_owned))
         .unwrap_or_default()

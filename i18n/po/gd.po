@@ -2612,6 +2612,10 @@ msgstr "Càileachd as fheàrr"
 msgid "Bhutan"
 msgstr "Bhutan"
 
+#. item in the Categories tree in addons.rs
+msgid "bindings"
+msgstr ""
+
 #. text in cnl.rs
 #. button in the Click'n'Load window: refuse this site's links (remembered)
 msgid "Block"

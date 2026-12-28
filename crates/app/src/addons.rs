@@ -703,7 +703,7 @@ fn entry(m: &Value) -> Entry {
         rating: rating(m),
         cast: cast(m).into_iter().map(|c| c.name).collect(),
         about: text(m, "description"),
-        picture: web(text(m, "poster")),
+        picture: first_web(m, &["poster", "thumbnailHigh", "thumbnail", "background"]),
     }
 }
 
@@ -726,38 +726,101 @@ fn genres(m: &Value) -> Vec<String> {
         .unwrap_or_else(|| names(m, "genre"))
 }
 
-/// The actors: those named first, then the longer lists some addons add, which have photos:
-/// `"app_extras":{"cast":[{"name":"A","photo":"https://…"}]}`, or as The Movie Database has them.
+/// The actors from every place addons name them in: `cast`, then the longer lists some add, which
+/// have photos (`"app_extras":{"cast":[{"name":"A","photo":"https://…"}]}`, or as The Movie
+/// Database has them), then the links.
 fn cast(m: &Value) -> Vec<CastMember> {
-    let named = people(m, "cast", &["cast", "actors", "actor"]);
-    let mut all: Vec<CastMember> = named
-        .into_iter()
-        .map(|name| CastMember { name, photo: None })
-        .collect();
+    let plain = |name: String| CastMember { name, photo: None };
+    let mut all = Vec::new();
+    add_cast(&mut all, names(m, "cast").into_iter().map(plain));
     let extras = m.get("app_extras").unwrap_or(&Value::Null);
     let more = [
         list(extras, "cast"),
         list(m, "credits_cast"),
         list(m, "cast"),
     ];
-    for x in more.into_iter().flatten() {
-        let name = text(x, "name").trim().to_owned();
-        if name.is_empty() {
-            continue;
-        }
-        let photo = ["photo", "image", "thumbnail"];
-        let photo = photo.iter().find_map(|k| web(text(x, k)));
-        let photo = photo.or_else(|| {
+    let more = more.into_iter().flatten().map(|x| {
+        let photo = first_web(x, &["photo", "image", "thumbnail"]).or_else(|| {
             let path = text(x, "profile_path");
             path.starts_with('/')
                 .then(|| format!("https://image.tmdb.org/t/p/w185{path}"))
         });
-        match all.iter_mut().find(|c| c.name.eq_ignore_ascii_case(&name)) {
-            Some(c) => c.photo = c.photo.take().or(photo),
-            None => all.push(CastMember { name, photo }),
+        CastMember {
+            name: text(x, "name"),
+            photo,
+        }
+    });
+    add_cast(&mut all, more);
+    let links = linked(m, &["cast", "actors", "actor"]);
+    add_cast(&mut all, links.into_iter().map(plain));
+    all
+}
+
+/// Adds those of `more` who aren't in `all`, after them, and the photos of those who are.
+pub fn add_cast(all: &mut Vec<CastMember>, more: impl IntoIterator<Item = CastMember>) {
+    for mut c in more {
+        c.name = c.name.trim().to_owned();
+        let low = c.name.to_lowercase();
+        match all.iter_mut().find(|o| o.name.to_lowercase() == low) {
+            _ if low.is_empty() => {}
+            Some(o) => o.photo = o.photo.take().or(c.photo),
+            None => all.push(c),
         }
     }
-    all
+}
+
+/// Where Wikidata says who is in the title of that IMDb number, voices too.
+pub fn cast_url(id: &str) -> Option<String> {
+    is_imdb(id).then(|| {
+        let query = format!(
+            r#"SELECT ?name ?nameLabel ?known (SAMPLE(?p) AS ?photo) WHERE {{ ?t wdt:P345 "{id}"; wdt:P161|wdt:P725 ?name. ?name wikibase:sitelinks ?known. OPTIONAL {{ ?name wdt:P18 ?p }} SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en,mul" }} }} GROUP BY ?name ?nameLabel ?known LIMIT 500"#
+        );
+        format!("https://query.wikidata.org/sparql?format=json&query={}", enc(&query))
+    })
+}
+
+/// The actors of an answer to [`cast_url`]. It has no order of its own: the best known lead.
+pub fn cast_of(body: &str) -> Result<Vec<CastMember>, String> {
+    let v = json(body)?;
+    let rows = list(v.get("results").unwrap_or(&Value::Null), "bindings");
+    let of = |x: &Value, k: &str| x.get(k).map(|v| text(v, "value")).unwrap_or_default();
+    let mut all: Vec<(u32, CastMember)> = rows
+        .iter()
+        .map(|x| {
+            let photo = of(x, "photo");
+            let photo = photo.split_once("/Special:FilePath/").map(|(_, file)| {
+                format!("https://commons.wikimedia.org/wiki/Special:FilePath/{file}?width=250")
+            });
+            let name = of(x, "nameLabel");
+            (
+                of(x, "known").parse().unwrap_or(0),
+                CastMember { name, photo },
+            )
+        })
+        // One without a name is given by its number: "Q42".
+        .filter(|(_, c)| !numbered(&c.name, "Q"))
+        .collect();
+    all.sort_by_key(|(known, _)| std::cmp::Reverse(*known));
+    Ok(all.into_iter().map(|(_, c)| c).collect())
+}
+
+fn numbered(s: &str, prefix: &str) -> bool {
+    s.strip_prefix(prefix)
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn is_imdb(id: &str) -> bool {
+    numbered(id, "tt")
+}
+
+/// The titles' own catalogue's poster of the title of that IMDb number.
+pub fn poster_url(id: &str) -> Option<String> {
+    is_imdb(id).then(|| format!("https://images.metahub.space/poster/small/{id}/img"))
+}
+
+/// The first of `keys` that holds a web address.
+fn first_web(m: &Value, keys: &[&str]) -> Option<String> {
+    keys.iter().find_map(|k| web(text(m, k)))
 }
 
 /// Where Wikipedia says who `name` is.
@@ -770,7 +833,41 @@ pub fn person_url(name: &str) -> String {
 /// have the name.
 pub fn photo_of(body: &str) -> Option<String> {
     let v = json(body).ok()?;
-    let is = text(&v, "description").to_lowercase();
+    if text(&v, "type") != "standard" || !acts(&v) {
+        return None;
+    }
+    web(text(v.get("thumbnail")?, "source"))
+}
+
+/// Where Wikipedia is searched for who `name` is: their page has another title, or it is a list
+/// of those of that name.
+pub fn person_search_url(name: &str) -> String {
+    let name = enc(&format!("{} actor", name.trim()));
+    format!(
+        "https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch={name}&gsrlimit=3&prop=pageimages%7Cdescription&piprop=thumbnail&pithumbsize=200&format=json"
+    )
+}
+
+/// The photo in an answer to [`person_search_url`]: of the first who acts and has that very name,
+/// as a search also finds others.
+pub fn photo_found(body: &str, name: &str) -> Option<String> {
+    let v = json(body).ok()?;
+    let pages = v.get("query")?.get("pages")?.as_object()?;
+    let mut pages: Vec<&Value> = pages.values().collect();
+    pages.sort_by_key(|p| p.get("index").and_then(Value::as_u64));
+    let plain = |s: &str| -> String {
+        let s = s.split(" (").next().unwrap_or_default().to_lowercase();
+        s.chars().filter(|c| c.is_alphanumeric()).collect()
+    };
+    let name = plain(name);
+    let theirs = |p: &&Value| acts(p) && plain(&text(p, "title")) == name;
+    let mut theirs = pages.into_iter().filter(theirs);
+    theirs.find_map(|p| web(text(p.get("thumbnail")?, "source")))
+}
+
+/// Whether a page of Wikipedia is of someone who acts.
+fn acts(page: &Value) -> bool {
+    let is = text(page, "description").to_lowercase();
     let acts = [
         "actor",
         "actress",
@@ -781,18 +878,20 @@ pub fn photo_of(body: &str) -> Option<String> {
         "entertainer",
         "singer",
     ];
-    if text(&v, "type") != "standard" || !acts.iter().any(|a| is.contains(a)) {
-        return None;
-    }
-    web(text(v.get("thumbnail")?, "source"))
+    acts.iter().any(|a| is.contains(a))
 }
 
-/// Those under `key`, or as newer addons give them: `"links":[{"name":"A","category":"Cast"}]`.
+/// Those under `key`, or in the links.
 fn people(m: &Value, key: &str, categories: &[&str]) -> Vec<String> {
     let all = names(m, key);
     if !all.is_empty() {
         return all;
     }
+    linked(m, categories)
+}
+
+/// Those newer addons give as `"links":[{"name":"A","category":"Cast"}]`.
+fn linked(m: &Value, categories: &[&str]) -> Vec<String> {
     let of = |l: &&Value| categories.contains(&text(l, "category").to_lowercase().as_str());
     let links = list(m, "links").iter().filter(of);
     links
@@ -919,7 +1018,7 @@ fn video(x: &Value, base: &str, from: &str, entry: &Entry) -> Video {
         date: text(x, "released").chars().take(10).collect(),
         about: about.unwrap_or_else(|| text(x, "description")),
         page: of_channel.or_else(|| youtube(&text(x, "ytId"))),
-        picture: web(text(x, "thumbnailHigh")).or_else(|| web(text(x, "thumbnail"))),
+        picture: first_web(x, &["thumbnailHigh", "thumbnail"]),
         streams,
         id,
     }
@@ -1497,6 +1596,73 @@ mod tests {
             ),
             "A=https://image.tmdb.org/t/p/w185/a.jpg B="
         );
+    }
+
+    /// Nobody is left out, whichever places name them, and each is there once.
+    #[test]
+    fn the_whole_cast_is_named() {
+        let body = r#"{"meta":{"cast":["A","B","C"],
+            "app_extras":{"cast":[{"name":"D","photo":"https://p.example/d.jpg"},{"name":"a"}]},
+            "credits_cast":[{"name":"E"},{"name":"c","profile_path":"/c.jpg"}],
+            "links":[{"name":"F","category":"Cast"},{"name":"b","category":"cast"},{"name":"G","category":"Actors"},{"name":"X","category":"Genres"}]}}"#;
+        let m = meta(body, "https://m.example", "M", &entry("movie")).unwrap();
+        let all: Vec<&str> = m.cast.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(all, ["A", "B", "C", "D", "E", "F", "G"]);
+        let c = m.cast[2].photo.as_deref();
+        assert_eq!(c, Some("https://image.tmdb.org/t/p/w185/c.jpg"));
+        assert_eq!(entry_of(body).unwrap().cast.len(), 7);
+    }
+
+    #[test]
+    fn wikidata_names_the_best_known_first() {
+        let body = r#"{"results":{"bindings":[
+            {"nameLabel":{"value":"Few"},"known":{"value":"9"}},
+            {"nameLabel":{"value":"Q12"},"known":{"value":"50"}},
+            {"nameLabel":{"value":"Many"},"known":{"value":"80"},"photo":{"value":"http://commons.wikimedia.org/wiki/Special:FilePath/M%20N.jpg"}}]}}"#;
+        let all = cast_of(body).unwrap();
+        let names: Vec<&str> = all.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["Many", "Few"]);
+        assert_eq!(
+            all[0].photo.as_deref(),
+            Some("https://commons.wikimedia.org/wiki/Special:FilePath/M%20N.jpg?width=250")
+        );
+        assert!(cast_of("{}").unwrap().is_empty() && cast_of("<html>").is_err());
+        // An addon's own number never gets into the question.
+        assert!(cast_url("tt0111161").unwrap().contains("tt0111161"));
+        for id in ["tt", "tt1\" }", "tt1:2", "kitsu:1"] {
+            assert!(cast_url(id).is_none() && poster_url(id).is_none(), "{id}");
+        }
+    }
+
+    #[test]
+    fn a_missing_poster_gives_way_to_the_other_pictures() {
+        let of = |more: &str| {
+            let body = format!(r#"{{"meta":{{"id":"1"{more}}}}}"#);
+            entry_of(&body).unwrap().picture.unwrap_or_default()
+        };
+        let (p, t, b) = (
+            r#","poster":"https://p.example/p""#,
+            r#","thumbnail":"https://p.example/t""#,
+            r#","background":"https://p.example/b""#,
+        );
+        assert_eq!(of(&format!("{b}{t}{p}")), "https://p.example/p");
+        assert_eq!(of(&format!(r#","poster":""{b}{t}"#)), "https://p.example/t");
+        assert_eq!(of(&format!(r#","poster":null{b}"#)), "https://p.example/b");
+        assert_eq!(of(""), "");
+    }
+
+    /// A search finds others too: only the one of that name who acts is shown.
+    #[test]
+    fn a_photo_searched_for_is_of_that_very_actor() {
+        let body = r#"{"query":{"pages":{
+            "1":{"index":3,"title":"Ann Lee (actress)","description":"American actress","thumbnail":{"source":"https://p.example/3.jpg"}},
+            "2":{"index":1,"title":"Ann B. Lee","description":"American actress","thumbnail":{"source":"https://p.example/1.jpg"}},
+            "3":{"index":2,"title":"Ann Lee","description":"Founder","thumbnail":{"source":"https://p.example/2.jpg"}}}}}"#;
+        let ann = photo_found(body, "ann lee");
+        assert_eq!(ann.as_deref(), Some("https://p.example/3.jpg"));
+        assert_eq!(photo_found(body, "Bob Lee"), None);
+        assert_eq!(photo_found(r#"{"batchcomplete":""}"#, "Ann Lee"), None);
+        assert!(person_search_url("Ann Lee").contains("Ann%20Lee%20actor"));
     }
 
     #[test]
