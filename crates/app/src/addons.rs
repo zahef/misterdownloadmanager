@@ -162,12 +162,19 @@ pub struct Video {
     pub streams: Vec<Stream>,
 }
 
+/// An actor, and their photo's address when the addon gives one.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CastMember {
+    pub name: String,
+    pub photo: Option<String>,
+}
+
 /// What an addon says of an entry.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Meta {
     pub about: String,
     pub videos: Vec<Video>,
-    pub cast: Vec<String>,
+    pub cast: Vec<CastMember>,
     pub director: Vec<String>,
     /// As the addon writes it: "142 min".
     pub runtime: String,
@@ -694,7 +701,7 @@ fn entry(m: &Value) -> Entry {
         year: text(m, "releaseInfo"),
         genres: genres(m),
         rating: rating(m),
-        cast: people(m, "cast", &["cast", "actors", "actor"]),
+        cast: cast(m).into_iter().map(|c| c.name).collect(),
         about: text(m, "description"),
         picture: web(text(m, "poster")),
     }
@@ -717,6 +724,67 @@ fn genres(m: &Value) -> Vec<String> {
     Some(names(m, "genres"))
         .filter(|g| !g.is_empty())
         .unwrap_or_else(|| names(m, "genre"))
+}
+
+/// The actors: those named first, then the longer lists some addons add, which have photos:
+/// `"app_extras":{"cast":[{"name":"A","photo":"https://…"}]}`, or as The Movie Database has them.
+fn cast(m: &Value) -> Vec<CastMember> {
+    let named = people(m, "cast", &["cast", "actors", "actor"]);
+    let mut all: Vec<CastMember> = named
+        .into_iter()
+        .map(|name| CastMember { name, photo: None })
+        .collect();
+    let extras = m.get("app_extras").unwrap_or(&Value::Null);
+    let more = [
+        list(extras, "cast"),
+        list(m, "credits_cast"),
+        list(m, "cast"),
+    ];
+    for x in more.into_iter().flatten() {
+        let name = text(x, "name").trim().to_owned();
+        if name.is_empty() {
+            continue;
+        }
+        let photo = ["photo", "image", "thumbnail"];
+        let photo = photo.iter().find_map(|k| web(text(x, k)));
+        let photo = photo.or_else(|| {
+            let path = text(x, "profile_path");
+            path.starts_with('/')
+                .then(|| format!("https://image.tmdb.org/t/p/w185{path}"))
+        });
+        match all.iter_mut().find(|c| c.name.eq_ignore_ascii_case(&name)) {
+            Some(c) => c.photo = c.photo.take().or(photo),
+            None => all.push(CastMember { name, photo }),
+        }
+    }
+    all
+}
+
+/// Where Wikipedia says who `name` is.
+pub fn person_url(name: &str) -> String {
+    let name = enc(&name.trim().replace(' ', "_"));
+    format!("https://en.wikipedia.org/api/rest_v1/page/summary/{name}")
+}
+
+/// The photo on a page of Wikipedia ([`person_url`]), if it is of someone who acts: another may
+/// have the name.
+pub fn photo_of(body: &str) -> Option<String> {
+    let v = json(body).ok()?;
+    let is = text(&v, "description").to_lowercase();
+    let acts = [
+        "actor",
+        "actress",
+        "comedian",
+        "film",
+        "television",
+        "performer",
+        "entertainer",
+        "singer",
+    ];
+    if text(&v, "type") != "standard" || !acts.iter().any(|a| is.contains(a)) {
+        return None;
+    }
+    web(text(v.get("thumbnail")?, "source"))
 }
 
 /// Those under `key`, or as newer addons give them: `"links":[{"name":"A","category":"Cast"}]`.
@@ -810,7 +878,7 @@ pub fn meta(body: &str, base: &str, from: &str, entry: &Entry) -> Result<Meta, S
     Ok(Meta {
         about: about(m),
         videos,
-        cast: people(m, "cast", &["cast", "actors", "actor"]),
+        cast: cast(m),
         director: people(m, "director", &["directors", "director"]),
         runtime: text(m, "runtime"),
         genres: genres(m),
@@ -1403,14 +1471,61 @@ mod tests {
         assert!(one.is_of("War") && entry_of(r#"{"meta":null}"#).unwrap().id.is_empty());
     }
 
+    /// An actor's photo comes from any of the places addons put it in, each actor once.
+    #[test]
+    fn actors_come_with_their_photos() {
+        let of = |body: &str| {
+            let m = meta(body, "https://m.example", "M", &entry("movie")).unwrap();
+            let said = |c: CastMember| format!("{}={}", c.name, c.photo.unwrap_or_default());
+            m.cast.into_iter().map(said).collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!(
+            of(
+                r#"{"meta":{"cast":["A","B"],"app_extras":{"cast":[{"name":"b","photo":"https://p.example/b.jpg"},{"name":"C","photo":null},{"photo":"https://p.example/x.jpg"}]}}}"#
+            ),
+            "A= B=https://p.example/b.jpg C="
+        );
+        assert_eq!(
+            of(
+                r#"{"meta":{"cast":[{"name":"A","image":"https://p.example/a.jpg"},{"name":"B","thumbnail":"file:///c:/b.jpg"}]}}"#
+            ),
+            "A=https://p.example/a.jpg B="
+        );
+        assert_eq!(
+            of(
+                r#"{"meta":{"credits_cast":[{"name":"A","profile_path":"/a.jpg"},{"name":"B","profile_path":null}]}}"#
+            ),
+            "A=https://image.tmdb.org/t/p/w185/a.jpg B="
+        );
+    }
+
+    #[test]
+    fn a_photo_is_only_of_someone_who_acts() {
+        let of = |kind: &str, is: &str| {
+            photo_of(&format!(
+                r#"{{"type":"{kind}","description":"{is}","thumbnail":{{"source":"https://p.example/a.jpg"}}}}"#
+            ))
+        };
+        assert!(of("standard", "American Actress (born 1966)").is_some());
+        assert_eq!(of("standard", "American basketball player"), None);
+        assert_eq!(of("disambiguation", "Actors of that name"), None);
+        let no_picture = r#"{"type":"standard","description":"actor"}"#;
+        assert!(photo_of(no_picture).is_none() && photo_of("no").is_none());
+        assert!(person_url("Ann O'Actor").contains("/summary/Ann_O"));
+    }
+
     #[test]
     fn a_title_says_who_is_in_it_and_who_made_it() {
         let of = |body: &str| meta(body, "https://m.example", "M", &entry("movie")).unwrap();
+        let names = |m: &Meta| {
+            let all: Vec<&str> = m.cast.iter().map(|c| c.name.as_str()).collect();
+            all.join("|")
+        };
         let m = of(
             r#"{"meta":{"cast":["A B"," C D","A B"],"director":"E F, G H","runtime":"142 min","genre":["Drama"],"imdbRating":"8.8"}}"#,
         );
         assert_eq!(
-            (m.cast.join("|"), m.director.join("|")),
+            (names(&m), m.director.join("|")),
             ("A B|C D".into(), "E F|G H".into())
         );
         assert_eq!(
@@ -1422,7 +1537,7 @@ mod tests {
             r#"{"meta":{"links":[{"name":"A B","category":"Cast"},{"name":"E F","category":"Directors"},{"name":"x","category":"share"}]}}"#,
         );
         assert_eq!(
-            (m.cast.join("|"), m.director.join("|")),
+            (names(&m), m.director.join("|")),
             ("A B".into(), "E F".into())
         );
         let m = of(r#"{"meta":{}}"#);

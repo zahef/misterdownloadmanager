@@ -3492,6 +3492,10 @@ msgstr "为此种子创建文件夹"
 msgid "Create folder"
 msgstr "创建文件夹"
 
+#. item in the Categories tree in addons.rs
+msgid "credits_cast"
+msgstr ""
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Croatia"
@@ -3618,7 +3622,8 @@ msgstr "十二月"
 msgid "Decrease"
 msgstr "减少"
 
-#. button in the Options window
+#. text in addonsdlg.rs; button in the Options window
+#. Addons: the order of an actor's films and series: as they were found
 #. button: put back the default list
 msgid "Default"
 msgstr "默认"
@@ -5433,6 +5438,11 @@ msgstr "常规"
 msgid "genre"
 msgstr ""
 
+#. text in addonsdlg.rs
+#. Addons: the order of an actor's films and series: by their genres' names
+msgid "Genres"
+msgstr ""
+
 #. item in the Categories tree in addons.rs
 msgid "genres"
 msgstr ""
@@ -5943,7 +5953,8 @@ msgstr "印度"
 msgid "Indonesia"
 msgstr "印度尼西亚"
 
-#. text in a download's progress window
+#. button in addonsdlg.rs; text in a download's progress window
+#. Addons: the chosen film's or series' actors, director and description
 #. column title: what the connection is doing
 msgid "Info"
 msgstr "信息"
@@ -9847,6 +9858,11 @@ msgstr "快速剪切，在关键帧处"
 #. Helpers, Windows 7: no JavaScript runtime yet; MDM's yt-dlp for Windows 7 brings QuickJS (a program's name) with it
 msgid "QuickJS comes with MDM's yt-dlp for Windows 7"
 msgstr "QuickJS 随 MDM 的 Windows 7 版 yt-dlp 一同提供"
+
+#. text in addonsdlg.rs
+#. Addons: the order of an actor's films and series: the best rated first
+msgid "Rating"
+msgstr ""
 
 #. text in the Options window
 #. Options → Sites Logins → Cookies for video sites: a note under the choices
@@ -15445,6 +15461,16 @@ msgstr "{name} 的密码错误。请重新输入："
 #. text in the main window (menus, toolbar, Categories pane)
 msgid "x"
 msgstr "x"
+
+#. text in addonsdlg.rs
+#. Addons: the order of an actor's films and series
+msgid "Year (newest)"
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons: the order of an actor's films and series
+msgid "Year (oldest)"
+msgstr ""
 
 #. text in the Options window; text in phoneoptions.rs; text in settingsnames.rs
 #. a date's order: year first (2026-10-30)

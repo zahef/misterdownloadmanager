@@ -2032,6 +2032,8 @@
 	Create a folder for this torrent	Create a folder for this torrent
 #. window title in a dialog box; text in a dialog box
 	Create folder	Create folder
+#. item in the Categories tree in addons.rs
+	credits_cast	credits_cast
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Croatia	Croatia
@@ -2104,7 +2106,8 @@
 #. text in standard windows
 #. a spin box's arrow, for screen readers: one less
 	Decrease	Decrease
-#. button in the Options window
+#. text in addonsdlg.rs; button in the Options window
+#. Addons: the order of an actor's films and series: as they were found
 #. button: put back the default list
 	Default	Default
 #. text in the Options window
@@ -3183,6 +3186,9 @@
 	General	General
 #. item in the Categories tree in addons.rs
 	genre	genre
+#. text in addonsdlg.rs
+#. Addons: the order of an actor's films and series: by their genres' names
+	Genres	Genres
 #. item in the Categories tree in addons.rs
 	genres	genres
 #. text in countries.rs
@@ -3489,7 +3495,8 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Indonesia	Indonesia
-#. text in a download's progress window
+#. button in addonsdlg.rs; text in a download's progress window
+#. Addons: the chosen film's or series' actors, director and description
 #. column title: what the connection is doing
 	Info	Info
 #. text in phonetorrent.rs; text in a download's progress window
@@ -5830,6 +5837,9 @@
 #. text in helpers.rs
 #. Helpers, Windows 7: no JavaScript runtime yet; MDM's yt-dlp for Windows 7 brings QuickJS (a program's name) with it
 	QuickJS comes with MDM's yt-dlp for Windows 7	QuickJS comes with MDM's yt-dlp for Windows 7
+#. text in addonsdlg.rs
+#. Addons: the order of an actor's films and series: the best rated first
+	Rating	Rating
 #. text in the Options window
 #. Options → Sites Logins → Cookies for video sites: a note under the choices
 	Read on this computer only, and sent only to the video's site.	Read on this computer only, and sent only to the video's site.
@@ -9194,6 +9204,12 @@
 	Wrong password for {name}. Type it again:	Wrong password for {name}. Type it again:
 #. text in the main window (menus, toolbar, Categories pane)
 	x	x
+#. text in addonsdlg.rs
+#. Addons: the order of an actor's films and series
+	Year (newest)	Year (newest)
+#. text in addonsdlg.rs
+#. Addons: the order of an actor's films and series
+	Year (oldest)	Year (oldest)
 #. text in the Options window; text in phoneoptions.rs; text in settingsnames.rs
 #. a date's order: year first (2026-10-30)
 	Year, month, day	Year, month, day

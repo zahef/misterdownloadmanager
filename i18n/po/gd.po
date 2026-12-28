@@ -3756,6 +3756,10 @@ msgstr "Cruthaich pasgan airson an torrent seo"
 msgid "Create folder"
 msgstr "Cruthaich pasgan"
 
+#. item in the Categories tree in addons.rs
+msgid "credits_cast"
+msgstr ""
+
 #. text in countries.rs
 #. a country's name (where a download's server is)
 msgid "Croatia"
@@ -3882,7 +3886,8 @@ msgstr "Dùbhlachd"
 msgid "Decrease"
 msgstr "Lùghdaich"
 
-#. button in the Options window
+#. text in addonsdlg.rs; button in the Options window
+#. Addons: the order of an actor's films and series: as they were found
 #. button: put back the default list
 msgid "Default"
 msgstr "Bunaiteach"
@@ -5697,6 +5702,11 @@ msgstr "Coitcheann"
 msgid "genre"
 msgstr ""
 
+#. text in addonsdlg.rs
+#. Addons: the order of an actor's films and series: by their genres' names
+msgid "Genres"
+msgstr ""
+
 #. item in the Categories tree in addons.rs
 msgid "genres"
 msgstr ""
@@ -6207,7 +6217,8 @@ msgstr "Na h-Innseachan"
 msgid "Indonesia"
 msgstr "An Innd-Innse"
 
-#. text in a download's progress window
+#. button in addonsdlg.rs; text in a download's progress window
+#. Addons: the chosen film's or series' actors, director and description
 #. column title: what the connection is doing
 msgid "Info"
 msgstr "Fiosrachadh"
@@ -10111,6 +10122,11 @@ msgstr "Gearradh luath, aig frèamaichean-iuchrach"
 #. Helpers, Windows 7: no JavaScript runtime yet; MDM's yt-dlp for Windows 7 brings QuickJS (a program's name) with it
 msgid "QuickJS comes with MDM's yt-dlp for Windows 7"
 msgstr "Thig QuickJS an cois yt-dlp aig MDM airson Windows 7"
+
+#. text in addonsdlg.rs
+#. Addons: the order of an actor's films and series: the best rated first
+msgid "Rating"
+msgstr ""
 
 #. text in the Options window
 #. Options → Sites Logins → Cookies for video sites: a note under the choices
@@ -15709,6 +15725,16 @@ msgstr "Facal-faire ceàrr airson {name}. Taidhp a-rithist e:"
 #. text in the main window (menus, toolbar, Categories pane)
 msgid "x"
 msgstr "x"
+
+#. text in addonsdlg.rs
+#. Addons: the order of an actor's films and series
+msgid "Year (newest)"
+msgstr ""
+
+#. text in addonsdlg.rs
+#. Addons: the order of an actor's films and series
+msgid "Year (oldest)"
+msgstr ""
 
 #. text in the Options window; text in phoneoptions.rs; text in settingsnames.rs
 #. a date's order: year first (2026-10-30)

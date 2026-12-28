@@ -64,6 +64,8 @@ pub enum Want {
     File(u64, Subtitle),
     /// A subtitle itself, to look at.
     Look(u64, Subtitle),
+    /// Where a photo of the actor of this name is.
+    Photo(String),
     /// A picture, by its address.
     Picture,
 }
@@ -297,9 +299,56 @@ struct Browse {
     info: Option<Info>,
     /// Whose films and series are listed, from the information of a title in `behind`.
     actor: String,
+    sort: FilmSort,
     behind: Option<Box<Browse>>,
     open: Option<Opened>,
     streams: Option<Streams>,
+}
+
+/// The order of an actor's films and series.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum FilmSort {
+    #[default]
+    Default,
+    Rating,
+    Newest,
+    Oldest,
+    Genres,
+}
+
+impl FilmSort {
+    const ALL: [FilmSort; 5] = [
+        FilmSort::Default,
+        FilmSort::Rating,
+        FilmSort::Newest,
+        FilmSort::Oldest,
+        FilmSort::Genres,
+    ];
+
+    /// Those that don't say it come last; the same ones stay as they were.
+    fn sort(self, all: &mut [Entry]) {
+        // "IMDb 7.8"
+        let rating = |e: &Entry| e.rating.rsplit(' ').next()?.parse::<f32>().ok();
+        match self {
+            FilmSort::Default => {}
+            FilmSort::Rating => all.sort_by(|a, b| {
+                let of = |e| rating(e).unwrap_or(-1.0);
+                of(b).total_cmp(&of(a))
+            }),
+            FilmSort::Newest => all.sort_by_key(|e| std::cmp::Reverse(first_year(&e.year))),
+            FilmSort::Oldest => all.sort_by_key(|e| first_year(&e.year).unwrap_or(u32::MAX)),
+            FilmSort::Genres => all.sort_by_cached_key(|e| {
+                let genres = e.genres.join(", ").to_lowercase();
+                (genres.is_empty(), genres, e.name.to_lowercase())
+            }),
+        }
+    }
+}
+
+/// 1995 of "1995-1999".
+fn first_year(s: &str) -> Option<u32> {
+    let digits = s.split(|c: char| !c.is_ascii_digit());
+    digits.filter(|d| d.len() == 4).find_map(|d| d.parse().ok())
 }
 
 impl Browse {
@@ -329,6 +378,7 @@ impl Browse {
             // An addon says the first few actors, so the others stay.
             let is = |c: &String| c.eq_ignore_ascii_case(&self.actor);
             all.sort_by_key(|e| !e.cast.iter().any(is));
+            self.sort.sort(&mut all);
         }
         self.entries = all;
         self.place.chosen = was.and_then(|w| self.entries.iter().position(|e| e.id == w));
@@ -403,6 +453,8 @@ pub struct AddonsWindow {
     failed: Vec<String>,
     note: String,
     pictures: HashMap<String, Picture>,
+    /// The photos of actors no addon gave one of, by name: each is looked for once.
+    photos: HashMap<String, Option<String>>,
     /// Where the menu of the chosen entry is open.
     menu: Option<Pos2>,
     /// What the films being played wait for, by their torrents' hashes (the app says).
@@ -510,6 +562,7 @@ impl AddonsWindow {
             failed: Vec::new(),
             note: String::new(),
             pictures: HashMap::new(),
+            photos: HashMap::new(),
             menu: None,
             films: Vec::new(),
             pressed: String::new(),
@@ -567,7 +620,7 @@ impl AddonsWindow {
 
     /// Does as a click would (off-screen checks): `search=<text>` in every addon, `genre=<name>,<name>`
     /// of the catalogue shown, `choose=<row>`, `info=<row>` or `menu=<row>` in the list
-    /// shown, `actor=<n>` of the information, `subtitle=<n>` (added or taken out), `look`, `play`, `download`.
+    /// shown, `actor=<n>` of the information, `films=<n>` (their order), `subtitle=<n>` (added or taken out), `look`, `play`, `download`.
     pub fn told(&mut self, what: &str) {
         let (what, with) = what.split_once('=').unwrap_or((what, ""));
         let n = with.parse().unwrap_or(0);
@@ -605,6 +658,10 @@ impl AddonsWindow {
                 self.ask_info();
             }
             ("actor", ..) => self.open_actor(n),
+            ("films", ..) => {
+                b.sort = FilmSort::ALL.get(n).copied().unwrap_or_default();
+                b.list();
+            }
             ("menu", ..) => {
                 b.place.chosen = Some(n);
                 self.menu = Some(egui::pos2(200.0, 120.0));
@@ -1003,7 +1060,7 @@ impl AddonsWindow {
             return;
         };
         let cast = b.info.as_ref().and_then(|i| i.meta.as_ref());
-        let Some(name) = cast.and_then(|m| m.cast.get(n)).cloned() else {
+        let Some(name) = cast.and_then(|m| m.cast.get(n)).map(|c| c.name.clone()) else {
             return;
         };
         let behind = std::mem::take(b);
@@ -1344,6 +1401,11 @@ impl AddonsWindow {
     /// An answer the app fetched, or why it couldn't.
     pub fn came(&mut self, want: Want, res: Result<Vec<u8>, String>) {
         let (turn, from) = match &want {
+            Want::Photo(name) => {
+                let at = res.map(|b| addons::photo_of(&String::from_utf8_lossy(&b)));
+                self.photos.insert(name.clone(), at.ok().flatten());
+                return;
+            }
             Want::Refresh(base) => {
                 let base = base.clone();
                 return self.refreshed(&base, res);
@@ -1396,7 +1458,7 @@ impl AddonsWindow {
         let said = String::from_utf8_lossy(body);
         let said = said.as_ref();
         match want {
-            Want::Picture | Want::Refresh(_) | Want::About(_) => {}
+            Want::Picture | Want::Photo(_) | Want::Refresh(_) | Want::About(_) => {}
             Want::Page => match addons::link_on_page(said) {
                 Some(base) => self.ask_link(Link::Addon(base)),
                 // i18n: Addons: the page given doesn't name its addon's address
@@ -1798,10 +1860,32 @@ impl AddonsWindow {
             // i18n: Addons: above the films and series an actor is in; {name} = the actor
             let said = t("Filmography: {name}");
             let said = crate::i18n::fmt(said, &[("name", &crate::i18n::isolate(&b.actor))]);
-            let said = winui::ellipsize(ui.painter(), &winui::tahoma_bold(), &said, 580.0);
+            let said = winui::ellipsize(ui.painter(), &winui::tahoma_bold(), &said, 400.0);
             let (font, ink) = (winui::tahoma_bold(), crate::theme::colors().text);
             winui::text_font(ui.painter(), font, o.x + 12.0, o.y + 30.0, &said, ink);
-            winui::readable(ui, r(o, 12.0, 14.0, 580.0, 22.0), "addons-actor", &said);
+            winui::readable(ui, r(o, 12.0, 14.0, 400.0, 22.0), "addons-actor", &said);
+            let sorts = [
+                // i18n: Addons: the order of an actor's films and series: as they were found
+                t("Default"),
+                // i18n: Addons: the order of an actor's films and series: the best rated first
+                t("Rating"),
+                // i18n: Addons: the order of an actor's films and series
+                t("Year (newest)"),
+                // i18n: Addons: the order of an actor's films and series
+                t("Year (oldest)"),
+                // i18n: Addons: the order of an actor's films and series: by their genres' names
+                t("Genres"),
+            ];
+            let at = FilmSort::ALL.iter().position(|x| *x == b.sort);
+            let at = at.unwrap_or(0);
+            let rc = r(o, W - 380.0, 14.0, 180.0, 22.0);
+            let id = "addons-film-sort";
+            let sort = winui::combo_light_named(ui, rc, &sorts, at, true, id, "Sort by");
+            if let Some(n) = sort.filter(|n| *n != at) {
+                b.sort = FilmSort::ALL[n];
+                b.place.first = 0;
+                b.list();
+            }
         } else {
             let names: Vec<String> = b
                 .addon
@@ -1889,8 +1973,14 @@ impl AddonsWindow {
         let videos = bottom_button(ui, o, 110.0, 110.0, "Show videos", shown.is_some());
         // i18n: Addons: lists the catalogue's next entries too
         let more = bottom_button(ui, o, 228.0, 90.0, "More", more && self.waiting == 0);
-        self.menu = right.or(self.menu);
+        // i18n: Addons: the chosen film's or series' actors, director and description
+        let about = bottom_button(ui, o, 326.0, 90.0, "Info", shown.is_some());
         let (info, listed) = self.entry_menu(ui);
+        // After the menu that was open, which the same click closes.
+        if right.is_some() {
+            self.menu = right;
+            ui.ctx().request_repaint();
+        }
         if back {
             self.menu = None;
             let behind = match &mut self.view {
@@ -1898,7 +1988,7 @@ impl AddonsWindow {
                 _ => None,
             };
             self.go(behind.map_or(View::List, View::Browse));
-        } else if info {
+        } else if info || about {
             self.ask_info();
         } else if asked {
             self.ask_entries(false);
@@ -1955,18 +2045,37 @@ impl AddonsWindow {
             t("Actors"),
             colors.text,
         );
-        let rows: Vec<(String, String)> =
-            m.cast.iter().map(|n| (n.clone(), String::new())).collect();
         let none = if self.waiting == 0 {
             // i18n: Addons: no addon says who is in the film or series
             t("Not said")
         } else {
             ""
         };
-        rows_in(ui, list, "addons-cast", &rows, &mut i.place, none);
-        // Not kept: the same one can be clicked again after Back.
+        let (pictures, asks) = (&mut self.pictures, &mut self.asks);
+        let photos = &mut self.photos;
+        let row_h = list.height() / 7.0;
+        list_in(
+            ui,
+            list,
+            "addons-cast",
+            (m.cast.len(), row_h),
+            &mut i.place,
+            none,
+            |n| m.cast[n].name.clone(),
+            |p, n, row, (ink, _)| {
+                let c = &m.cast[n];
+                let url = c.photo.clone().or_else(|| photo(photos, asks, &c.name));
+                let tex = url.and_then(|url| picture(p.ctx(), pictures, asks, &url));
+                draw_actor(p, &c.name, row, ink, tex);
+            },
+        );
+        // Not kept: the same one can be clicked again after Back. A right click is none.
         let actor = i.place.chosen.take();
-        if !rows.is_empty() && self.waiting == 0 && self.note.is_empty() {
+        let second = egui::PointerButton::Secondary;
+        let actor = actor.filter(|_| {
+            !ui.input(|i| i.pointer.button_down(second) || i.pointer.button_released(second))
+        });
+        if !m.cast.is_empty() && self.waiting == 0 && self.note.is_empty() {
             // i18n: Addons: under a film's or series' information, beside its list of actors
             self.note = t("Click an actor to see the films and series they are in.").to_owned();
         }
@@ -2541,6 +2650,68 @@ fn draw_entry(
     }
 }
 
+/// The address of a photo of the actor of that name, once it is known; asked for the first time.
+fn photo(
+    photos: &mut HashMap<String, Option<String>>,
+    asks: &mut Vec<Ask>,
+    name: &str,
+) -> Option<String> {
+    if let Some(at) = photos.get(name) {
+        return at.clone();
+    }
+    photos.insert(name.to_owned(), None);
+    asks.push(Ask {
+        want: Want::Photo(name.to_owned()),
+        url: addons::person_url(name),
+        keep: None,
+        file: None,
+    });
+    None
+}
+
+/// "AL" of "Ann van Lee".
+fn initials(name: &str) -> String {
+    let mut words = name.split_whitespace().filter_map(|w| w.chars().next());
+    let first = words.next();
+    let both = first.into_iter().chain(words.next_back());
+    both.flat_map(char::to_uppercase).collect()
+}
+
+/// An actor's row: their photo, or their initials until it comes or without one, and their name.
+fn draw_actor(
+    p: &egui::Painter,
+    name: &str,
+    row: Rect,
+    ink: egui::Color32,
+    tex: Option<egui::TextureHandle>,
+) {
+    let colors = crate::theme::colors();
+    let high = row.height() - 6.0;
+    let room = Rect::from_min_size(
+        row.min + egui::vec2(6.0, 3.0),
+        egui::vec2((high * 0.8).round(), high),
+    );
+    match &tex {
+        Some(tex) => draw_picture(p, tex, room),
+        None => {
+            p.rect_filled(room, 0.0, colors.window);
+            let line = Stroke::new(1.0, colors.list_frame);
+            p.rect_stroke(room, 0.0, line, egui::StrokeKind::Inside);
+            let (at, font) = (Align2::CENTER_CENTER, winui::tahoma_bold());
+            p.text(room.center(), at, initials(name), font, colors.muted);
+        }
+    }
+    let (x, font) = (room.right() + 10.0, winui::tahoma());
+    let name = winui::ellipsize(p, &font, name, row.right() - x - 8.0);
+    p.text(
+        egui::pos2(x, row.center().y),
+        Align2::LEFT_CENTER,
+        name,
+        font,
+        ink,
+    );
+}
+
 /// What Play, or Download, does with a stream.
 fn act_on(stream: Stream, title: String, subtitles: Vec<Subtitle>, download: bool) -> Act {
     match &stream.source {
@@ -2669,9 +2840,18 @@ fn list_in(
             place.chosen = Some(i);
         }
         opened |= resp.double_clicked();
-        if resp.secondary_clicked() {
+        // As in Windows' own lists: the press chooses, and the release opens the menu wherever in
+        // the list it is. egui's click is none once the pointer moved a few pixels in between.
+        let second = egui::PointerButton::Secondary;
+        let (down, up) = ui.input(|i| {
+            let p = &i.pointer;
+            (p.button_pressed(second), p.button_released(second))
+        });
+        if (down || up) && resp.contains_pointer() {
             place.chosen = Some(i);
-            right = resp.interact_pointer_pos().or(Some(row.center()));
+            if up {
+                right = ui.ctx().pointer_interact_pos().or(Some(row.center()));
+            }
         }
         let chosen = place.chosen == Some(i);
         winui::expose(
@@ -3280,55 +3460,189 @@ mod tests {
         assert!(behind.info.is_some() && behind.entries.len() == 2);
     }
 
-    /// A right click chooses the row and opens its menu, whose Info is the entry's.
-    #[test]
-    fn a_right_click_on_an_entry_opens_its_menu() {
+    /// The entries' list drawn once more, after `events`.
+    fn drawn(ctx: &egui::Context, w: &mut AddonsWindow, events: Vec<egui::Event>) {
+        let input = egui::RawInput {
+            time: Some(ctx.input(|i| i.time) + 0.05),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(W, H))),
+            events,
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            let _ = w.show_entries(ui, Pos2::ZERO);
+        });
+        out.textures_delta.clear();
+    }
+
+    fn mouse(pos: Pos2, button: egui::PointerButton, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    /// Films found, their list drawn.
+    fn on_films() -> (egui::Context, AddonsWindow) {
         let mut w = with_genres(&[r#"["War"]"#]);
         w.told("search=film");
         answer(&mut w, "g0.", Ok(FILMS));
         let ctx = egui::Context::default();
-        let mut t = 0.0;
-        let mut frame = |w: &mut AddonsWindow, events: Vec<egui::Event>| {
-            t += 0.05;
-            let input = egui::RawInput {
-                time: Some(t),
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(W, H))),
-                events,
-                ..Default::default()
-            };
-            let mut out = ctx.run_ui(input, |ui| {
-                let _ = w.show_entries(ui, Pos2::ZERO);
-            });
-            out.textures_delta.clear();
-        };
-        let pos = egui::pos2(100.0, 46.0 + 1.5 * ENTRY_H);
-        let button = |pressed| egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Secondary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        };
-        frame(&mut w, vec![]);
-        frame(&mut w, vec![egui::Event::PointerMoved(pos)]);
-        frame(&mut w, vec![button(true)]);
-        frame(&mut w, vec![button(false)]);
+        drawn(&ctx, &mut w, vec![]);
+        (ctx, w)
+    }
+
+    /// The middle of that row of the entries' list.
+    fn on_row(n: f32) -> Pos2 {
+        egui::pos2(100.0, 46.0 + (n + 0.5) * ENTRY_H)
+    }
+
+    /// A right click chooses the row and opens its menu, whose Info is the entry's.
+    #[test]
+    fn a_right_click_on_an_entry_opens_its_menu() {
+        let (ctx, mut w) = on_films();
+        let (pos, right) = (on_row(1.0), egui::PointerButton::Secondary);
+        drawn(&ctx, &mut w, vec![egui::Event::PointerMoved(pos)]);
+        drawn(&ctx, &mut w, vec![mouse(pos, right, true)]);
         assert_eq!(browse(&mut w).place.chosen, Some(1));
+        drawn(&ctx, &mut w, vec![mouse(pos, right, false)]);
         assert_eq!(w.menu, Some(pos));
+        drawn(&ctx, &mut w, vec![]);
         assert!(browse(&mut w).info.is_none() && browse(&mut w).open.is_none());
         for key in [egui::Key::ArrowDown, egui::Key::Enter] {
-            frame(
-                &mut w,
-                vec![egui::Event::Key {
-                    key,
-                    physical_key: None,
-                    pressed: true,
-                    repeat: false,
-                    modifiers: egui::Modifiers::NONE,
-                }],
-            );
+            let key = egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            };
+            drawn(&ctx, &mut w, vec![key]);
         }
         assert!(w.menu.is_none());
         assert_eq!(browse(&mut w).info.as_ref().unwrap().entry.id, "x2");
+    }
+
+    /// The hand moves a little between the press and the release: still a right click.
+    #[test]
+    fn a_right_click_that_moves_opens_the_menu() {
+        let (ctx, mut w) = on_films();
+        let (pos, right) = (on_row(0.0), egui::PointerButton::Secondary);
+        let to = pos + egui::vec2(14.0, 3.0);
+        drawn(&ctx, &mut w, vec![egui::Event::PointerMoved(pos)]);
+        drawn(&ctx, &mut w, vec![mouse(pos, right, true)]);
+        drawn(&ctx, &mut w, vec![egui::Event::PointerMoved(to)]);
+        drawn(&ctx, &mut w, vec![mouse(to, right, false)]);
+        assert_eq!((browse(&mut w).place.chosen, w.menu), (Some(0), Some(to)));
+    }
+
+    /// A quick right click on another row while the menu is open: the menu is that row's then.
+    #[test]
+    fn a_right_click_beside_an_open_menu_opens_it_there() {
+        let (ctx, mut w) = on_films();
+        let right = egui::PointerButton::Secondary;
+        for n in [0.0, 1.0] {
+            let pos = on_row(n);
+            let click = vec![
+                egui::Event::PointerMoved(pos),
+                mouse(pos, right, true),
+                mouse(pos, right, false),
+            ];
+            drawn(&ctx, &mut w, click);
+            assert_eq!(w.menu, Some(pos), "row {n}");
+            drawn(&ctx, &mut w, vec![]);
+            assert_eq!(w.menu, Some(pos), "row {n}, still open");
+        }
+        assert_eq!(browse(&mut w).place.chosen, Some(1));
+    }
+
+    /// The Info button opens what the menu's Info does, once an entry is chosen.
+    #[test]
+    fn the_info_button_opens_the_chosen_entry() {
+        let (ctx, mut w) = on_films();
+        let press = |w: &mut AddonsWindow| {
+            let (at, left) = (egui::pos2(371.0, H - 23.0), egui::PointerButton::Primary);
+            drawn(&ctx, w, vec![egui::Event::PointerMoved(at)]);
+            drawn(&ctx, w, vec![mouse(at, left, true)]);
+            drawn(&ctx, w, vec![mouse(at, left, false)]);
+        };
+        press(&mut w);
+        assert!(browse(&mut w).info.is_none(), "nothing is chosen");
+        browse(&mut w).place.chosen = Some(1);
+        drawn(&ctx, &mut w, vec![]);
+        press(&mut w);
+        assert_eq!(browse(&mut w).info.as_ref().unwrap().entry.id, "x2");
+    }
+
+    /// An actor's films in every order, those that don't say it last; the genres still part them
+    /// and the chosen one stays chosen.
+    #[test]
+    fn an_actor_s_films_are_sorted() {
+        let plain = addons::entries(r#"{"metas":[{"id":"x","type":"movie","name":"x"}]}"#);
+        let plain = plain.unwrap().remove(0);
+        let film = |id: &str, year: &str, rating: &str, genres: &[&str]| Entry {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            year: year.to_owned(),
+            rating: rating.to_owned(),
+            genres: genres.iter().map(|g| (*g).to_owned()).collect(),
+            ..plain.clone()
+        };
+        let mut w = on_info();
+        w.told("actor=0");
+        let b = browse(&mut w);
+        let all = vec![
+            film("a", "1999-2004", "IMDb 7.8", &["War"]),
+            film("b", "", "", &[]),
+            film("c", "2011", "IMDb 10", &["Crime", "Drama"]),
+            film("d", "1960", "IMDb 6", &["Crime", "Drama"]),
+        ];
+        b.got.insert((0, "movie".to_owned()), all);
+        b.list();
+        b.place.chosen = Some(0);
+        for (n, order) in ["abcd", "cadb", "cadb", "dacb", "cdab"].iter().enumerate() {
+            w.told(&format!("films={n}"));
+            assert_eq!(ids(&mut w).concat(), *order, "order {n}");
+            let b = browse(&mut w);
+            assert_eq!(b.entries[b.place.chosen.unwrap()].id, "a", "order {n}");
+        }
+        w.told("films=3");
+        w.told("genre=crime");
+        assert_eq!(ids(&mut w), ["d", "c"]);
+        assert_eq!(first_year("12 May 1987"), Some(1987));
+    }
+
+    /// The actors without a photo are looked for once each, and the photo found is asked for.
+    #[test]
+    fn actors_photos_are_looked_for_once() {
+        let mut w = on_info();
+        w.asks.clear();
+        let ctx = egui::Context::default();
+        let info = |w: &mut AddonsWindow| {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let _ = w.show_info(ui, Pos2::ZERO);
+            });
+            out.textures_delta.clear();
+        };
+        info(&mut w);
+        info(&mut w);
+        let looked = [
+            addons::person_url("Ann Actor"),
+            addons::person_url("Bob Player"),
+        ];
+        assert_eq!(asked(&w), looked);
+        let ann = r#"{"type":"standard","description":"British actress","thumbnail":{"source":"https://p.example/ann.jpg"}}"#;
+        assert_eq!(answer(&mut w, "Ann_Actor", Ok(ann)), 1);
+        assert_eq!(answer(&mut w, "Bob_Player", Err("404")), 1);
+        info(&mut w);
+        info(&mut w);
+        assert_eq!(asked(&w), ["https://p.example/ann.jpg"]);
+        assert!(w.waiting == 0 && w.failed.is_empty());
+        assert_eq!(
+            (initials("Ann van Lee"), initials("Cher")),
+            ("AL".into(), "C".into())
+        );
     }
 
     /// Subtitles are asked for again by the stream's own file, and those named like it lead.
