@@ -21,19 +21,19 @@ use crate::winui::{self, ButtonKind, r};
 /// What the window asks of the app beside what it wants fetched.
 pub enum Act {
     /// Download video from this page, or Add torrent on this magnet link (a free film's).
-    Download(String, Option<Subtitle>),
+    Download(String, Vec<Subtitle>),
     /// This page in the browser, or the film of this magnet link: downloaded, and opened once
     /// enough of it is there.
-    Play(String, Option<Subtitle>),
+    Play(String, Vec<Subtitle>),
     /// A stream on the web.
     Stream(Box<Chosen>),
 }
 
-/// A stream chosen, with what it is of and the subtitle to go with it.
+/// A stream chosen, with what it is of and the subtitles to go with it.
 pub struct Chosen {
     pub stream: Stream,
     pub title: String,
-    pub subtitle: Option<Subtitle>,
+    pub subtitles: Vec<Subtitle>,
     /// Played, not downloaded.
     pub play: bool,
 }
@@ -184,7 +184,10 @@ struct Streams {
     subs: Vec<(Subtitle, String)>,
     /// What subtitles were asked with ([`addons::subtitle_extra`]).
     asked: HashSet<String>,
-    chosen: Option<Subtitle>,
+    /// Those that go with the stream, in the order they were added.
+    chosen: Vec<Subtitle>,
+    /// The one the drop-downs show, to look at and add; the first when it isn't there.
+    shown: Option<Subtitle>,
     look: Option<(Subtitle, String)>,
 }
 
@@ -222,10 +225,44 @@ impl Streams {
         addons::ranked_subtitles(&mut all, file);
         self.of = stream.map(|s| s.source);
         self.subs = all;
-        self.chosen = self
-            .chosen
-            .take()
-            .filter(|c| self.subs.iter().any(|(s, _)| s == c));
+        let there = |c: &Subtitle| self.subs.iter().any(|(s, _)| s == c);
+        self.chosen.retain(there);
+        self.shown = self.shown.take().filter(there);
+    }
+
+    fn shown(&self) -> Option<&Subtitle> {
+        let first = self.subs.first().map(|(s, _)| s);
+        self.shown.as_ref().or(first)
+    }
+
+    /// Adds `s` to those that go with the stream, or takes it out.
+    fn toggle(&mut self, s: &Subtitle) {
+        let had = self.chosen.len();
+        self.chosen.retain(|c| c != s);
+        if self.chosen.len() == had {
+            self.chosen.push(s.clone());
+        }
+    }
+
+    /// "2 subtitles: English, Arabic".
+    fn chosen_said(&self) -> String {
+        if self.chosen.is_empty() {
+            // i18n: Addons: beside a stream: no subtitle goes with it
+            return t("No subtitles").to_owned();
+        }
+        let mut langs: Vec<String> = Vec::new();
+        for l in self.chosen.iter().map(|c| language_name(&c.lang)) {
+            if !langs.contains(&l) {
+                langs.push(l);
+            }
+        }
+        let said = crate::i18n::tn(
+            self.chosen.len() as u64,
+            // i18n: Addons: beside a stream: how many subtitles go with it, and their languages ("2 subtitles: English, Arabic")
+            "{n} subtitle: {languages}",
+            "{n} subtitles: {languages}",
+        );
+        crate::i18n::fmt(&said, &[("languages", &langs.join(", "))])
     }
 }
 
@@ -506,7 +543,7 @@ impl AddonsWindow {
     }
 
     /// Does as a click would (off-screen checks): `search=<text>` in every addon, `genre=<name>,<name>`
-    /// of the catalogue shown, `choose=<row>` in the list shown, `subtitle=<n>`, `look`, `play`, `download`.
+    /// of the catalogue shown, `choose=<row>` in the list shown, `subtitle=<n>` (added or taken out), `look`, `play`, `download`.
     pub fn told(&mut self, what: &str) {
         let (what, with) = what.split_once('=').unwrap_or((what, ""));
         let n = with.parse().unwrap_or(0);
@@ -543,9 +580,14 @@ impl AddonsWindow {
                 b.place.chosen = Some(n);
                 self.ask_videos();
             }
-            ("subtitle", Some(s), _) => s.chosen = s.subs.get(n).map(|(x, _)| x.clone()),
+            ("subtitle", Some(s), _) => {
+                if let Some(x) = s.subs.get(n).map(|(x, _)| x.clone()) {
+                    s.toggle(&x);
+                    s.shown = Some(x);
+                }
+            }
             ("look", Some(s), _) => {
-                if let Some(x) = s.chosen.clone() {
+                if let Some(x) = s.shown().cloned() {
                     self.look_at(x);
                 }
             }
@@ -1733,10 +1775,10 @@ impl AddonsWindow {
             self.ask_streams();
         } else if let Some(page) = page {
             if play || opened {
-                return Outcome::Done(Act::Play(page, None));
+                return Outcome::Done(Act::Play(page, Vec::new()));
             }
             if download {
-                return Outcome::Done(Act::Download(page, None));
+                return Outcome::Done(Act::Download(page, Vec::new()));
             }
         }
         Outcome::Open
@@ -1794,29 +1836,34 @@ impl AddonsWindow {
             }
         }
         let rows: Vec<(String, String)> = s.list.iter().map(Stream::row).collect();
-        let area = r(o, 12.0, 46.0, LIST_W, 19.0 * ROW_H);
+        let area = r(o, 12.0, 46.0, LIST_W, 18.0 * ROW_H);
         let opened = rows_in(ui, area, "addons-streams", &rows, &mut s.place, "");
         let stream = s.stream().cloned();
         let changed = stream.as_ref().map(|x| &x.source) != s.of.as_ref();
 
+        // Under the list: a language's subtitles, to look at and add; beside the buttons, those
+        // that go with the stream, of any language.
         let langs = languages(&s.subs);
-        // i18n: Addons: beside a stream: no subtitle goes with it
-        let mut items = vec![t("No subtitles")];
-        items.extend(langs.iter().map(String::as_str));
-        let lang = s.chosen.as_ref().map(|c| language_name(&c.lang));
-        let at = lang
-            .as_ref()
-            .and_then(|l| langs.iter().position(|x| x == l))
-            .map_or(0, |n| n + 1);
-        let rc = r(o, 276.0, H - 34.0, 140.0, 22.0);
+        let none = [t("No subtitles")];
+        let items: Vec<&str> = langs.iter().map(String::as_str).collect();
+        let items = if items.is_empty() { &none[..] } else { &items };
+        let lang = s.shown().map(|c| language_name(&c.lang));
+        let at = langs.iter().position(|x| Some(x) == lang.as_ref());
+        let at = at.unwrap_or(0);
+        let below = |x, w| Rect::from_min_size(o + egui::vec2(x, 411.0), egui::vec2(w, 22.0));
         let some = !langs.is_empty();
-        if let Some(n) = winui::combo_light(ui, rc, &items, at, some, "addons-stream-lang")
-            && n != at
-        {
-            let lang = n.checked_sub(1).map(|n| &langs[n]);
-            let first = |l: &String| s.subs.iter().find(|(x, _)| language_name(&x.lang) == *l);
-            s.chosen = lang.and_then(first).map(|(x, _)| x.clone());
+        if let Some(n) = winui::combo_light(
+            ui,
+            below(12.0, 140.0),
+            items,
+            at,
+            some,
+            "addons-stream-lang",
+        ) {
+            let mut all = s.subs.iter().map(|(x, _)| x);
+            s.shown = all.find(|x| language_name(&x.lang) == langs[n]).cloned();
         }
+        let lang = s.shown().map(|c| language_name(&c.lang));
         let of_lang: Vec<&(Subtitle, String)> = s
             .subs
             .iter()
@@ -1827,24 +1874,55 @@ impl AddonsWindow {
             .map(|(x, from)| format!("{} - {from}", x.name))
             .collect();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
-        let at = of_lang
-            .iter()
-            .position(|(x, _)| Some(x) == s.chosen.as_ref());
-        let rc = r(o, 424.0, H - 34.0, 200.0, 22.0);
+        let at = of_lang.iter().position(|(x, _)| Some(x) == s.shown());
         let (at, some) = (at.unwrap_or(0), names.len() > 1);
-        if let Some(n) = winui::combo_light(ui, rc, &names, at, some, "addons-stream-sub") {
-            s.chosen = of_lang.get(n).map(|(x, _)| x.clone());
+        if let Some(n) = winui::combo_light(
+            ui,
+            below(160.0, 224.0),
+            &names,
+            at,
+            some,
+            "addons-stream-sub",
+        ) {
+            s.shown = of_lang.get(n).map(|(x, _)| x.clone());
+        }
+        let shown = s.shown().cloned();
+        let kind = if shown.is_some() {
+            ButtonKind::Normal
+        } else {
+            ButtonKind::Disabled
+        };
+        // i18n: Addons: shows the chosen subtitle's first lines
+        let look = winui::button(ui, below(392.0, 84.0), "Preview", kind, false, None).clicked();
+        let added = shown.as_ref().is_some_and(|x| s.chosen.contains(x));
+        let name = if added { "Remove" } else { "Add" };
+        let add = winui::button(ui, below(484.0, 88.0), name, kind, false, None).clicked();
+        if add && let Some(x) = &shown {
+            s.toggle(x);
+        }
+        let rows: Vec<String> = s
+            .chosen
+            .iter()
+            .map(|x| format!("{} - {}", language_name(&x.lang), x.name))
+            .collect();
+        let rows: Vec<(&str, bool)> = rows.iter().map(|x| (x.as_str(), true)).collect();
+        let rc = r(o, 276.0, H - 34.0, 440.0, 22.0);
+        let (face, some) = (s.chosen_said(), !rows.is_empty());
+        let row = winui::combo_checks(ui, rc, &face, none[0], &rows, some, "addons-stream-chosen");
+        match row {
+            Some(0) => s.chosen.clear(),
+            Some(n) if n <= s.chosen.len() => {
+                s.chosen.remove(n - 1);
+            }
+            _ => {}
         }
 
-        let subtitle = s.chosen.clone();
-        let look = s
-            .look
-            .as_ref()
-            .filter(|(x, _)| Some(x) == subtitle.as_ref());
-        let look = look.map(|(_, lines)| lines.clone());
+        let subtitles = s.chosen.clone();
+        let look_at = s.look.as_ref().filter(|(x, _)| Some(x) == shown.as_ref());
+        let lines = look_at.map(|(_, lines)| lines.clone());
         let full = s.title.clone();
-        let (name, about) = match (&look, &stream) {
-            (Some(lines), _) => (subtitle.as_ref().map(|x| x.name.clone()), lines.clone()),
+        let (name, about) = match (&lines, &stream) {
+            (Some(lines), _) => (shown.as_ref().map(|x| x.name.clone()), lines.clone()),
             (None, Some(x)) => {
                 let said = [&x.about, &x.sound, &x.file];
                 let said: Vec<&str> = said.iter().map(|s| s.trim()).collect();
@@ -1853,7 +1931,7 @@ impl AddonsWindow {
             }
             (None, None) => (Some(full.clone()), String::new()),
         };
-        let picture = s.picture.clone().filter(|_| look.is_none());
+        let picture = s.picture.clone().filter(|_| lines.is_none());
         self.panel(ui, o, picture.as_deref(), &name.unwrap_or_default(), &about);
 
         let page = |x: &Stream| matches!(x.source, Source::Page(_));
@@ -1861,8 +1939,6 @@ impl AddonsWindow {
         let back = button(ui, o, 12.0, 80.0, "Back", true);
         let play = button(ui, o, 98.0, 70.0, "Play", stream.is_some()) || pressed == "play";
         let download = button(ui, o, 174.0, 94.0, "Download", saves) || pressed == "download";
-        // i18n: Addons: shows the chosen subtitle's first lines
-        let look = button(ui, o, 632.0, 84.0, "Preview", subtitle.is_some());
         if let Some(Source::Torrent(magnet)) = stream.as_ref().map(|x| &x.source)
             && self.waiting == 0
         {
@@ -1888,14 +1964,14 @@ impl AddonsWindow {
                     b.open = None;
                 }
             }
-        } else if look && let Some(x) = subtitle {
+        } else if look && let Some(x) = shown {
             self.look_at(x);
         } else if (play || download || opened)
             && let Some(stream) = stream
         {
             // A double click plays, whatever the buttons say.
             let download = download && !opened;
-            return Outcome::Done(act_on(stream, full, subtitle, download));
+            return Outcome::Done(act_on(stream, full, subtitles, download));
         }
         Outcome::Open
     }
@@ -2156,17 +2232,17 @@ fn draw_entry(
 }
 
 /// What Play, or Download, does with a stream.
-fn act_on(stream: Stream, title: String, subtitle: Option<Subtitle>, download: bool) -> Act {
+fn act_on(stream: Stream, title: String, subtitles: Vec<Subtitle>, download: bool) -> Act {
     match &stream.source {
         Source::Web(..) => Act::Stream(Box::new(Chosen {
             stream,
             title,
-            subtitle,
+            subtitles,
             play: !download,
         })),
-        Source::Video(at) | Source::Torrent(at) if download => Act::Download(at.clone(), subtitle),
+        Source::Video(at) | Source::Torrent(at) if download => Act::Download(at.clone(), subtitles),
         Source::Video(at) | Source::Torrent(at) | Source::Page(at) => {
-            Act::Play(at.clone(), subtitle)
+            Act::Play(at.clone(), subtitles)
         }
     }
 }
@@ -2864,6 +2940,61 @@ mod tests {
         );
         let (_, lines) = streams(&w).look.clone().unwrap();
         assert_eq!(lines, "0:01:05  Hi / you");
+    }
+
+    /// Any number of subtitles, of any languages, go with a stream, in the order they were added;
+    /// they stay when the list is ranked again, while they are in it.
+    #[test]
+    fn several_subtitles_go_with_a_stream() {
+        let sub = |n: u8, lang: &str| Subtitle {
+            url: format!("https://s.example/{n}"),
+            lang: lang.into(),
+            name: format!("s{n}"),
+        };
+        let found = |all: &[Subtitle]| all.iter().map(|s| (s.clone(), "A".to_owned())).collect();
+        let all = [sub(1, "eng"), sub(2, "eng"), sub(3, "ara"), sub(4, "fre")];
+        let mut w = on_streams(KINDS);
+        let s = streams_mut(&mut w);
+        s.found = found(&all);
+        s.place.chosen = Some(3);
+        s.rank_subtitles();
+        assert_eq!(s.chosen_said(), "No subtitles");
+        assert_eq!(s.shown().unwrap().lang, "ara", "the first, to look at");
+        // As a click on Add does.
+        let place = |w: &AddonsWindow, x: &Subtitle| {
+            let mut subs = streams(w).subs.iter();
+            subs.position(|(s, _)| s == x).unwrap()
+        };
+        for x in [&all[0], &all[2], &all[1]] {
+            let n = place(&w, x);
+            w.told(&format!("subtitle={n}"));
+        }
+        let s = streams_mut(&mut w);
+        assert_eq!(s.chosen, [all[0].clone(), all[2].clone(), all[1].clone()]);
+        assert_eq!(s.chosen_said(), "3 subtitles: English, Arabic");
+        // Another addon's come in, then another order of the streams.
+        s.found.insert(0, (sub(5, "ara"), "B".into()));
+        s.rank_subtitles();
+        s.rank();
+        assert_eq!(s.chosen.len(), 3);
+        assert_eq!(s.shown(), Some(&all[1]));
+        s.toggle(&all[0]);
+        assert_eq!(s.chosen, [all[2].clone(), all[1].clone()]);
+        // They go with whatever is done with the stream.
+        for (name, download) in [("360p web", false), ("720p", true), ("720p", false)] {
+            let list = &streams(&w).list;
+            let x = list.iter().find(|x| x.name == name).unwrap().clone();
+            let given = match act_on(x, "Film".into(), streams(&w).chosen.clone(), download) {
+                Act::Stream(c) => c.subtitles,
+                Act::Download(_, s) | Act::Play(_, s) => s,
+            };
+            assert_eq!(given.len(), 2, "{name}");
+        }
+        let s = streams_mut(&mut w);
+        s.found = found(&all[2..]);
+        s.rank_subtitles();
+        assert_eq!(s.chosen_said(), "1 subtitle: Arabic", "the other is gone");
+        assert_eq!(s.shown(), Some(&all[2]));
     }
 
     #[test]

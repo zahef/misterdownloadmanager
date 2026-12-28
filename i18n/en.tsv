@@ -5635,7 +5635,8 @@
 #. Options → General: shown inside the shortcut recorder box while waiting for the user to press a 2-key or 3-key shortcut (#558)
 #. the trailing ... means it is still going on: keep it
 	Press keys...	Press keys...
-#. button in a dialog box; text in a dialog box
+#. button in addonsdlg.rs; button in a dialog box; text in a dialog box
+#. Addons: shows the chosen subtitle's first lines
 #. title of the message when an unfinished download can't be previewed
 	Preview	Preview
 #. text in a dialog box
@@ -9659,6 +9660,10 @@
 #. text in the Link grabber window; text in grabberphone.rs; text in phonesettings.rs
 #. {n} = a number (keep the braces as they are)
 	{n} of {total} selected	{n} of {total} selected
+#. text in addonsdlg.rs
+#. Addons: beside a stream: how many subtitles go with it, and their languages ("2 subtitles: English, Arabic")
+#. {n} = a number (keep the braces as they are)
+	{n} subtitle: {languages}	{n} subtitle: {languages}
 #. text in the Link grabber window
 #. Link grabber's Source line: a gated Hugging Face repository ({package}: "owner/name"), whose files download only for an account that accepted its terms: where to give the account's access token (Options → Sites Logins, keep the names as the Options window shows them)
 	{package} is gated: accept its terms on Hugging Face, then add your access token in Options → Sites Logins (site huggingface.co, the token as its password)	{package} is gated: accept its terms on Hugging Face, then add your access token in Options → Sites Logins (site huggingface.co, the token as its password)

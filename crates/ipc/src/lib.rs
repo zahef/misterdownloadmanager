@@ -189,7 +189,7 @@ pub struct Command {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schemars(skip)]
     pub external_subs: Vec<ExternalSub>,
-    /// Addons (from inside the app, never read from a request): the first of `external_subs` was
+    /// Addons (from inside the app, never read from a request): the `external_subs` were
     /// chosen by the user, for a video (`video_page`) or a file (`url`).
     #[serde(skip)]
     #[schemars(skip)]

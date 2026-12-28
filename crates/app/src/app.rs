@@ -840,12 +840,85 @@ fn stream_command(c: crate::addonsdlg::Chosen) -> Option<ipc::Command> {
         video_title: (!file).then(|| c.title.clone()),
         cookies: cookies.into_iter().next().map(|(_, v)| v),
         headers,
-        ..with_subtitle(c.subtitle)
+        ..with_subtitles(c.subtitles)
     })
 }
 
-/// A download with the subtitle chosen in the Addons window.
-fn with_subtitle(chosen: Option<crate::addons::Subtitle>) -> ipc::Command {
+/// What a player gets for a stream: its address and its subtitles, fetched and written for it;
+/// and why any of them isn't there. None for what isn't on the web.
+async fn to_play(c: crate::addonsdlg::Chosen) -> Option<(crate::player::Play, Vec<String>)> {
+    let crate::addonstreams::Source::Web(url, _) = c.stream.source else {
+        return None;
+    };
+    // Asked at once: they hold up the film no longer than the slowest does.
+    let fetch = |s: &crate::addons::Subtitle| {
+        let url = s.url.clone();
+        tokio::spawn(async move { crate::addonnet::get(&url, None).await })
+    };
+    let asked: Vec<_> = c.subtitles.iter().map(fetch).collect();
+    let mut all = Vec::new();
+    for (n, (s, got)) in c.subtitles.into_iter().zip(asked).enumerate() {
+        let got = got.await.unwrap_or_else(|e| Err(e.to_string()));
+        all.push((n, (s, got)));
+    }
+    let written = tokio::task::spawn_blocking(move || {
+        let write = |(n, (s, got)): (usize, (crate::addons::Subtitle, Result<Vec<u8>, String>))| {
+            let read = crate::addons::read_subtitle(&s, &got?)?;
+            // Numbered: several may be of one language.
+            let lang = crate::addons::lang_tag(&s);
+            let name = format!("subtitle.{}.{lang}.{}", n + 1, read.ext);
+            let to = crate::player::folder()?.join(name);
+            std::fs::write(&to, read.text).map_err(|e| e.to_string())?;
+            Ok(to)
+        };
+        all.into_iter().map(write).collect::<Vec<_>>()
+    });
+    let (mut subtitles, mut failed) = (Vec::new(), Vec::new());
+    for one in written.await.unwrap_or_default() {
+        match one {
+            Ok(to) => subtitles.push(to),
+            Err(e) => failed.push(e),
+        }
+    }
+    let play = crate::player::Play {
+        url,
+        title: c.title,
+        headers: c.stream.headers,
+        subtitles,
+    };
+    Some((play, failed))
+}
+
+/// The subtitles chosen with a video, parted for its download: those yt-dlp's part fetches, and
+/// those ticked (`langs`, by their places) that are on this computer, which it takes nothing from.
+/// `langs` keeps the first, by their new places.
+fn part_subtitles(
+    all: Vec<ipc::ExternalSub>,
+    langs: &mut Vec<String>,
+) -> (Vec<ipc::ExternalSub>, Vec<ipc::ExternalSub>) {
+    let (mut web, mut here) = (Vec::new(), Vec::new());
+    for (n, s) in all.into_iter().enumerate() {
+        let ticked = langs.iter().position(|l| *l == format!("ext:{n}"));
+        let local = url::Url::parse(&s.url).is_ok_and(|u| ipc::capture::is_local(&u));
+        match ticked {
+            Some(at) if local => {
+                langs.remove(at);
+                here.push(s);
+            }
+            _ if local => {}
+            _ => {
+                if let Some(at) = ticked {
+                    langs[at] = format!("ext:{}", web.len());
+                }
+                web.push(s);
+            }
+        }
+    }
+    (web, here)
+}
+
+/// A download with the subtitles chosen in the Addons window.
+fn with_subtitles(chosen: Vec<crate::addons::Subtitle>) -> ipc::Command {
     let sub = |s: crate::addons::Subtitle| ipc::ExternalSub {
         url: s.url,
         lang: Some(s.lang).filter(|l| !l.is_empty()),
@@ -853,7 +926,7 @@ fn with_subtitle(chosen: Option<crate::addons::Subtitle>) -> ipc::Command {
         ..Default::default()
     };
     ipc::Command {
-        sub_chosen: chosen.is_some(),
+        sub_chosen: !chosen.is_empty(),
         external_subs: chosen.into_iter().map(sub).collect(),
         ..Default::default()
     }
@@ -863,7 +936,7 @@ fn with_subtitle(chosen: Option<crate::addons::Subtitle>) -> ipc::Command {
 enum AddonEvent {
     Came(crate::addonsdlg::Want, Result<Vec<u8>, String>),
     Picture(String, Result<egui::ColorImage, String>),
-    /// The subtitle chosen with a file's stream, saved beside the finished download.
+    /// A subtitle chosen with a file's stream, saved beside the finished download.
     Saved(u64, Result<PathBuf, String>),
 }
 
@@ -2569,7 +2642,7 @@ pub struct App {
     /// The subtitles chosen with films' torrents, by their hashes, until each film's file is here
     /// ([`Self::fetch_subtitles`]).
     /// shortcut: forgotten when MDM closes first, if someone misses one after a restart.
-    film_subs: HashMap<String, crate::addons::Subtitle>,
+    film_subs: HashMap<String, Vec<crate::addons::Subtitle>>,
     /// What Preview made for downloads taken off the list (`Item::preview_made`), still to
     /// remove: a player holds it open (Windows), so it is tried again every few seconds. Kept
     /// on the disk too ([`save_preview_leftovers`]): what MDM closed on goes at the next start.
@@ -4645,10 +4718,10 @@ impl App {
         item.page = context.page_url.clone().filter(|p| !p.is_empty());
         item.browser_file_name = captured_name(&context).map(str::to_owned);
         item.private_window = context.private;
-        // A stream of an addon: what its server wants, and the subtitle chosen with it.
+        // A stream of an addon: what its server wants, and the subtitles chosen with it.
         item.own.headers = context.headers.clone();
         if context.sub_chosen {
-            item.subtitle = context.external_subs.first().cloned();
+            item.subtitles = context.external_subs.clone();
         }
         let private = context.private;
         item.context = context;
@@ -10703,10 +10776,12 @@ impl App {
         // ffmpeg, as the shared status has it (read beside the window, helperstatus.rs; none yet
         // while it is first read: a browser's look-up is then not shared, the window looks up).
         let merge = crate::helperstatus::latest().is_some_and(|s| s.found.ffmpeg.is_some());
-        // The subtitle chosen in the Addons window is ticked, in place of the usual languages.
+        // The subtitles chosen in the Addons window are ticked, in place of the usual languages.
         let subs = match &page {
             Some((_, cmd)) if cmd.sub_chosen => mdm_tools::video::Subs {
-                langs: vec!["ext:0".to_owned()],
+                langs: (0..cmd.external_subs.len())
+                    .map(|n| format!("ext:{n}"))
+                    .collect(),
                 automatic: false,
                 embed: self.settings.video_subs.embed,
             },
@@ -10759,17 +10834,11 @@ impl App {
         let mut external_subs = add.context.external_subs.clone();
         let mut subs = add.subs;
         // An addon on this computer: yt-dlp's part takes nothing from here for a site's video, so
-        // the subtitle is saved as a file's is ([`Self::fetch_subtitles`]).
-        // shortcut: beside the video even when it was to go into it, if someone misses it there.
-        let chosen = "ext:0";
-        let here = external_subs.first().is_some_and(|s| {
-            let url = url::Url::parse(&s.url);
-            url.is_ok_and(|u| mdm_ipc::capture::is_local(&u))
-        });
-        let saved_here = add.context.sub_chosen && here && subs.langs.iter().any(|l| l == chosen);
-        if saved_here {
-            subs.langs.retain(|l| l != chosen);
-            external_subs.clear();
+        // its subtitles are saved as a file's are ([`Self::fetch_subtitles`]).
+        // shortcut: beside the video even when they were to go into it, if someone misses them there.
+        let mut here = Vec::new();
+        if add.context.sub_chosen {
+            (external_subs, here) = part_subtitles(external_subs, &mut subs.langs);
         }
         let id = self.push_item(
             add.page,
@@ -10783,9 +10852,7 @@ impl App {
         );
         let goes = video_goes(add.start_now, from_menu, self.settings.queue_panel_later);
         if let Some(item) = self.item(id) {
-            if !saved_here {
-                item.subtitle = None;
-            }
+            item.subtitles = here;
             item.video = Some(model::VideoSpec {
                 selector: add.selector,
                 subs,
@@ -12224,17 +12291,21 @@ impl App {
             self.addons_dlg = Some(w);
         }
         match outcome {
-            Outcome::Done(crate::addonsdlg::Act::Download(page, sub)) => {
+            Outcome::Done(crate::addonsdlg::Act::Download(page, subs)) => {
                 if let Some(hash) = crate::addons::film_hash(&page) {
-                    self.film_subs.extend(sub.map(|s| (hash, s)));
+                    if !subs.is_empty() {
+                        self.film_subs.insert(hash, subs);
+                    }
                     self.open_torrent_dialog_with(Some(page), None, ctx);
                 } else {
-                    self.open_video_page(&page, with_subtitle(sub));
+                    self.open_video_page(&page, with_subtitles(subs));
                 }
             }
-            Outcome::Done(crate::addonsdlg::Act::Play(page, sub)) => {
-                if let Some(hash) = crate::addons::film_hash(&page) {
-                    self.film_subs.extend(sub.map(|s| (hash, s)));
+            Outcome::Done(crate::addonsdlg::Act::Play(page, subs)) => {
+                if let Some(hash) = crate::addons::film_hash(&page)
+                    && !subs.is_empty()
+                {
+                    self.film_subs.insert(hash, subs);
                 }
                 match crate::addons::film_hash(&page) {
                     // Through the debrid account (#44) there is no part of it here to open.
@@ -12257,37 +12328,17 @@ impl App {
         }
     }
 
-    /// Addons → Play on a stream: a player here opens its address, with the subtitle chosen.
+    /// Addons → Play on a stream: a player here opens its address, with the subtitles chosen.
     fn play_stream(&self, c: crate::addonsdlg::Chosen) {
-        let crate::addonstreams::Source::Web(url, _) = c.stream.source else {
-            return;
-        };
         self.rt.spawn(async move {
-            let mut subtitle = None;
-            if let Some(s) = c.subtitle {
-                let got = crate::addonnet::get(&s.url, None).await;
-                match got.and_then(|b| crate::addons::read_subtitle(&s, &b)) {
-                    Ok(read) => subtitle = Some(read),
-                    // The film is what was asked for: it plays without it.
-                    Err(e) => crate::dialogs::tell(crate::i18n::mark("Addons"), e),
-                }
+            let Some((play, failed)) = to_play(c).await else {
+                return;
+            };
+            // The film is what was asked for: it plays without them.
+            if !failed.is_empty() {
+                crate::dialogs::tell(crate::i18n::mark("Addons"), failed.join("\n"));
             }
-            let play = tokio::task::spawn_blocking(move || {
-                let subtitle = match subtitle {
-                    Some(read) => {
-                        let to = crate::player::folder()?.join(format!("subtitle.{}", read.ext));
-                        std::fs::write(&to, read.text).map_err(|e| e.to_string())?;
-                        Some(to)
-                    }
-                    None => None,
-                };
-                crate::player::play(&crate::player::Play {
-                    url,
-                    title: c.title,
-                    headers: c.stream.headers,
-                    subtitle,
-                })
-            });
+            let play = tokio::task::spawn_blocking(move || crate::player::play(&play));
             if let Ok(Err(e)) = play.await {
                 tracing::warn!("addons: a stream isn't played: {e}");
                 crate::dialogs::tell(crate::i18n::mark("Addons"), e);
@@ -12299,12 +12350,15 @@ impl App {
     fn fetch_subtitles(&mut self) {
         let mut due = Vec::new();
         for i in &mut self.items {
-            let settled = i.subtitle.is_some()
+            let settled = !i.subtitles.is_empty()
                 && i.status == Status::Complete
                 && !i.testing
                 && i.rename_on_complete.is_none()
                 && !self.renaming.iter().any(|(id, _)| *id == i.id);
-            if settled && let Some(s) = i.subtitle.take() {
+            if !settled {
+                continue;
+            }
+            for s in std::mem::take(&mut i.subtitles) {
                 let sub = crate::addons::Subtitle {
                     url: s.url,
                     lang: s.lang.unwrap_or_default(),
@@ -12313,9 +12367,9 @@ impl App {
                 due.push((i.id, i.dest.clone(), sub));
             }
         }
-        // A film's is there before the film is whole: Play opens it early, and a player takes the
-        // subtitle beside it as it opens.
-        self.film_subs.retain(|hash, s| {
+        // A film's are there before the film is whole: Play opens it early, and a player takes the
+        // subtitles beside it as it opens.
+        self.film_subs.retain(|hash, subs| {
             let of = |i: &&Item| i.torrent.as_ref().is_some_and(|t| t.hash == *hash);
             let Some(i) = self.items.iter().find(of) else {
                 return true;
@@ -12324,7 +12378,9 @@ impl App {
                 return true;
             }
             let file = i.torrent.as_ref().and_then(crate::torrents::preview_file);
-            due.extend(file.map(|f| (i.id, f, s.clone())));
+            if let Some(f) = file {
+                due.extend(subs.drain(..).map(|s| (i.id, f.clone(), s)));
+            }
             false
         });
         for (id, file, sub) in due {
@@ -32715,10 +32771,10 @@ mod torrent_save_file_tests {
     }
 
     /// Addons → Download on a stream: a file is added with what its server wants (the cookie
-    /// apart, never saved) and its subtitle, saved beside it once it is here; one in pieces goes
-    /// to Download video.
+    /// apart, never saved) and its subtitles, saved beside it once it is here; one in pieces goes
+    /// to Download video. Play gives a player the same, each in a file of its own.
     #[test]
-    fn a_stream_is_added_with_its_headers_and_its_subtitle() {
+    fn a_stream_is_added_with_its_headers_and_its_subtitles() {
         use crate::addonstreams;
         use std::io::{Read, Write};
         let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -32742,11 +32798,13 @@ mod torrent_save_file_tests {
             crate::addonsdlg::Chosen {
                 stream: read("http://127.0.0.1:9").streams.remove(0),
                 title: "Film (2020)".into(),
-                subtitle: Some(crate::addons::Subtitle {
-                    url: at.clone(),
-                    lang: "eng".into(),
-                    name: String::new(),
-                }),
+                subtitles: ["eng", "ara", "eng"]
+                    .map(|lang| crate::addons::Subtitle {
+                        url: at.clone(),
+                        lang: lang.into(),
+                        name: String::new(),
+                    })
+                    .into(),
                 play: false,
             }
         };
@@ -32770,24 +32828,67 @@ mod torrent_save_file_tests {
         assert_eq!(item.context.cookies.as_deref(), Some("a=b"));
         item.dest = dir.path().join("Film (2020).mp4");
         app.fetch_subtitles();
-        assert!(
-            app.items[0].subtitle.is_some(),
+        assert_eq!(
+            app.items[0].subtitles.len(),
+            3,
             "not before the file is here"
         );
         app.items[0].status = Status::Complete;
         app.fetch_subtitles();
-        assert!(app.items[0].subtitle.is_none());
+        assert!(app.items[0].subtitles.is_empty());
         let until = Instant::now() + Duration::from_secs(20);
-        while app.addon_events.lock().unwrap().is_empty() && Instant::now() < until {
+        while app.addon_events.lock().unwrap().len() < 3 && Instant::now() < until {
             std::thread::yield_now();
         }
         app.addons_window(&ctx);
-        assert!(dir.path().join("Film (2020).eng.srt").is_file());
+        for name in ["eng.srt", "eng.2.srt", "ara.srt"] {
+            let to = dir.path().join(format!("Film (2020).{name}"));
+            assert!(to.is_file(), "{name}");
+        }
+
+        let _ = super::tracker_remove_tests::data_dir();
+        let mut played = chosen("http://127.0.0.1:9/f.mp4");
+        // One that can't be fetched doesn't hold up the others.
+        played.subtitles[2].url = "http://127.0.0.1:9/none".into();
+        let (play, failed) = app
+            .rt
+            .block_on(to_play(played))
+            .expect("a stream on the web");
+        let names = play.subtitles.iter().map(|p| p.file_name().unwrap());
+        let names: Vec<_> = names.map(|n| n.to_string_lossy()).collect();
+        assert_eq!(names, ["subtitle.1.eng.srt", "subtitle.2.ara.srt"]);
+        assert!(play.subtitles.iter().all(|p| p.is_file()) && failed.len() == 1);
 
         let cmd = stream_command(chosen("http://127.0.0.1:9/f.m3u8")).unwrap();
         app.handle_command(cmd, &ctx);
         let open = app.video_dlg.take().expect("Download video");
         assert_eq!(open.test_page(), "http://127.0.0.1:9/f.m3u8");
+    }
+
+    /// yt-dlp's part takes nothing from this computer: of the subtitles ticked, those here are
+    /// saved apart, and the others keep their ticks at their new places.
+    #[test]
+    fn subtitles_on_this_computer_are_parted_from_the_webs() {
+        let sub = |url: &str| crate::addons::Subtitle {
+            url: url.into(),
+            lang: "eng".into(),
+            name: String::new(),
+        };
+        let all = [
+            "http://127.0.0.1:9/a",
+            "https://s.example/b",
+            "http://127.0.0.1:9/c",
+            "https://s.example/d",
+            "https://s.example/e",
+        ];
+        let cmd = with_subtitles(all.map(sub).into());
+        assert!(cmd.sub_chosen && !with_subtitles(Vec::new()).sub_chosen);
+        let mut langs: Vec<String> = ["en", "ext:0", "ext:1", "ext:4"].map(str::to_owned).into();
+        let (web, here) = part_subtitles(cmd.external_subs, &mut langs);
+        let urls = |v: &[ipc::ExternalSub]| v.iter().map(|s| s.url.clone()).collect::<Vec<_>>();
+        assert_eq!(urls(&here), all[..1]);
+        assert_eq!(urls(&web), [all[1], all[3], all[4]]);
+        assert_eq!(langs, ["en", "ext:0", "ext:2"]);
     }
 
     #[test]
@@ -34196,7 +34297,7 @@ mod tracker_remove_tests {
     const B: &str = "http://192.0.2.11:8080/announce";
 
     /// The tests' own data folder, never a real one's (the kept .torrent goes there).
-    fn data_dir() -> PathBuf {
+    pub(super) fn data_dir() -> PathBuf {
         static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
         DIR.get_or_init(|| {
             let dir =
@@ -34300,10 +34401,10 @@ mod tracker_remove_tests {
         mdm_torrent::trackers::listed(&std::fs::read(file).unwrap())
     }
 
-    /// Addons: the subtitle chosen with a film's torrent waits until some of the film is here,
-    /// then is saved beside the film's file, once.
+    /// Addons: the subtitles chosen with a film's torrent wait until some of the film is here,
+    /// then are saved beside the film's file, once.
     #[test]
-    fn a_films_subtitle_is_saved_beside_it_once_it_downloads() {
+    fn a_films_subtitles_are_saved_beside_it_once_it_downloads() {
         use std::io::{Read, Write};
         const FILM: &str = "f11af11af11af11af11af11af11af11af11af11a";
         let _ = data_dir();
@@ -34312,11 +34413,13 @@ mod tracker_remove_tests {
         let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/s", server.local_addr().unwrap());
         std::thread::spawn(move || {
-            let (mut s, _) = server.accept().unwrap();
-            let _ = s.read(&mut [0; 4096]);
-            let body = "1\n00:00:01,000 --> 00:00:02,000\nHi\n";
-            let len = body.len();
-            let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {len}\r\n\r\n{body}");
+            for mut s in server.incoming().flatten() {
+                let _ = s.read(&mut [0; 4096]);
+                let body = "1\n00:00:01,000 --> 00:00:02,000\nHi\n";
+                let len = body.len();
+                let head = "HTTP/1.1 200 OK\r\nConnection: close";
+                let _ = write!(s, "{head}\r\nContent-Length: {len}\r\n\r\n{body}");
+            }
         });
         let dir = tempfile::tempdir().unwrap();
         let mut app = app(dir.path());
@@ -34324,22 +34427,23 @@ mod tracker_remove_tests {
         spec.hash = FILM.into();
         let film = crate::torrents::preview_file(spec).expect("the film in its torrent");
         std::fs::create_dir_all(film.parent().unwrap()).unwrap();
-        let sub = crate::addons::Subtitle {
-            url,
-            lang: "ara".into(),
+        let subs = ["ara", "eng"].map(|lang| crate::addons::Subtitle {
+            url: url.clone(),
+            lang: lang.into(),
             name: String::new(),
-        };
-        app.film_subs.insert(FILM.into(), sub);
+        });
+        app.film_subs.insert(FILM.into(), subs.into());
         app.fetch_subtitles();
         assert_eq!(app.film_subs.len(), 1, "nothing of the film is here yet");
         app.items[0].downloaded = 1;
         app.fetch_subtitles();
         assert!(app.film_subs.is_empty());
         let until = Instant::now() + Duration::from_secs(20);
-        while app.addon_events.lock().unwrap().is_empty() && Instant::now() < until {
+        while app.addon_events.lock().unwrap().len() < 2 && Instant::now() < until {
             std::thread::yield_now();
         }
         assert!(film.with_extension("ara.srt").is_file());
+        assert!(film.with_extension("eng.srt").is_file());
     }
 
     /// Addons → Play, from the magnet to the player: the session, idle for long and with other

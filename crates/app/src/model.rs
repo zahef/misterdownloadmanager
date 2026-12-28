@@ -960,10 +960,16 @@ pub struct Item {
     /// resume after a restart asks the same way.
     #[serde(default, skip_serializing_if = "OwnRequest::is_empty")]
     pub own: OwnRequest,
-    /// The subtitle chosen with a film's file in the Addons window, saved beside it once it is
-    /// here (a video from a page has its own, `VideoSpec::external_subs`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub subtitle: Option<mdm_ipc::ExternalSub>,
+    /// The subtitles chosen with a film's file in the Addons window, saved beside it once it is
+    /// here (a video from a page has its own, `VideoSpec::external_subs`). A list saved when there
+    /// was one at most has it as `subtitle`.
+    #[serde(
+        default,
+        alias = "subtitle",
+        deserialize_with = "one_or_more",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub subtitles: Vec<mdm_ipc::ExternalSub>,
     /// Added by a program that speaks aria2's RPC (#2171, aria2.rs), or shown to one: the GID
     /// it was given, and whether its result was cleared from aria2's view (MDM's list keeps it).
     /// Saved with the list, so a program asks for the same GID after a restart.
@@ -1517,6 +1523,22 @@ impl Job {
             Job::Zip(z) => z.speed_limit(),
         }
     }
+}
+
+/// [`Item::subtitles`], or the one of an older list.
+fn one_or_more<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Vec<mdm_ipc::ExternalSub>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Saved {
+        More(Vec<mdm_ipc::ExternalSub>),
+        One(mdm_ipc::ExternalSub),
+    }
+    Ok(match Saved::deserialize(d)? {
+        Saved::More(all) => all,
+        Saved::One(s) => vec![s],
+    })
 }
 
 /// A subtitle language a video came without, in the interface language (#68).
@@ -2076,7 +2098,7 @@ impl Item {
             private_window: false,
             file_url: None,
             own: OwnRequest::default(),
-            subtitle: None,
+            subtitles: Vec::new(),
             aria2: None,
             from_package: false,
             live: None,
@@ -3692,6 +3714,30 @@ mod tests {
             spec
         );
         assert!(!serde_json::to_string(&old).unwrap().contains("files"));
+    }
+
+    /// The subtitles chosen with a file are saved with the list; an older list's has one.
+    #[test]
+    fn a_files_subtitles_are_saved_and_an_older_lists_one_is_read() {
+        let url = "https://f.example/a.mp4".parse().unwrap();
+        let mut item = super::Item::new(1, url, "C:/dl/a.mp4".into(), super::Category::Video);
+        let sub = |lang: &str| mdm_ipc::ExternalSub {
+            url: "https://s.example/1".into(),
+            lang: Some(lang.into()),
+            ..Default::default()
+        };
+        let read = |v: &serde_json::Value| -> super::Item {
+            serde_json::from_value(v.clone()).expect("a saved download")
+        };
+        let mut none = serde_json::to_value(&item).unwrap();
+        assert!(none.get("subtitles").is_none() && read(&none).subtitles.is_empty());
+        none["subtitle"] = serde_json::to_value(sub("eng")).unwrap();
+        assert_eq!(read(&none).subtitles, [sub("eng")]);
+        item.subtitles = vec![sub("eng"), sub("ara")];
+        let v = serde_json::to_value(&item).unwrap();
+        // Never under the old name: an older MDM would take the list for damaged.
+        assert!(v.get("subtitle").is_none());
+        assert_eq!(read(&v).subtitles, item.subtitles);
     }
 
     /// #1262: a failure's reason goes to the log without the queries of the addresses in it.

@@ -9611,7 +9611,8 @@ msgstr "premium, {days} dager igjen"
 msgid "Press keys..."
 msgstr "Trykk taster ..."
 
-#. button in a dialog box; text in a dialog box
+#. button in addonsdlg.rs; button in a dialog box; text in a dialog box
+#. Addons: shows the chosen subtitle's first lines
 #. title of the message when an unfinished download can't be previewed
 msgid "Preview"
 msgstr "Forhåndsvis"
@@ -16272,6 +16273,12 @@ msgstr "{n} av {total} valgt"
 #. {n} = a number (keep the braces as they are)
 msgid "{n} of {total} selected"
 msgstr "{n} av {total} valgt"
+
+#. text in addonsdlg.rs
+#. Addons: beside a stream: how many subtitles go with it, and their languages ("2 subtitles: English, Arabic")
+#. {n} = a number (keep the braces as they are)
+msgid "{n} subtitle: {languages}"
+msgstr ""
 
 #. text in the Link grabber window
 #. Link grabber's Source line: a gated Hugging Face repository ({package}: "owner/name"), whose files download only for an account that accepted its terms: where to give the account's access token (Options → Sites Logins, keep the names as the Options window shows them)

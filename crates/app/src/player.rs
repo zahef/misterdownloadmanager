@@ -1,5 +1,5 @@
 //! Plays a stream of an addon ([`crate::addonstreams`]) in a player that is here: mpv, PotPlayer
-//! or VLC, told the stream's headers and its subtitle on its command line. Without one of them
+//! or VLC, told the stream's headers and its subtitles on its command line. Without one of them
 //! the system's own player gets a playlist with the address, when that is enough.
 
 use std::ffi::OsString;
@@ -13,7 +13,7 @@ pub struct Play {
     pub url: String,
     pub title: String,
     pub headers: Vec<(String, String)>,
-    pub subtitle: Option<PathBuf>,
+    pub subtitles: Vec<PathBuf>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,7 +97,7 @@ fn args(player: Player, p: &Play) -> Vec<OsString> {
                 let line = format!("{name}: {value}");
                 out.push(with("--http-header-fields-append=", line.as_ref()));
             }
-            out.extend(p.subtitle.iter().map(|s| with("--sub-file=", s.as_ref())));
+            out.extend(p.subtitles.iter().map(|s| with("--sub-file=", s.as_ref())));
             // Whatever follows is an address, never an option.
             out.push("--".into());
             out.push(p.url.as_str().into());
@@ -111,7 +111,19 @@ fn args(player: Player, p: &Play) -> Vec<OsString> {
             ] {
                 out.extend(of(name).map(|v| with(option, v.as_ref())));
             }
-            out.extend(p.subtitle.iter().map(|s| with(":sub-file=", s.as_ref())));
+            // One goes as the subtitle, the rest as inputs beside the film: a list parted by `#`,
+            // which an address has none of.
+            if let Some((first, more)) = p.subtitles.split_first() {
+                out.push(with(":sub-file=", first.as_ref()));
+                let at = |s: &PathBuf| match url::Url::from_file_path(s) {
+                    Ok(u) => u.to_string(),
+                    Err(()) => s.to_string_lossy().into_owned(),
+                };
+                let more: Vec<String> = more.iter().map(at).collect();
+                if !more.is_empty() {
+                    out.push(with(":input-slave=", more.join("#").as_ref()));
+                }
+            }
         }
         Player::Pot => {
             // A quote would end the value there and start another option.
@@ -129,8 +141,8 @@ fn args(player: Player, p: &Play) -> Vec<OsString> {
             if !rest.is_empty() {
                 out.push(quoted("/headers=", &rest.join("\r\n")));
             }
-            let sub = p.subtitle.as_ref().map(|s| s.to_string_lossy());
-            out.extend(sub.map(|s| quoted("/sub=", &s)));
+            let subs = p.subtitles.iter().map(|s| s.to_string_lossy());
+            out.extend(subs.map(|s| quoted("/sub=", &s)));
         }
     }
     out
@@ -228,7 +240,7 @@ mod tests {
                 h("User-Agent", "X/1 (y)"),
                 h("X-Key", "a, b"),
             ],
-            subtitle: Some("C:/My subs/a.srt".into()),
+            subtitles: vec!["C:/My subs/a.srt".into(), "C:/My subs/b.srt".into()],
         }
     }
 
@@ -247,6 +259,7 @@ mod tests {
                 "--http-header-fields-append=User-Agent: X/1 (y)",
                 "--http-header-fields-append=X-Key: a, b",
                 "--sub-file=C:/My subs/a.srt",
+                "--sub-file=C:/My subs/b.srt",
                 "--",
                 "https://f.example/a.m3u8?x=1&y=2",
             ]
@@ -259,6 +272,11 @@ mod tests {
                 ":http-referrer=https://s.example/",
                 ":http-user-agent=X/1 (y)",
                 ":sub-file=C:/My subs/a.srt",
+                if cfg!(windows) {
+                    ":input-slave=file:///C:/My%20subs/b.srt"
+                } else {
+                    ":input-slave=C:/My subs/b.srt"
+                },
             ]
         );
         assert_eq!(
@@ -270,6 +288,7 @@ mod tests {
                 "/user_agent=\"X/1 (y)\"",
                 "/headers=\"X-Key: a, b\"",
                 "/sub=\"C:/My subs/a.srt\"",
+                "/sub=\"C:/My subs/b.srt\"",
             ]
         );
     }

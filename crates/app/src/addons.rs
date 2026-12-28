@@ -989,21 +989,23 @@ pub fn read_subtitle(sub: &Subtitle, bytes: &[u8]) -> Result<mdm_tools::subtext:
     })
 }
 
+/// A subtitle's language as its file's name says it.
+pub fn lang_tag(sub: &Subtitle) -> String {
+    let lang = sub.lang.chars();
+    let lang = lang.filter(|c| c.is_ascii_alphanumeric() || *c == '-');
+    let lang: String = lang.take(12).collect();
+    if lang.is_empty() {
+        "sub".to_owned()
+    } else {
+        lang
+    }
+}
+
 /// Saves a subtitle beside its video, named as it (`Film.eng.srt`), so players load it; never
 /// over a file that is there.
 pub fn save_subtitle(video: &Path, sub: &Subtitle, bytes: &[u8]) -> Result<PathBuf, String> {
     let read = read_subtitle(sub, bytes)?;
-    let lang: String = sub
-        .lang
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
-        .take(12)
-        .collect();
-    let lang = if lang.is_empty() {
-        "sub".to_owned()
-    } else {
-        lang
-    };
+    let lang = lang_tag(sub);
     let stem = video
         .file_stem()
         .ok_or("no file name")?
