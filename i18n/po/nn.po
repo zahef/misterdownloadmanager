@@ -2731,6 +2731,10 @@ msgstr "Fang nedlastingar frå nettlesaren din"
 msgid "Categories"
 msgstr "Kategoriar"
 
+#. item in the Categories tree in addons.rs
+msgid "categories"
+msgstr ""
+
 #. page title in the Options window
 msgid "Categories, file types, folders"
 msgstr "Kategoriar, filtypar, mapper"
@@ -4594,6 +4598,12 @@ msgstr "Skriv inn ny adresse for nedlasting"
 msgid "Enter queue name"
 msgstr "Skriv inn kønamn"
 
+#. text in addons.rs
+#. Addons: an episode whose title isn't known; {n} = its number
+#. {n} = a number (keep the braces as they are)
+msgid "Episode {n}"
+msgstr ""
+
 #. text in rssdlg.rs
 #. RSS feeds window, Download rules: which episodes to take (season x episode)
 msgid "Episodes:"
@@ -6348,6 +6358,10 @@ msgstr "Det er mogleg å leggje til ei gruppe sekvensielle filnamn som img001.jp
 #. a country's name (where a download's server is)
 msgid "Italy"
 msgstr "Italia"
+
+#. item in the Categories tree in addons.rs
+msgid "items"
+msgstr ""
 
 #. text in partpack.rs
 #. Import unfinished download refuses the file: its address isn't http, https or ftp (a file: or javascript: address, for example)

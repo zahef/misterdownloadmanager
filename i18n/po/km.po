@@ -2643,6 +2643,10 @@ msgstr "ចាប់យកការទាញយកពីកម្មវិធី
 msgid "Categories"
 msgstr "ប្រភេទ"
 
+#. item in the Categories tree in addons.rs
+msgid "categories"
+msgstr ""
+
 #. page title in the Options window
 msgid "Categories, file types, folders"
 msgstr "ប្រភេទ ឯកសារ ថតឯកសារ"
@@ -4506,6 +4510,12 @@ msgstr "បញ្ចូលអាសយដ្ឋានថ្មីដើម្ប
 msgid "Enter queue name"
 msgstr "បញ្ចូលឈ្មោះជួរ"
 
+#. text in addons.rs
+#. Addons: an episode whose title isn't known; {n} = its number
+#. {n} = a number (keep the braces as they are)
+msgid "Episode {n}"
+msgstr ""
+
 #. text in rssdlg.rs
 #. RSS feeds window, Download rules: which episodes to take (season x episode)
 msgid "Episodes:"
@@ -6260,6 +6270,10 @@ msgstr "វាអាចបន្ថែមក្រុមនៃឈ្មោះឯ
 #. a country's name (where a download's server is)
 msgid "Italy"
 msgstr "អ៊ីតាលី"
+
+#. item in the Categories tree in addons.rs
+msgid "items"
+msgstr ""
 
 #. text in partpack.rs
 #. Import unfinished download refuses the file: its address isn't http, https or ftp (a file: or javascript: address, for example)

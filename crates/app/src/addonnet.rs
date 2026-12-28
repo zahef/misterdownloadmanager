@@ -61,7 +61,7 @@ impl Kept {
         }
         let body = std::fs::read(&file).ok()?;
         // One cut short by a full disk or a crash isn't an answer.
-        if !is_json(&body) {
+        if !is_whole(url, &body) {
             let _ = std::fs::remove_file(&file);
             return None;
         }
@@ -107,6 +107,14 @@ fn is_json(body: &[u8]) -> bool {
     serde_json::from_slice::<serde::de::IgnoredAny>(body).is_ok()
 }
 
+/// Whether `body` is all of an answer of `url`: JSON, or a page to its end from the one site
+/// whose pages are read.
+fn is_whole(url: &str, body: &[u8]) -> bool {
+    let page =
+        || url.starts_with(crate::addons::MAL) && body.trim_ascii_end().ends_with(b"</html>");
+    is_json(body) || page()
+}
+
 fn kept() -> &'static Kept {
     static KEPT: std::sync::OnceLock<Kept> = std::sync::OnceLock::new();
     KEPT.get_or_init(|| Kept::new(mdm_ipc::data_dir().map(|d| d.join("addon-cache"))))
@@ -134,7 +142,7 @@ async fn get_with(
     }
     let started = std::time::Instant::now();
     let res = ask(url, wait).await.and_then(|body| {
-        if keep.is_some() && !is_json(&body) {
+        if keep.is_some() && !is_whole(url, &body) {
             return Err(crate::i18n::t("The addon's answer can't be read.").to_owned());
         }
         Ok(body)
@@ -233,6 +241,16 @@ mod tests {
         age(2 * OLDEST);
         Kept::new(k.dir);
         assert!(!file.exists());
+    }
+
+    /// A page is an answer only of the site whose pages are read, and only to its end.
+    #[test]
+    fn only_whole_pages_of_myanimelist_are_answers() {
+        let mal = format!("{}/anime/1", crate::addons::MAL);
+        assert!(is_whole(&mal, b"<html>a</html>\n"));
+        assert!(!is_whole(&mal, b"<html>a"));
+        assert!(!is_whole("https://a.example/1", b"<html>a</html>"));
+        assert!(is_whole("https://a.example/1", b"{}"));
     }
 
     /// A server that answers the first `good` requests, then fails; `/slow` never answers.

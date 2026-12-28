@@ -528,7 +528,7 @@ fn anchors(page: &str) -> Vec<(String, String)> {
 }
 
 /// The value of attribute `name` in a tag's inside (`href="…"`, `href='…'` or `href=…`).
-fn attribute(tag: &str, name: &str) -> Option<String> {
+pub fn attribute(tag: &str, name: &str) -> Option<String> {
     let lower = tag.to_ascii_lowercase();
     let mut from = 0;
     while let Some(i) = lower[from..].find(name).map(|i| from + i) {
@@ -553,7 +553,7 @@ fn attribute(tag: &str, name: &str) -> Option<String> {
 }
 
 /// `<meta property="…" content="…">`'s content (or `name="…"`), the first one.
-fn meta_content(page: &str, property: &str) -> Option<String> {
+pub fn meta_content(page: &str, property: &str) -> Option<String> {
     let lower = page.to_ascii_lowercase();
     let mut at = 0;
     while let Some(i) = lower[at..].find("<meta").map(|i| at + i) {
@@ -570,7 +570,7 @@ fn meta_content(page: &str, property: &str) -> Option<String> {
     None
 }
 
-fn strip_tags(s: &str) -> String {
+pub fn strip_tags(s: &str) -> String {
     let mut out = String::new();
     let mut inside = false;
     for c in s.chars() {
@@ -585,7 +585,7 @@ fn strip_tags(s: &str) -> String {
 }
 
 /// The character references a link's text and address carry.
-fn decode(s: &str) -> String {
+pub fn decode(s: &str) -> String {
     if !s.contains('&') {
         return s.to_owned();
     }
@@ -613,6 +613,17 @@ fn decode(s: &str) -> String {
             "quot" => Some('"'),
             "apos" => Some('\''),
             "nbsp" => Some(' '),
+            "mdash" => Some('—'),
+            "ndash" => Some('–'),
+            "hellip" => Some('…'),
+            "lsquo" => Some('‘'),
+            "rsquo" => Some('’'),
+            "ldquo" => Some('“'),
+            "rdquo" => Some('”'),
+            "eacute" => Some('é'),
+            "auml" => Some('ä'),
+            "ouml" => Some('ö'),
+            "uuml" => Some('ü'),
             _ if name.starts_with("#x") || name.starts_with("#X") => {
                 u32::from_str_radix(&name[2..], 16)
                     .ok()
@@ -636,7 +647,7 @@ fn decode(s: &str) -> String {
     out
 }
 
-fn collapse(s: &str) -> String {
+pub fn collapse(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 

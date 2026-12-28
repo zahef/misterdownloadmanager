@@ -68,6 +68,10 @@ pub enum Want {
     Photo(String, bool),
     /// Everyone who is in the title of this number.
     Cast(String),
+    /// Which anime MyAnimeList knows the open entry as, its page, and its voices there.
+    MalFind(u64),
+    Mal(u64),
+    MalCast(u64),
     /// A picture, by its address.
     Picture,
 }
@@ -142,6 +146,21 @@ const FEW_ACTORS: usize = 4;
 /// Pictures kept (a long look through a catalogue doesn't fill the memory).
 const PICTURES: usize = 120;
 
+/// The places of those asked beside the addons, after all of them: [`addons::TITLES`],
+/// [`addons::ANIME`] and [`addons::MAL`].
+const TITLES: usize = usize::MAX;
+const ANIME: usize = usize::MAX - 1;
+const MAL: usize = usize::MAX - 2;
+
+/// The address and name of the one at place `n`.
+fn source(all: &[Addon], n: usize) -> Option<(&str, &str)> {
+    match n {
+        TITLES => Some((addons::TITLES, "Cinemeta")),
+        ANIME => Some((addons::ANIME, "Anime Kitsu")),
+        n => all.get(n).map(|a| (a.url.as_str(), a.name.as_str())),
+    }
+}
+
 enum Picture {
     Asked,
     Came(egui::ColorImage),
@@ -173,6 +192,40 @@ struct Info {
     meta: Option<addons::Meta>,
     /// The actors' list.
     place: Place,
+}
+
+impl Info {
+    /// What the list had stays; what it left out is filled in.
+    fn add(&mut self, more: &Entry, got: addons::Meta) {
+        let e = &mut self.entry;
+        // One opened by its number alone.
+        if e.name == e.id && !more.name.is_empty() {
+            e.name.clone_from(&more.name);
+        }
+        for (to, from) in [
+            (&mut e.year, &more.year),
+            (&mut e.rating, &got.rating),
+            (&mut e.about, &more.about),
+        ] {
+            if to.is_empty() {
+                to.clone_from(from);
+            }
+        }
+        if e.genres.is_empty() {
+            e.genres.clone_from(&got.genres);
+        }
+        e.picture = e.picture.take().or_else(|| more.picture.clone());
+        // One that names the actors is best; the others may name more.
+        match &mut self.meta {
+            Some(m) if !m.cast.is_empty() || got.cast.is_empty() => {
+                addons::add_cast(&mut m.cast, got.cast);
+                if m.runtime.is_empty() {
+                    m.runtime = got.runtime;
+                }
+            }
+            m => *m = Some(got),
+        }
+    }
 }
 
 /// A video's streams, and the subtitles that may go with one.
@@ -301,6 +354,8 @@ struct Browse {
     /// The last page gave nothing more.
     end: bool,
     info: Option<Info>,
+    /// MyAnimeList was asked about the entry that is open.
+    mal_asked: bool,
     /// Whose films and series are listed, from the information of a title in `behind`.
     actor: String,
     sort: FilmSort,
@@ -375,8 +430,18 @@ impl Browse {
             (!searched && e.genres.is_empty()) || self.genres.iter().all(is)
         };
         let mut seen = HashSet::new();
-        let all = self.got.values().flatten().filter(fits);
-        let mut all: Vec<Entry> = all.filter(|e| seen.insert(&e.id)).cloned().collect();
+        let mut named = HashSet::new();
+        let mut all: Vec<Entry> = Vec::new();
+        for ((n, _), some) in &self.got {
+            // MyAnimeList was asked for just what is chosen. An addon's of the same name is it.
+            let mal = *n == MAL;
+            for e in some.iter().filter(|e| mal || fits(e)) {
+                let new = named.insert(e.name.to_lowercase());
+                if (new || !mal) && seen.insert(&e.id) {
+                    all.push(e.clone());
+                }
+            }
+        }
         if !self.actor.is_empty() {
             // A search for a name finds what is about them too: what says they are in it leads.
             // An addon says the first few actors, so the others stay.
@@ -426,9 +491,12 @@ impl Browse {
         self.genres_changed()
     }
 
-    /// Whether the genres now chosen are to be asked for: a search's results are here already.
+    /// Whether the genres now chosen are to be asked for: a search's results are here already,
+    /// but MyAnimeList's don't say theirs.
     fn genres_changed(&mut self) -> bool {
-        let here = !self.asked.is_empty() && self.asked == self.search.trim();
+        let c = self.addon.catalogs.get(self.catalog);
+        let anime = c.is_some_and(|c| c.kind == "anime");
+        let here = !anime && !self.asked.is_empty() && self.asked == self.search.trim();
         if here {
             self.place.first = 0;
             self.list();
@@ -672,6 +740,11 @@ impl AddonsWindow {
                     self.ask_entries(false);
                 }
             }
+            ("catalog", ..) => {
+                b.catalog = n;
+                b.genres.clear();
+                self.ask_entries(false);
+            }
             ("choose", Some(s), _) => {
                 s.place.chosen = Some(n);
                 self.stream_chosen();
@@ -796,9 +869,12 @@ impl AddonsWindow {
     }
 
     fn open_addon(&mut self) {
-        let Some(a) = self.place.chosen.and_then(|i| self.addons.get(i)).cloned() else {
+        let Some(mut a) = self.place.chosen.and_then(|i| self.addons.get(i)).cloned() else {
             return;
         };
+        for c in a.catalogs.iter_mut().filter(|c| c.kind == "anime") {
+            c.genres = addons::anime_genres(&c.genres);
+        }
         if a.off {
             return;
         }
@@ -877,6 +953,20 @@ impl AddonsWindow {
             self.note = t("No addon here has a catalogue that can be searched.").to_owned();
             return;
         }
+        // MyAnimeList lists anime whatever the addons have.
+        let genres = addons::anime_genres(&self.genres_of("anime"));
+        match catalogs.iter_mut().find(|c| c.kind == "anime") {
+            Some(c) => c.genres = genres,
+            None => catalogs.push(Catalog {
+                kind: "anime".to_owned(),
+                name: t("Every addon").to_owned(),
+                search: true,
+                search_only: true,
+                genres,
+                pages: true,
+                ..Catalog::default()
+            }),
+        }
         self.go(View::Browse(Box::new(Browse {
             addon: Addon {
                 catalogs,
@@ -911,7 +1001,8 @@ impl AddonsWindow {
         };
         // Every addon's: those with that genre list it without a search.
         let every = b.addon.url.is_empty();
-        if c.search_only && search.is_empty() && (!every || b.genres.is_empty()) {
+        let anime = c.kind == "anime";
+        if c.search_only && search.is_empty() && (!(every || anime) || b.genres.is_empty()) {
             // i18n: Addons: a catalogue that only answers a search
             self.note = t("Type what to look for and press Search.").to_owned();
             return;
@@ -961,6 +1052,7 @@ impl AddonsWindow {
             genres = vec![""];
         }
         let mut from: Vec<(usize, String, String)> = Vec::new();
+        let mut mal = every && anime;
         for (n, a) in self.addons.iter().enumerate() {
             if every && !search.is_empty() {
                 let same = |x: &&Catalog| x.search && x.kind == c.kind;
@@ -984,11 +1076,24 @@ impl AddonsWindow {
                 };
                 from.extend(genres.iter().filter_map(of).take(ASKED_GENRES));
             } else if a.url == b.addon.url {
-                from.extend(genres.iter().take(ASKED_GENRES).map(|genre| {
-                    let url = addons::catalog_url(&a.url, &c, &search, genre, skip(n, genre));
+                // As the addon has it: an anime's was given MyAnimeList's genres too.
+                let mut all = a.catalogs.iter();
+                let own = all.find(|x| x.id == c.id && x.kind == c.kind);
+                let own = own.unwrap_or(&c);
+                let has = |g: &&&str| g.is_empty() || own.genres.iter().any(|x| x == **g);
+                let answers = !own.search_only || !search.is_empty();
+                mal = anime && !(answers && genres.iter().all(|g| has(&g)));
+                let asked = genres.iter().filter(has).filter(|_| answers);
+                from.extend(asked.take(ASKED_GENRES).map(|genre| {
+                    let url = addons::catalog_url(&a.url, own, &search, genre, skip(n, genre));
                     (n, (*genre).to_owned(), url)
                 }));
             }
+        }
+        if mal {
+            let chosen: Vec<&str> = b.genres.iter().map(String::as_str).collect();
+            let url = addons::mal_url(&chosen, &search, skip(MAL, ""));
+            from.extend(url.map(|url| (MAL, String::new(), url)));
         }
         // Fallback to Cinemeta's catalogue when Search all has only stream/subtitle addons.
         let none = || {
@@ -1002,7 +1107,7 @@ impl AddonsWindow {
                 search: true,
                 ..Catalog::default()
             };
-            let n = usize::MAX;
+            let n = TITLES;
             from.extend(genres.iter().take(ASKED_GENRES).map(|genre| {
                 let at = skip(n, genre);
                 let url = addons::catalog_url(addons::TITLES, &fallback, &search, genre, at);
@@ -1012,6 +1117,9 @@ impl AddonsWindow {
         // Until an answer has something new.
         b.end = true;
         self.listing = !from.is_empty();
+        if from.is_empty() {
+            self.note = t("Nothing found.").to_owned();
+        }
         for (n, genre, url) in from {
             self.ask(Want::Entries(turn, n, genre), url, Some(addonnet::CATALOG));
         }
@@ -1063,6 +1171,8 @@ impl AddonsWindow {
         let Some(e) = b.place.chosen.and_then(|i| b.entries.get(i)).cloned() else {
             return;
         };
+        b.open = None;
+        b.mal_asked = false;
         b.info = Some(Info {
             entry: e.clone(),
             meta: None,
@@ -1072,10 +1182,16 @@ impl AddonsWindow {
         let title = e.id.starts_with("tt") && matches!(e.kind.as_str(), "movie" | "series");
         let at = addons::asked(addons::TITLES, "meta", &e.kind, &e.id, "");
         if title && from.iter().all(|(_, url)| *url != at) {
-            from.push((usize::MAX, at));
+            from.push((TITLES, at));
+        }
+        if from.is_empty() && addons::is_anime_id(&e.id) {
+            from.push((
+                ANIME,
+                addons::asked(addons::ANIME, "meta", "anime", &e.id, ""),
+            ));
         }
         self.listing = true;
-        if from.is_empty() {
+        if from.is_empty() && !self.ask_mal() {
             self.settled();
         }
         for (n, url) in from {
@@ -1132,7 +1248,7 @@ impl AddonsWindow {
             };
             let at = addons::catalog_url(addons::TITLES, &titles, &name, "", 0);
             if from.iter().all(|(.., url)| *url != at) {
-                from.push((usize::MAX, kind, at));
+                from.push((TITLES, kind, at));
             }
         }
         self.listing = true;
@@ -1154,6 +1270,7 @@ impl AddonsWindow {
         };
         let own = b.addon.url.clone();
         b.streams = None;
+        b.mal_asked = false;
         b.open = Some(Opened {
             entry: Some(e.clone()),
             about: e.said(),
@@ -1163,18 +1280,72 @@ impl AddonsWindow {
         // For series with no meta addon installed, ask Cinemeta so episodes are listed.
         if from.is_empty() && e.kind == "series" && e.id.starts_with("tt") {
             from.push((
-                usize::MAX,
+                TITLES,
                 addons::asked(addons::TITLES, "meta", &e.kind, &e.id, ""),
             ));
         }
+        // An anime's episodes by the numbers stream addons know.
+        if from.is_empty() && addons::is_anime_id(&e.id) {
+            from.push((
+                ANIME,
+                addons::asked(addons::ANIME, "meta", "anime", &e.id, ""),
+            ));
+        }
         self.listing = true;
-        if from.is_empty() {
+        if from.is_empty() && !self.ask_mal() {
             self.settled();
         }
         for (n, url) in from {
-            let own = n != usize::MAX && self.addons[n].url == own;
+            let own = self.addons.get(n).is_some_and(|a| a.url == own);
             self.ask(Want::Meta(turn, n, own), url, Some(addonnet::META));
         }
+    }
+
+    /// MyAnimeList is asked about the anime that is open, once the addons have answered: always
+    /// for its information, and for its episodes when they list none. Whether it is.
+    fn ask_mal(&mut self) -> bool {
+        let View::Browse(b) = &mut self.view else {
+            return false;
+        };
+        let e = match (&b.streams, &b.open, &b.info) {
+            (None, Some(o), _) if o.videos.is_empty() => o.entry.clone(),
+            (None, None, Some(i)) => Some(i.entry.clone()),
+            _ => None,
+        };
+        let Some(e) = e.filter(|e| !b.mal_asked && addons::is_anime(e)) else {
+            return false;
+        };
+        b.mal_asked = true;
+        if let Some(id) = addons::mal_id(&e.id) {
+            self.ask_mal_page(id);
+        } else if e.name == e.id {
+            return false;
+        } else {
+            let url = addons::mal_find_url(&e.name);
+            self.ask(Want::MalFind(self.turn), url, Some(addonnet::META));
+        }
+        true
+    }
+
+    fn ask_mal_page(&mut self, id: u32) {
+        let keep = Some(addonnet::META);
+        self.ask(Want::Mal(self.turn), addons::mal_page_url(id), keep);
+        if matches!(&self.view, View::Browse(b) if b.open.is_none()) {
+            self.ask(Want::MalCast(self.turn), addons::mal_cast_url(id), keep);
+        }
+    }
+
+    /// [`Self::having`] for the video `id`: by the number its entry's own makes for it, and by
+    /// `id` where the addon doesn't take that.
+    fn having_either(&self, what: &str, e: &Entry, id: &str) -> Vec<(usize, String)> {
+        let own = addons::own_number(&e.id, id);
+        let mut all = own.map_or_else(Vec::new, |own| self.having(what, &e.kind, &own, ""));
+        for (n, url) in self.having(what, &e.kind, id, "") {
+            if all.iter().all(|(m, _)| *m != n) {
+                all.push((n, url));
+            }
+        }
+        all
     }
 
     /// The streams of the chosen video, and the subtitles for it, from every addon that has any.
@@ -1192,14 +1363,14 @@ impl AddonsWindow {
         self.note.clear();
         let mut from = Vec::new();
         if v.streams.is_empty() {
-            from = self.having("stream", &e.kind, &v.id, "");
+            from = self.having_either("stream", &e, &v.id);
         }
         if from.is_empty() && v.streams.is_empty() {
             // i18n: Addons: the chosen film or episode: none of the addons added supplies streams for it
             self.note = t("No addon here has streams for it. Add one that does.").to_owned();
             return;
         }
-        let subs = self.having("subtitles", &e.kind, &v.id, "");
+        let subs = self.having_either("subtitles", &e, &v.id);
         let mut s = Streams {
             title: full_title(&e, &v),
             kind: e.kind,
@@ -1487,6 +1658,7 @@ impl AddonsWindow {
                 return;
             }
             Want::Page | Want::Manifest(_) | Want::Picture => (None, None),
+            Want::MalFind(n) | Want::Mal(n) | Want::MalCast(n) => (Some(*n), Some(MAL)),
             Want::Titles(n) | Want::File(n, _) | Want::Look(n, _) => (Some(*n), None),
             Want::Entries(n, at, _)
             | Want::Info(n, at)
@@ -1498,7 +1670,10 @@ impl AddonsWindow {
             return;
         }
         self.waiting = self.waiting.saturating_sub(1);
-        let info = matches!(want, Want::Info(..));
+        let info = matches!(
+            want,
+            Want::Info(..) | Want::MalFind(_) | Want::Mal(_) | Want::MalCast(_)
+        );
         if let Err(e) = res.and_then(|body| self.take(want, &body)) {
             // More can be asked for again.
             if let View::Browse(b) = &mut self.view {
@@ -1506,10 +1681,11 @@ impl AddonsWindow {
             }
             match from.and_then(|n| self.addons.get(n)) {
                 Some(a) => self.failed.push(format!("{}: {e}", a.name)),
+                None if from == Some(MAL) => self.failed.push(format!("MyAnimeList: {e}")),
                 None => self.note = e,
             }
         }
-        if self.waiting == 0 && self.listing {
+        if self.waiting == 0 && self.listing && !self.ask_mal() {
             self.settled();
         }
         if self.waiting == 0 && info {
@@ -1562,7 +1738,11 @@ impl AddonsWindow {
                 self.offered.push(a);
             }
             Want::Entries(_, n, genre) => {
-                let new = addons::entries(said)?;
+                let new = if n == MAL {
+                    addons::mal_entries(said)
+                } else {
+                    addons::entries(said)?
+                };
                 if let View::Browse(b) = &mut self.view {
                     let here = |e: &Entry| b.got.values().flatten().any(|o| o.id == e.id);
                     if !new.iter().all(here) {
@@ -1574,48 +1754,64 @@ impl AddonsWindow {
                 self.ask_about();
             }
             Want::Info(_, n) => {
-                let (url, name) = match self.addons.get(n) {
-                    Some(a) => (a.url.as_str(), a.name.as_str()),
-                    None => (addons::TITLES, "Cinemeta"),
+                let Some((url, name)) = source(&self.addons, n) else {
+                    return Ok(());
                 };
                 if let View::Browse(b) = &mut self.view
                     && let Some(i) = &mut b.info
                 {
                     let got = addons::meta(said, url, name, &i.entry)?;
                     let more = addons::entry_of(said)?;
-                    let e = &mut i.entry;
-                    // What the list had stays; what it left out is filled in.
-                    for (to, from) in [
-                        (&mut e.year, &more.year),
-                        (&mut e.rating, &got.rating),
-                        (&mut e.about, &more.about),
-                    ] {
-                        if to.is_empty() {
-                            to.clone_from(from);
-                        }
-                    }
-                    if e.genres.is_empty() {
-                        e.genres.clone_from(&got.genres);
-                    }
-                    e.picture = e.picture.take().or_else(|| more.picture.clone());
-                    // One that names the actors is best; the others may name more.
-                    match &mut i.meta {
-                        Some(m) if !m.cast.is_empty() => addons::add_cast(&mut m.cast, got.cast),
-                        Some(_) if got.cast.is_empty() => {}
-                        m => *m = Some(got),
-                    }
-                    let id = e.id.clone();
+                    i.add(&more, got);
+                    let id = i.entry.id.clone();
                     b.pictured(&id, &more.picture);
                 }
             }
+            Want::MalFind(_) => {
+                let View::Browse(b) = &self.view else {
+                    return Ok(());
+                };
+                let open = b.open.as_ref().and_then(|o| o.entry.as_ref());
+                if let Some(e) = open.or(b.info.as_ref().map(|i| &i.entry))
+                    && let Some(id) = addons::mal_found(said, e)?
+                {
+                    self.ask_mal_page(id);
+                }
+            }
+            Want::Mal(_) => {
+                let View::Browse(b) = &mut self.view else {
+                    return Ok(());
+                };
+                if let Some(o) = &mut b.open {
+                    let Some(e) = &o.entry else { return Ok(()) };
+                    let (_, got) = addons::mal_info(said, e)?;
+                    if o.videos.is_empty() {
+                        (o.videos, o.about) = (got.videos, got.about);
+                    }
+                } else if let Some(i) = &mut b.info {
+                    let (more, got) = addons::mal_info(said, &i.entry)?;
+                    // Its own score and genres, not another site's.
+                    if !more.rating.is_empty() {
+                        i.entry.rating.clone_from(&more.rating);
+                    }
+                    if !more.genres.is_empty() {
+                        i.entry.genres.clone_from(&more.genres);
+                    }
+                    i.add(&more, got);
+                    let id = i.entry.id.clone();
+                    b.pictured(&id, &more.picture);
+                }
+            }
+            Want::MalCast(_) => {
+                if let View::Browse(b) = &mut self.view
+                    && let Some(id) = b.info.as_ref().map(|i| i.entry.id.clone())
+                {
+                    b.cast_came(&id, addons::mal_cast(said));
+                }
+            }
             Want::Meta(_, n, own) => {
-                let (url, name) = if n == usize::MAX {
-                    (addons::TITLES, "Cinemeta")
-                } else {
-                    let Some(a) = self.addons.get(n) else {
-                        return Ok(());
-                    };
-                    (a.url.as_str(), a.name.as_str())
+                let Some((url, name)) = source(&self.addons, n) else {
+                    return Ok(());
                 };
                 if let View::Browse(b) = &mut self.view
                     && let Some(o) = &mut b.open
@@ -3247,6 +3443,202 @@ mod tests {
         assert_eq!(asked(&w), [at]);
     }
 
+    /// A search of MyAnimeList's that found one, two anime of its ranking, and a voice.
+    const RANKING: &str = r#"<tr><a href="https://myanimelist.net/anime/1/A"></a><h3 class="anime_ranking_h3"><a>Alpha</a></h3></tr>
+        <tr><a href="https://myanimelist.net/anime/2/B"></a><h3 class="anime_ranking_h3"><a>Beta</a></h3></tr></html>"#;
+    const ALPHA: &str = r#"<meta property="og:title" content="Alpha"><span itemprop="genre">Drama</span><p itemprop="description">Said.</p>
+        <span>Episodes:</span> 3 </div><span itemprop="ratingValue">8.10</span></html>"#;
+    const VOICES: &str = r#"<table class="js-anime-character-table">Main&nbsp;<table class="js-anime-character-va"><tr class="js-anime-character-va-lang">
+        <a href="https://myanimelist.net/people/1/x">Ichinose, Kana</a><div class="js-anime-character-language">Japanese </div>
+        <img data-src="https://cdn.myanimelist.net/r/42x62/images/voiceactors/3/8.jpg?s=1"></tr></table></table></html>"#;
+
+    /// A stream addon that knows Kitsu's numbers, and one with a catalogue of anime.
+    fn on_anime(genre: &str) -> AddonsWindow {
+        let mut w = empty();
+        for (at, m) in [
+            (
+                "https://s.example",
+                r#"{"name":"S","resources":["stream"],"types":["anime","series"],"idPrefixes":["tt","kitsu"],"catalogs":[]}"#,
+            ),
+            (
+                "https://k.example",
+                r#"{"name":"K","resources":["catalog"],"types":["anime"],"catalogs":[{"type":"anime","id":"list","extra":[{"name":"search"},{"name":"genre","options":["Action","Mecha"]},{"name":"skip"}]}]}"#,
+            ),
+        ] {
+            w.addons.push(addons::read(at, m).unwrap());
+        }
+        w.open_all();
+        w.told("catalog=0");
+        w.told(&format!("genre={genre}"));
+        w
+    }
+
+    #[test]
+    fn anime_are_listed_by_myanimelist_beside_the_addons() {
+        let mut w = on_anime("action");
+        let c = browse(&mut w).addon.catalogs[0].clone();
+        assert_eq!((c.kind.as_str(), c.genres[0].as_str()), ("anime", "TV"));
+        assert!(c.genres.iter().any(|g| g == "Mecha"));
+        let own =
+            r#"{"metas":[{"id":"kitsu:9","type":"series","name":"ALPHA","genres":["Action"]}]}"#;
+        assert_eq!(
+            answer(&mut w, "k.example/catalog/anime/list/genre=Action", Ok(own)),
+            1
+        );
+        assert_eq!(answer(&mut w, "myanimelist.net/anime.php", Ok(RANKING)), 1);
+        assert_eq!(ids(&mut w), ["kitsu:9", "mal:2"], "each once");
+        // Its own lists, which no addon has; then what no list is of.
+        w.told("genre=top airing");
+        assert_eq!(
+            asked(&w),
+            ["https://myanimelist.net/topanime.php?type=airing&limit=0"]
+        );
+        assert_eq!(answer(&mut w, "topanime", Ok(RANKING)), 1);
+        assert_eq!(ids(&mut w), ["mal:1", "mal:2"]);
+        w.ask_entries(true);
+        assert_eq!(
+            asked(&w),
+            ["https://myanimelist.net/topanime.php?type=airing&limit=2"]
+        );
+        w.asks.clear();
+        w.told("genre=tv,movie");
+        assert!(w.asks.is_empty() && !w.note.is_empty());
+        // One that fails is named.
+        w.told("genre=ova");
+        answer(&mut w, "topanime", Err("down"));
+        assert!(w.note.contains("MyAnimeList: down"), "{}", w.note);
+    }
+
+    /// An addon's own catalogue of anime has them too, and is asked only for its own.
+    #[test]
+    fn an_addons_anime_have_myanimelists_genres() {
+        let mut w = on_anime("action");
+        w.go(View::List);
+        w.asks.clear();
+        w.place.chosen = Some(1);
+        w.open_addon();
+        assert_eq!(asked(&w), ["https://k.example/catalog/anime/list.json"]);
+        w.asks.clear();
+        w.told("genre=mecha");
+        assert_eq!(
+            asked(&w),
+            ["https://k.example/catalog/anime/list/genre=Mecha.json"]
+        );
+        w.asks.clear();
+        w.told("genre=upcoming");
+        assert_eq!(
+            asked(&w),
+            ["https://myanimelist.net/topanime.php?type=upcoming&limit=0"]
+        );
+    }
+
+    #[test]
+    fn info_of_an_anime_comes_from_myanimelist() {
+        let mut w = on_anime("action");
+        let own = r#"{"metas":[{"id":"kitsu:9","type":"series","name":"Alpha","imdbRating":"7.0","genres":["Action"]}]}"#;
+        answer(&mut w, "k.example", Ok(own));
+        w.asks.clear();
+        w.told("info=0");
+        let kitsu = r#"{"meta":{"id":"kitsu:9","type":"series","name":"Alpha","description":"Own.","runtime":"24 min"}}"#;
+        assert_eq!(
+            answer(
+                &mut w,
+                "anime-kitsu.strem.fun/meta/anime/kitsu%3A9.json",
+                Ok(kitsu)
+            ),
+            1
+        );
+        let found = r#"{"categories":[{"type":"anime","items":[{"id":1,"name":"Alpha"}]}]}"#;
+        assert_eq!(
+            answer(&mut w, "prefix.json?type=anime&keyword=Alpha", Ok(found)),
+            1
+        );
+        assert_eq!(answer(&mut w, "/anime/1/_/characters", Ok(VOICES)), 1);
+        assert_eq!(answer(&mut w, "myanimelist.net/anime/1", Ok(ALPHA)), 1);
+        let i = browse(&mut w).info.as_ref().unwrap();
+        assert_eq!(
+            (i.entry.id.as_str(), i.entry.rating.as_str()),
+            ("kitsu:9", "MAL 8.10")
+        );
+        assert_eq!(
+            (i.entry.genres.join(","), i.entry.about.as_str()),
+            ("Drama".into(), "Own.")
+        );
+        let m = i.meta.as_ref().unwrap();
+        assert_eq!(
+            (m.cast[0].name.as_str(), m.runtime.as_str()),
+            ("Kana Ichinose", "24 min")
+        );
+        assert!(
+            m.cast[0]
+                .photo
+                .as_ref()
+                .unwrap()
+                .ends_with("/images/voiceactors/3/8.jpg")
+        );
+        assert!(w.waiting == 0 && !w.listing);
+        // MyAnimeList is down: what the addons say stays.
+        w.told("info=0");
+        answer(&mut w, "anime-kitsu", Ok(kitsu));
+        answer(&mut w, "prefix.json", Err("down"));
+        assert_eq!(
+            browse(&mut w).info.as_ref().unwrap().entry.rating,
+            "IMDb 7.0"
+        );
+        assert!(w.waiting == 0 && w.note.contains("MyAnimeList: down"));
+    }
+
+    /// Streams are asked by the entry's own number where an addon takes it, else by Kitsu's.
+    #[test]
+    fn an_animes_streams_are_asked_by_its_own_number() {
+        let mut w = on_anime("top airing");
+        let m = r#"{"name":"M","resources":["stream"],"types":["anime"],"idPrefixes":["mal","kitsu"],"catalogs":[]}"#;
+        w.addons.push(addons::read("https://m.example", m).unwrap());
+        answer(&mut w, "topanime", Ok(RANKING));
+        w.told("choose=0");
+        let kitsu = r#"{"meta":{"id":"kitsu:9","type":"series","videos":[{"id":"kitsu:9:1","title":"One"},{"id":"kitsu:9:2","title":"Two"}]}}"#;
+        assert_eq!(
+            answer(
+                &mut w,
+                "anime-kitsu.strem.fun/meta/anime/mal%3A1.json",
+                Ok(kitsu)
+            ),
+            1
+        );
+        assert!(w.asks.is_empty(), "the episodes are here");
+        w.told("choose=1");
+        let mut all = asked(&w);
+        all.sort_unstable();
+        assert_eq!(
+            all,
+            [
+                "https://m.example/stream/anime/mal%3A1%3A2.json",
+                "https://s.example/stream/anime/kitsu%3A9%3A2.json"
+            ]
+        );
+    }
+
+    #[test]
+    fn myanimelist_lists_the_episodes_no_addon_does() {
+        let mut w = on_anime("top airing");
+        answer(&mut w, "topanime", Ok(RANKING));
+        w.told("choose=0");
+        answer(&mut w, "anime-kitsu", Err("down"));
+        assert_eq!(asked(&w), ["https://myanimelist.net/anime/1"]);
+        answer(&mut w, "myanimelist", Ok(ALPHA));
+        let o = browse(&mut w).open.as_ref().unwrap();
+        let ids: Vec<&str> = o.videos.iter().map(|v| v.id.as_str()).collect();
+        assert_eq!(ids, ["mal:1:1", "mal:1:2", "mal:1:3"]);
+        assert!(o.about.ends_with("Said."), "{}", o.about);
+        // It too is down: the entry itself is what is played.
+        w.told("choose=0");
+        browse(&mut w).open = None;
+        w.told("choose=0");
+        answer(&mut w, "anime-kitsu", Err("down"));
+        answer(&mut w, "myanimelist", Err("down"));
+        assert_eq!(browse(&mut w).open.as_ref().unwrap().videos[0].id, "mal:1");
+    }
+
     /// A genre chosen over a search's results leaves those of it, asking nothing again. Genres a
     /// search leaves out are asked for, title by title, and nobody waits for them.
     #[test]
@@ -3990,7 +4382,7 @@ mod tests {
         let View::Browse(b) = &mut w.view else {
             panic!("expected browse view")
         };
-        assert_eq!(b.addon.catalogs.len(), 2);
+        assert_eq!(b.addon.catalogs.len(), 3);
         b.search = "Matrix".into();
         w.ask_entries(false);
         assert_eq!(

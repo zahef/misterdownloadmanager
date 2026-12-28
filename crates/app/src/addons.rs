@@ -21,6 +21,47 @@ use crate::addonstreams::Stream;
 /// The catalogue a film's or an episode's number is looked up in (subtitles and stream-only
 /// addons' searches are asked by it).
 pub const TITLES: &str = "https://v3-cinemeta.strem.io";
+/// The catalogue that knows an anime by MyAnimeList's number and others', and gives its episodes
+/// the numbers streams are asked by.
+pub const ANIME: &str = "https://anime-kitsu.strem.fun";
+/// MyAnimeList, whose pages list anime and say all there is of each.
+pub const MAL: &str = "https://myanimelist.net";
+/// Its lists: their name, its ranking of them, and what a search of it is narrowed by (type,
+/// status) and ordered by. 0: nothing.
+/// shortcut: a search has no order by favourites, so with a genre too it is by members.
+const MAL_LISTS: [(&str, &str, [u8; 3]); 10] = [
+    ("TV", "tv", [1, 0, 0]),
+    ("Movie", "movie", [3, 0, 0]),
+    ("OVA", "ova", [2, 0, 0]),
+    ("ONA", "ona", [5, 0, 0]),
+    ("Special", "special", [4, 0, 0]),
+    ("Top Anime", "", [0, 0, 3]),
+    ("Top Airing", "airing", [0, 1, 3]),
+    ("Upcoming", "upcoming", [0, 3, 7]),
+    ("Most Popular", "bypopularity", [0, 0, 7]),
+    ("Most Favorited", "favorite", [0, 0, 7]),
+];
+/// Its genres, by its numbers of them.
+const MAL_GENRES: [(&str, u8); 18] = [
+    ("Action", 1),
+    ("Adventure", 2),
+    ("Avant Garde", 5),
+    ("Award Winning", 46),
+    ("Boys Love", 28),
+    ("Comedy", 4),
+    ("Drama", 8),
+    ("Fantasy", 10),
+    ("Girls Love", 26),
+    ("Gourmet", 47),
+    ("Horror", 14),
+    ("Mystery", 7),
+    ("Romance", 22),
+    ("Sci-Fi", 24),
+    ("Slice of Life", 36),
+    ("Sports", 30),
+    ("Supernatural", 37),
+    ("Suspense", 41),
+];
 /// How many links one file may add.
 const MAX_LINKS: usize = 50;
 /// How large a list of addons is read.
@@ -960,9 +1001,15 @@ pub fn meta(body: &str, base: &str, from: &str, entry: &Entry) -> Result<Meta, S
     if entry.kind == "channel" {
         videos.sort_by(|a, b| b.date.cmp(&a.date));
     }
-    if videos.is_empty() && !["channel", "series"].contains(&entry.kind.as_str()) {
-        let hints = m.get("behaviorHints").unwrap_or(&Value::Null);
-        let id = Some(text(hints, "defaultVideoId")).filter(|i| !i.is_empty());
+    let hints = m.get("behaviorHints").unwrap_or(&Value::Null);
+    let id = Some(text(hints, "defaultVideoId")).filter(|i| !i.is_empty());
+    let many = match entry.kind.as_str() {
+        "channel" | "series" => true,
+        // A film or a series whose episodes were left out: MyAnimeList says which.
+        "anime" => id.is_none(),
+        _ => false,
+    };
+    if videos.is_empty() && !many {
         let mut whole = itself(entry);
         whole.id = id.unwrap_or(whole.id);
         videos.push(whole);
@@ -983,6 +1030,323 @@ pub fn meta(body: &str, base: &str, from: &str, entry: &Entry) -> Result<Meta, S
         genres: genres(m),
         rating: rating(m),
     })
+}
+
+/// What an anime's catalogue is browsed by: MyAnimeList's lists, then its genres and the addons'
+/// `own`, sorted, each once.
+pub fn anime_genres(own: &[String]) -> Vec<String> {
+    let lists = MAL_LISTS.iter().map(|(name, ..)| (*name).to_owned());
+    let mut all: Vec<String> = MAL_GENRES.iter().map(|(g, _)| (*g).to_owned()).collect();
+    all.extend(own.iter().cloned());
+    all.retain(|g| mal_list(g).is_none());
+    all.sort_by_key(|g| g.to_lowercase());
+    all.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    lists.chain(all).collect()
+}
+
+fn mal_list(name: &str) -> Option<&'static (&'static str, &'static str, [u8; 3])> {
+    MAL_LISTS.iter().find(|l| l.0.eq_ignore_ascii_case(name))
+}
+
+/// Where MyAnimeList lists the anime `search` finds that are of all of `chosen` (some of
+/// [`anime_genres`]), after the first `skip`. None when it has no such list.
+pub fn mal_url(chosen: &[&str], search: &str, skip: usize) -> Option<String> {
+    let search = search.trim();
+    if chosen.is_empty() && search.is_empty() {
+        return None;
+    }
+    if let ([one], "") = (chosen, search)
+        && let Some((_, ranking, _)) = mal_list(one)
+    {
+        return Some(format!("{MAL}/topanime.php?type={ranking}&limit={skip}"));
+    }
+    let [mut kind, mut status, mut order] = [0; 3];
+    let mut genres = String::new();
+    for g in chosen {
+        if let Some((.., [k, s, o])) = mal_list(g) {
+            // None is of two types, or both airing and upcoming.
+            if (*k > 0 && kind > 0) || (*s > 0 && status > 0) {
+                return None;
+            }
+            (kind, status) = (kind.max(*k), status.max(*s));
+            order = if order == 0 { *o } else { order };
+        } else {
+            let (_, n) = MAL_GENRES.iter().find(|x| x.0.eq_ignore_ascii_case(g))?;
+            genres.push_str(&format!("&genre%5B%5D={n}"));
+        }
+    }
+    // A search's best matches lead; the others' most watched.
+    if order == 0 && search.is_empty() {
+        order = 7;
+    }
+    let order = if order == 0 {
+        String::new()
+    } else {
+        format!("&o={order}&w=1")
+    };
+    // The columns read: the score and when it began.
+    Some(format!(
+        "{MAL}/anime.php?cat=anime&q={}&type={kind}&status={status}{genres}{order}&show={skip}&c%5B%5D=c&c%5B%5D=d",
+        enc(search)
+    ))
+}
+
+/// What stands between `a` and the next `b`; empty when it isn't there.
+fn between<'a>(s: &'a str, a: &str, b: &str) -> &'a str {
+    let after = s.split_once(a).map_or("", |(_, after)| after);
+    after.split_once(b).map_or("", |(said, _)| said)
+}
+
+/// The text of a piece of a page, on one line.
+fn said(html: &str) -> String {
+    use crate::search::{collapse, decode, strip_tags};
+    collapse(&decode(&strip_tags(html)))
+}
+
+/// The whole of a picture MyAnimeList's page shows small; none for its question mark.
+fn mal_picture(html: &str) -> Option<String> {
+    let src = between(html, "data-src=\"", "\"");
+    let src = src.split('?').next().unwrap_or_default();
+    let whole = match src.split_once("/r/") {
+        Some((host, sized)) => format!("{host}/{}", sized.split_once('/')?.1),
+        None => src.to_owned(),
+    };
+    web(whole).filter(|u| !u.contains("questionmark") && !u.contains("/qm_"))
+}
+
+/// The number in a link to an anime's page.
+fn mal_linked(html: &str) -> Option<u32> {
+    between(html, "myanimelist.net/anime/", "/").parse().ok()
+}
+
+fn mal_rating(score: &str) -> String {
+    match score.trim().parse::<f32>() {
+        Ok(_) => format!("MAL {}", score.trim()),
+        Err(_) => String::new(),
+    }
+}
+
+/// The anime of a page of [`mal_url`]: a ranking's, or a search's, which with one result is that
+/// one's own page.
+pub fn mal_entries(page: &str) -> Vec<Entry> {
+    let blank = |id: u32| Entry {
+        id: format!("mal:{id}"),
+        kind: "anime".to_owned(),
+        name: String::new(),
+        year: String::new(),
+        genres: Vec::new(),
+        rating: String::new(),
+        cast: Vec::new(),
+        about: String::new(),
+        picture: None,
+    };
+    let address = crate::search::meta_content(page, "og:url").unwrap_or_default();
+    if let Some(id) = mal_linked(&address) {
+        let one = mal_info(page, &blank(id)).map(|(e, _)| e);
+        return one.into_iter().collect();
+    }
+    let row = |row: &str| {
+        let mut e = blank(mal_linked(row)?);
+        let found = said(between(row, "<strong>", "</strong>"));
+        let ranked = !row.contains("<strong>");
+        e.picture = mal_picture(row);
+        if ranked {
+            let title = between(row, "anime_ranking_h3", "</h3>");
+            // The rest of the heading's own tag stands first.
+            e.name = said(title.split_once('>').map_or("", |(_, t)| t));
+            e.rating = mal_rating(&said(&format!(
+                "<{}",
+                between(row, "score-label", "</span>")
+            )));
+            // "TV (28 eps)<br> Sep 2023 - Mar 2024<br> 1,000 members"
+            let facts = between(row, "class=\"information", "</div>");
+            let began = facts.split("<br>").nth(1).unwrap_or_default();
+            let mut years = began.split(|c: char| !c.is_ascii_digit());
+            e.year = years.find(|y| y.len() == 4).unwrap_or_default().to_owned();
+        } else {
+            e.name = found;
+            let about = between(row, "class=\"pt4\">", "</div>");
+            e.about = said(about.split("<a").next().unwrap_or_default());
+            let mut cells = row.rsplit("<td").map(|c| said(&format!("<td{c}")));
+            // "09-29-23"
+            let began = cells.next().unwrap_or_default();
+            let year = began.rsplit('-').next().unwrap_or_default();
+            if year.len() == 2
+                && let Ok(y) = year.parse::<u32>()
+            {
+                e.year = (y + if y > 50 { 1900 } else { 2000 }).to_string();
+            }
+            e.rating = mal_rating(&cells.next().unwrap_or_default());
+        }
+        Some(e).filter(|e| !e.name.is_empty())
+    };
+    page.split("<tr").skip(1).filter_map(row).collect()
+}
+
+/// Whether MyAnimeList knows it: an anime, or one by a number only anime have.
+pub fn is_anime(e: &Entry) -> bool {
+    e.kind == "anime" || is_anime_id(&e.id)
+}
+
+pub fn is_anime_id(id: &str) -> bool {
+    ["mal:", "kitsu:", "anilist:", "anidb:"]
+        .iter()
+        .any(|p| id.starts_with(p))
+}
+
+/// MyAnimeList's number in `mal:52991`, or in an episode's `mal:52991:1`.
+pub fn mal_id(id: &str) -> Option<u32> {
+    id.strip_prefix("mal:")?.split(':').next()?.parse().ok()
+}
+
+/// The number of the video `video` by its entry's own `id`, when the addon that listed it gave
+/// it Kitsu's: `mal:52991:1` for `kitsu:46474:1`.
+pub fn own_number(id: &str, video: &str) -> Option<String> {
+    let rest = video.strip_prefix("kitsu:")?;
+    if !is_anime_id(id) || id.starts_with("kitsu:") {
+        return None;
+    }
+    Some(match rest.split_once(':') {
+        Some((_, episode)) => format!("{id}:{episode}"),
+        None => id.to_owned(),
+    })
+}
+
+/// Where MyAnimeList says which anime `name` may be.
+pub fn mal_find_url(name: &str) -> String {
+    // It answers nothing to a longer one.
+    let name: String = name.trim().chars().take(100).collect();
+    format!("{MAL}/search/prefix.json?type=anime&keyword={}", enc(&name))
+}
+
+/// The number of `e` in an answer to [`mal_find_url`]: of that very name, then of its year, then
+/// the best match.
+pub fn mal_found(body: &str, e: &Entry) -> Result<Option<u32>, String> {
+    let v = json(body)?;
+    let plain = |s: &str| -> String {
+        let s = s.to_lowercase();
+        s.chars().filter(|c| c.is_alphanumeric()).collect()
+    };
+    let name = plain(&e.name);
+    let all = list(&v, "categories").iter();
+    let all = all.filter(|c| text(c, "type") == "anime");
+    let like = |x: &&Value| {
+        let year = text(x.get("payload").unwrap_or(&Value::Null), "start_year");
+        let same_year = !year.is_empty() && e.year.starts_with(&year);
+        // The least is the best, and the first of those.
+        (plain(&text(x, "name")) != name, !same_year)
+    };
+    let best = all.flat_map(|c| list(c, "items")).min_by_key(like);
+    Ok(best.and_then(|x| text(x, "id").parse().ok()))
+}
+
+pub fn mal_page_url(id: u32) -> String {
+    format!("{MAL}/anime/{id}")
+}
+
+/// Any word stands for the title in the address of a part of its page.
+pub fn mal_cast_url(id: u32) -> String {
+    format!("{MAL}/anime/{id}/_/characters")
+}
+
+/// What an anime's page on MyAnimeList says of `entry`: as a list has it, and all of it. The
+/// episodes are numbered after the entry's own number, which its streams are asked by.
+pub fn mal_info(page: &str, entry: &Entry) -> Result<(Entry, Meta), String> {
+    let meta = |name: &str| crate::search::meta_content(page, name).unwrap_or_default();
+    let name = meta("og:title");
+    if name.is_empty() || !page.contains("Episodes:</span>") {
+        return Err(crate::i18n::t("The addon's answer can't be read.").to_owned());
+    }
+    let fact = |label: &str| said(between(page, &format!("{label}:</span>"), "</div>"));
+    let score = between(page, "itemprop=\"ratingValue\"", "</span>");
+    let score = score.rsplit('>').next().unwrap_or_default();
+    let about = between(page, "itemprop=\"description\">", "</p>");
+    let about: Vec<String> = about
+        .split("<br />")
+        .map(said)
+        .filter(|l| !l.is_empty())
+        .collect();
+    let genres = page.split("itemprop=\"genre\"").skip(1);
+    let genres = genres.map(|g| said(&format!("<{}", g.split("</span>").next().unwrap_or(""))));
+    let mut more = Entry {
+        name,
+        year: String::new(),
+        genres: genres.filter(|g| !g.is_empty()).collect(),
+        rating: mal_rating(score),
+        about: about.join("\n"),
+        picture: web(meta("og:image")),
+        ..entry.clone()
+    };
+    let aired = fact("Aired");
+    let mut years = aired.split(|c: char| !c.is_ascii_digit());
+    more.year = years.find(|y| y.len() == 4).unwrap_or_default().to_owned();
+    let count: u32 = fact("Episodes").parse().unwrap_or(0);
+    let long = fact("Duration");
+    let long = long.trim_end_matches(" per ep.").trim_end_matches('.');
+    let long = if long == "Unknown" { "" } else { long };
+    let runtime = match (count, long) {
+        (2.., "") => format!("{count} x"),
+        (2.., _) => format!("{count} x {long}"),
+        _ => long.to_owned(),
+    };
+    let videos = if count > 1 {
+        // An addon's number of a title in IMDb's numbers has its season.
+        let season = if is_imdb(&entry.id) { "1:" } else { "" };
+        (1..=count.min(5000))
+            .map(|n| Video {
+                id: format!("{}:{season}{n}", entry.id),
+                // i18n: Addons: an episode whose title isn't known; {n} = its number
+                title: crate::i18n::fmt(crate::i18n::t("Episode {n}"), &[("n", &n.to_string())]),
+                ..Video::default()
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let facts = [&more.year, &runtime, &more.genres.join(", "), &more.rating];
+    let meta = Meta {
+        about: lines(facts.map(String::as_str), &more.about),
+        videos,
+        runtime,
+        genres: more.genres.clone(),
+        rating: more.rating.clone(),
+        ..Meta::default()
+    };
+    Ok((more, meta))
+}
+
+/// The voices on an anime's page of characters ([`mal_cast_url`]), the main characters' first:
+/// the original's, not the dubs'.
+pub fn mal_cast(page: &str) -> Vec<CastMember> {
+    let mut main = Vec::new();
+    let mut others = Vec::new();
+    for character in page.split("js-anime-character-table").skip(1) {
+        let (who, voices) = character
+            .split_once("js-anime-character-va\"")
+            .unwrap_or((character, ""));
+        let of = voices.split("js-anime-character-va-lang").skip(1);
+        let of = of.filter(|v| {
+            let language = between(v, "js-anime-character-language", "</div>");
+            language.trim_end().ends_with("Japanese")
+        });
+        let of = of.map(|v| {
+            // "Ichinose, Kana"
+            let link = between(v, "myanimelist.net/people/", "</a>");
+            let name = said(link.split_once('>').map_or("", |(_, n)| n));
+            let name = match name.split_once(", ") {
+                Some((family, given)) => format!("{given} {family}"),
+                None => name,
+            };
+            CastMember {
+                name,
+                photo: mal_picture(v),
+            }
+        });
+        let leads = who.contains("Main&nbsp;");
+        add_cast(if leads { &mut main } else { &mut others }, of);
+    }
+    add_cast(&mut main, others);
+    main
 }
 
 /// An entry as its own one video: a film, a station, a song.
@@ -1858,5 +2222,200 @@ mod tests {
         std::fs::write(&f, "[{").unwrap();
         assert!(load_from(&f).is_empty());
         assert!(f.with_extension("json.corrupt").exists());
+    }
+
+    #[test]
+    fn anime_are_browsed_by_myanimelists_lists_and_genres() {
+        let all = anime_genres(&["Mecha".into(), "action".into(), "tv".into()]);
+        let lists = [
+            "TV",
+            "Movie",
+            "OVA",
+            "ONA",
+            "Special",
+            "Top Anime",
+            "Top Airing",
+            "Upcoming",
+            "Most Popular",
+            "Most Favorited",
+        ];
+        assert_eq!(all[..10], lists);
+        assert_eq!(all[10..].len(), 19, "its 18 and the addon's own");
+        assert_eq!((all[10].as_str(), all[21].as_str()), ("Action", "Mecha"));
+        for g in ["Avant Garde", "Boys Love", "Slice of Life", "Suspense"] {
+            assert!(all.iter().any(|x| x == g), "{g}");
+        }
+    }
+
+    #[test]
+    fn myanimelist_is_asked_for_what_is_chosen() {
+        let url = |chosen: &[&str], search, skip| {
+            let url = mal_url(chosen, search, skip)?;
+            Some(url.strip_prefix(MAL).unwrap().to_owned())
+        };
+        let is = |s: &str| Some(s.to_owned());
+        assert_eq!(
+            url(&["Top Airing"], "", 50),
+            is("/topanime.php?type=airing&limit=50")
+        );
+        assert_eq!(
+            url(&["TV", "Action", "drama"], "", 0),
+            is(
+                "/anime.php?cat=anime&q=&type=1&status=0&genre%5B%5D=1&genre%5B%5D=8&o=7&w=1&show=0&c%5B%5D=c&c%5B%5D=d"
+            )
+        );
+        assert_eq!(
+            url(&["Upcoming"], "a & b", 0),
+            is(
+                "/anime.php?cat=anime&q=a%20%26%20b&type=0&status=3&o=7&w=1&show=0&c%5B%5D=c&c%5B%5D=d"
+            )
+        );
+        assert_eq!(
+            url(&[], "abc", 0),
+            is("/anime.php?cat=anime&q=abc&type=0&status=0&show=0&c%5B%5D=c&c%5B%5D=d")
+        );
+        for none in [&["TV", "Movie"][..], &["Mecha"], &["Mecha", "TV"], &[]] {
+            assert_eq!(url(none, "", 0), None, "{none:?}");
+        }
+    }
+
+    /// As its page has it, cut to what is read.
+    const PAGE: &str = r#"<meta property="og:title" content="Sousou no Frieren"><meta property="og:image" content="https://cdn.myanimelist.net/images/anime/1015/1.jpg"><meta property="og:url" content="https://myanimelist.net/anime/52991/Sousou_no_Frieren">
+        <p itemprop="description">The hero&#039;s party&mdash;four of them.<br /> <br /> One is <i>old</i>.</p>
+        <span class="dark_text">Episodes:</span> 28 </div><span class="dark_text">Aired:</span> Sep 29, 2023 to Mar 22, 2024 </div>
+        <span itemprop="genre" style="display: none">Adventure</span><a>Adventure</a><span itemprop="genre" style="display: none">Drama</span>
+        <span class="dark_text">Duration:</span> 24 min. per ep. </div>
+        <span itemprop="ratingValue" class="score-label score-9">9.24</span></html>"#;
+
+    #[test]
+    fn an_animes_page_says_all_there_is_of_it() {
+        let mut e = entry("anime");
+        e.id = "kitsu:46474".into();
+        let (more, m) = mal_info(PAGE, &e).unwrap();
+        assert_eq!(more.id, "kitsu:46474", "its own number stays");
+        assert_eq!(
+            (more.name.as_str(), more.year.as_str()),
+            ("Sousou no Frieren", "2023")
+        );
+        assert_eq!(
+            (more.rating.as_str(), m.runtime.as_str()),
+            ("MAL 9.24", "28 x 24 min")
+        );
+        assert_eq!(more.genres, ["Adventure", "Drama"]);
+        assert_eq!(more.about, "The hero's party—four of them.\nOne is old.");
+        assert_eq!(
+            more.picture.unwrap(),
+            "https://cdn.myanimelist.net/images/anime/1015/1.jpg"
+        );
+        assert_eq!(m.videos.len(), 28);
+        assert_eq!(m.videos[27].id, "kitsu:46474:28");
+        assert_eq!(m.videos[27].title, "Episode 28");
+        e.id = "tt22248376".into();
+        assert_eq!(mal_info(PAGE, &e).unwrap().1.videos[1].id, "tt22248376:1:2");
+        // A film, not scored yet; and what is no anime's page.
+        let film = PAGE.replace(" 28 <", " 1 <").replace("9.24", "N/A");
+        let (more, m) = mal_info(&film, &e).unwrap();
+        assert!(m.videos.is_empty() && more.rating.is_empty());
+        assert_eq!(m.runtime, "24 min");
+        assert!(mal_info("<html></html>", &e).is_err());
+    }
+
+    #[test]
+    fn myanimelists_pages_list_anime() {
+        let ranked = r#"<tr class="ranking-list"><td><a class="hoverinfo_trigger" href="https://myanimelist.net/anime/61469/Steel"><img alt="Anime: Steel" data-src="https://cdn.myanimelist.net/r/50x70/images/anime/1065/2.jpg?s=8c" /></a>
+            <h3 class="fl-l fs14 fw-b anime_ranking_h3"><a href="https://myanimelist.net/anime/61469/Steel">Steel &amp; Ball</a></h3>
+            <div class="information di-ib mt4"> ONA (1000 eps)<br> Mar 2026 - <br> 270,788 members </div>
+            <span class="text on score-label score-8">8.98</span></td></tr>"#;
+        let all = mal_entries(ranked);
+        assert_eq!(all.len(), 1);
+        let e = &all[0];
+        assert_eq!((e.id.as_str(), e.kind.as_str()), ("mal:61469", "anime"));
+        assert_eq!(e.said(), "2026 - MAL 8.98");
+        assert_eq!(e.name, "Steel & Ball");
+        let whole = "https://cdn.myanimelist.net/images/anime/1065/2.jpg";
+        assert_eq!(e.picture.as_deref(), Some(whole));
+        let row = |date: &str| {
+            format!(
+                r#"<table><tr><td>Title</td></tr><tr><td><a href="https://myanimelist.net/anime/5/A"><img data-src="https://cdn.myanimelist.net/images/qm_50.gif"></a></td>
+                <td><strong>A</strong><div class="pt4">Long ago...<a href="x">read more.</a></div></td><td class="b" width="50"> 8.59 </td><td class="b"> {date} </td></tr></table>"#
+            )
+        };
+        let e = &mal_entries(&row("07-12-23"))[0];
+        assert_eq!((e.name.as_str(), e.picture.as_ref()), ("A", None));
+        assert_eq!(e.said(), "2023 - MAL 8.59\nLong ago...");
+        assert_eq!(mal_entries(&row("??-??-98"))[0].year, "1998");
+        assert_eq!(mal_entries(&row("-"))[0].year, "");
+        // Its own page, for a search that finds one.
+        let one = mal_entries(PAGE);
+        assert_eq!((one.len(), one[0].id.as_str()), (1, "mal:52991"));
+        assert!(mal_entries("<html></html>").is_empty());
+    }
+
+    #[test]
+    fn an_animes_voices_have_their_photos_main_ones_first() {
+        let voice = |name: &str, language: &str, photo: &str| {
+            format!(
+                r#"<tr class="js-anime-character-va-lang"><a href="https://myanimelist.net/people/1/x">{name}</a><div class="spaceit_pad js-anime-character-language" style="color: #787878;">
+                  {language}
+                </div><img data-src="https://cdn.myanimelist.net/r/42x62/images/{photo}?s=1"></tr>"#
+            )
+        };
+        let one = |role: &str, voices: String| {
+            format!(
+                r#"<table class="js-anime-character-table"><img data-src="https://cdn.myanimelist.net/r/42x62/images/characters/1.jpg"><div> {role}&nbsp; </div><table class="js-anime-character-va">{voices}</table></table>"#
+            )
+        };
+        let page = [
+            one(
+                "Supporting",
+                voice("Okamoto, Nobuhiko", "Japanese", "questionmark_23.gif"),
+            ),
+            one(
+                "Main",
+                voice("Ichinose, Kana", "Japanese", "voiceactors/3/8.jpg")
+                    + &voice("Harris, Jill", "English", "voiceactors/2/4.jpg"),
+            ),
+            one("Main", String::new()),
+        ]
+        .concat();
+        let all = mal_cast(&page);
+        let names: Vec<&str> = all.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["Kana Ichinose", "Nobuhiko Okamoto"]);
+        let photo = "https://cdn.myanimelist.net/images/voiceactors/3/8.jpg";
+        assert_eq!(all[0].photo.as_deref(), Some(photo));
+        assert_eq!(all[1].photo, None);
+    }
+
+    #[test]
+    fn an_anime_is_found_by_its_name_then_its_year() {
+        let body = r#"{"categories":[{"type":"anime","items":[
+            {"id":2,"name":"Sousou no Frieren 2nd Season","payload":{"start_year":2026}},
+            {"id":1,"name":"Sousou no Frieren","payload":{"start_year":2023}}]}]}"#;
+        let found = |name: &str, year: &str| {
+            let mut e = entry("anime");
+            (e.name, e.year) = (name.into(), year.into());
+            mal_found(body, &e).unwrap()
+        };
+        assert_eq!(found("Sousou no Frieren", ""), Some(1));
+        assert_eq!(found("Frieren", "2023-2024"), Some(1));
+        assert_eq!(found("Frieren", ""), Some(2));
+        let none = mal_found(r#"{"categories":[]}"#, &entry("anime"));
+        assert_eq!(none.unwrap(), None);
+    }
+
+    #[test]
+    fn an_animes_own_number_is_kept_for_its_episodes() {
+        let own = |id: &str, video: &str| own_number(id, video);
+        assert_eq!(own("mal:5", "kitsu:9:3").as_deref(), Some("mal:5:3"));
+        assert_eq!(own("anilist:5", "kitsu:9").as_deref(), Some("anilist:5"));
+        for (id, video) in [
+            ("kitsu:9", "kitsu:9:3"),
+            ("tt1", "kitsu:9:3"),
+            ("mal:5", "mal:5:3"),
+        ] {
+            assert_eq!(own(id, video), None);
+        }
+        assert_eq!(mal_id("mal:52991:1"), Some(52991));
+        assert_eq!(mal_id("kitsu:1"), None);
     }
 }

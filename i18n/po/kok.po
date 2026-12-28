@@ -2731,6 +2731,10 @@ msgstr "तुमच्या ब्राउजरांतल्यान ड�
 msgid "Categories"
 msgstr "श्रेणी"
 
+#. item in the Categories tree in addons.rs
+msgid "categories"
+msgstr ""
+
 #. page title in the Options window
 msgid "Categories, file types, folders"
 msgstr "श्रेणी, फायल प्रकार, फोल्डर"
@@ -4594,6 +4598,12 @@ msgstr "डाउनलोड करपाक नवो पत्तो घा�
 msgid "Enter queue name"
 msgstr "रांकेचें नांव घालात"
 
+#. text in addons.rs
+#. Addons: an episode whose title isn't known; {n} = its number
+#. {n} = a number (keep the braces as they are)
+msgid "Episode {n}"
+msgstr ""
+
 #. text in rssdlg.rs
 #. RSS feeds window, Download rules: which episodes to take (season x episode)
 msgid "Episodes:"
@@ -6348,6 +6358,10 @@ msgstr "img001.jpg, img002.jpg, आदी, img100.jpg सारक्या क�
 #. a country's name (where a download's server is)
 msgid "Italy"
 msgstr "इटली"
+
+#. item in the Categories tree in addons.rs
+msgid "items"
+msgstr ""
 
 #. text in partpack.rs
 #. Import unfinished download refuses the file: its address isn't http, https or ftp (a file: or javascript: address, for example)

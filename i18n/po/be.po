@@ -2819,6 +2819,10 @@ msgstr "Перахопліваць спампоўкі з браўзера"
 msgid "Categories"
 msgstr "Катэгорыі"
 
+#. item in the Categories tree in addons.rs
+msgid "categories"
+msgstr ""
+
 #. page title in the Options window
 msgid "Categories, file types, folders"
 msgstr "Катэгорыі, тыпы файлаў, папкі"
@@ -4682,6 +4686,12 @@ msgstr "Увядзіце новы адрас для спампоўкі"
 msgid "Enter queue name"
 msgstr "Увядзіце назву чаргі"
 
+#. text in addons.rs
+#. Addons: an episode whose title isn't known; {n} = its number
+#. {n} = a number (keep the braces as they are)
+msgid "Episode {n}"
+msgstr ""
+
 #. text in rssdlg.rs
 #. RSS feeds window, Download rules: which episodes to take (season x episode)
 msgid "Episodes:"
@@ -6436,6 +6446,10 @@ msgstr "Можна дадаць групу паслядоўных імёнаў �
 #. a country's name (where a download's server is)
 msgid "Italy"
 msgstr "Італія"
+
+#. item in the Categories tree in addons.rs
+msgid "items"
+msgstr ""
 
 #. text in partpack.rs
 #. Import unfinished download refuses the file: its address isn't http, https or ftp (a file: or javascript: address, for example)

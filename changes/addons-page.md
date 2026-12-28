@@ -7,4 +7,6 @@
   poster, genres, year and IMDb rating. Right-click a title for **Info**: its whole cast, director,
   length and description; click an actor, listed with
   their photo, to see the films and series they are in, sorted by rating, year or genres. The
-  actors an addon leaves out, and photos it doesn't give, come from Wikidata and Wikipedia.
+  actors an addon leaves out, and photos it doesn't give, come from Wikidata and Wikipedia. Anime are listed by
+  MyAnimeList's own lists (Top Airing, Upcoming, Movie…) and genres beside the addons', and their
+  Info has its score, genres, description and voice actors.

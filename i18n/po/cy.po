@@ -3083,6 +3083,10 @@ msgstr "Dal lawrlwythiadau o'ch porwr"
 msgid "Categories"
 msgstr "Categorïau"
 
+#. item in the Categories tree in addons.rs
+msgid "categories"
+msgstr ""
+
 #. page title in the Options window
 msgid "Categories, file types, folders"
 msgstr "Categorïau, mathau o ffeiliau, ffolderi"
@@ -4946,6 +4950,12 @@ msgstr "Rhowch gyfeiriad newydd i'w lawrlwytho"
 msgid "Enter queue name"
 msgstr "Rhowch enw ciw"
 
+#. text in addons.rs
+#. Addons: an episode whose title isn't known; {n} = its number
+#. {n} = a number (keep the braces as they are)
+msgid "Episode {n}"
+msgstr ""
+
 #. text in rssdlg.rs
 #. RSS feeds window, Download rules: which episodes to take (season x episode)
 msgid "Episodes:"
@@ -6700,6 +6710,10 @@ msgstr "Mae'n bosibl ychwanegu grŵp o enwau ffeiliau dilyniannol fel img001.jpg
 #. a country's name (where a download's server is)
 msgid "Italy"
 msgstr "Yr Eidal"
+
+#. item in the Categories tree in addons.rs
+msgid "items"
+msgstr ""
 
 #. text in partpack.rs
 #. Import unfinished download refuses the file: its address isn't http, https or ftp (a file: or javascript: address, for example)

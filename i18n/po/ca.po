@@ -2731,6 +2731,10 @@ msgstr "Captura baixades del navegador"
 msgid "Categories"
 msgstr "Categories"
 
+#. item in the Categories tree in addons.rs
+msgid "categories"
+msgstr ""
+
 #. page title in the Options window
 msgid "Categories, file types, folders"
 msgstr "Categories, tipus de fitxer, carpetes"
@@ -4594,6 +4598,12 @@ msgstr "Introduïu la nova adreça per baixar"
 msgid "Enter queue name"
 msgstr "Introduïu el nom de la cua"
 
+#. text in addons.rs
+#. Addons: an episode whose title isn't known; {n} = its number
+#. {n} = a number (keep the braces as they are)
+msgid "Episode {n}"
+msgstr ""
+
 #. text in rssdlg.rs
 #. RSS feeds window, Download rules: which episodes to take (season x episode)
 msgid "Episodes:"
@@ -6348,6 +6358,10 @@ msgstr "És possible afegir un grup de noms de fitxer seqüencials com ara img00
 #. a country's name (where a download's server is)
 msgid "Italy"
 msgstr "Itàlia"
+
+#. item in the Categories tree in addons.rs
+msgid "items"
+msgstr ""
 
 #. text in partpack.rs
 #. Import unfinished download refuses the file: its address isn't http, https or ftp (a file: or javascript: address, for example)

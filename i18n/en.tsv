@@ -1513,6 +1513,8 @@
 #. text in the main window (menus, toolbar, Categories pane); text in phonesettings.rs; text in settingsnames.rs
 #. title of the side pane that lists the categories
 	Categories	Categories
+#. item in the Categories tree in addons.rs
+	categories	categories
 #. page title in the Options window
 	Categories, file types, folders	Categories, file types, folders
 #. text in a dialog box; text in the Options window; text in remote.rs; text in settingsnames.rs
@@ -2630,6 +2632,10 @@
 	Enter new address to download	Enter new address to download
 #. window title in the Scheduler window
 	Enter queue name	Enter queue name
+#. text in addons.rs
+#. Addons: an episode whose title isn't known; {n} = its number
+#. {n} = a number (keep the braces as they are)
+	Episode {n}	Episode {n}
 #. text in rssdlg.rs
 #. RSS feeds window, Download rules: which episodes to take (season x episode)
 	Episodes:	Episodes:
@@ -3681,6 +3687,8 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Italy	Italy
+#. item in the Categories tree in addons.rs
+	items	items
 #. text in partpack.rs
 #. Import unfinished download refuses the file: its address isn't http, https or ftp (a file: or javascript: address, for example)
 	Its address isn't a web or FTP address (http, https, ftp), so it isn't imported.	Its address isn't a web or FTP address (http, https, ftp), so it isn't imported.
