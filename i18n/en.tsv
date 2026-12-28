@@ -648,6 +648,8 @@
 #. text in the Options window; text in phoneoptions.rs; text in phonesettings.rs
 #. tab title: the user's debrid service accounts (Real-Debrid…)
 	Accounts	Accounts
+#. text in addonsdlg.rs
+	Actors	Actors
 #. text in phonebrowser.rs
 #. the phone's browser: the shield's sheet when blocking is off in Settings
 	Ad blocking is off in Settings.	Ad blocking is off in Settings.
@@ -728,6 +730,10 @@
 #. button in rssdlg.rs
 #. RSS feeds window: button that subscribes to the feed whose address is typed
 	Add feed	Add feed
+#. button in addonsdlg.rs
+#. Addons: adds the addons a file lists
+#. the trailing ... means it opens a window: keep it
+	Add from a file...	Add from a file...
 #. text in phonesettings.rs
 #. the phone's Settings → General → "When a link is already in the list": the new download replaces the file of the one in the list
 	Add it and replace the file	Add it and replace the file
@@ -791,6 +797,9 @@
 #. text in rssdlg.rs
 #. RSS feeds window, Download rules: add the torrents to the list without starting them
 	Add them without starting them	Add them without starting them
+#. button in addonsdlg.rs
+#. Addons: agrees to add the addons listed
+	Add these	Add these
 #. text in the Batch download window
 #. Link grabber's Batch download tab, a button: the addresses the pattern makes go to the Links tab's list (a package of their own), to be looked up and ticked there before they are added
 	Add to list	Add to list
@@ -1270,7 +1279,8 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Azerbaijan	Azerbaijan
-#. text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in setup.rs
+#. button in addonsdlg.rs; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in setup.rs
+#. Addons: goes back to the list before
 #. the phone's browser: a button, back to the page before
 #. button of the first start's setup window: the step before
 	Back	Back
@@ -1463,7 +1473,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Canada	Canada
-#. text in android/notices.rs; button in the Batch download window; text in batchphone.rs; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; text in the Link grabber window; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; text in phonesettings.rs; text in a download's progress window; button in the Refresh download address window; text in remote.rs; button in the Scheduler window; button in searchdlg.rs; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; button in torrentfiles.rs; text in torrentphone.rs; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
+#. button in addonsdlg.rs; text in android/notices.rs; button in the Batch download window; text in batchphone.rs; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; text in the Link grabber window; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; text in phonesettings.rs; text in a download's progress window; button in the Refresh download address window; text in remote.rs; button in the Scheduler window; button in searchdlg.rs; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; button in torrentfiles.rs; text in torrentphone.rs; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
 #. button: stop downloading the update
 #. the phone's browser: a button, cancel
 	Cancel	Cancel
@@ -1488,6 +1498,8 @@
 	cannot resume: {detail}	cannot resume: {detail}
 #. group box title in the Options window; text in the Options window; text in settingsnames.rs
 	Capture downloads from the following browsers:	Capture downloads from the following browsers:
+#. item in the Categories tree in addons.rs
+	cast	cast
 #. item in the Categories tree in addons.rs
 	catalogs	catalogs
 #. text in addonsdlg.rs
@@ -1745,6 +1757,9 @@
 #. text in phonebrowser.rs
 #. the phone's browser's settings: a snackbar once cleared
 	Cleared	Cleared
+#. text in addonsdlg.rs
+#. Addons: under a film's or series' information, beside its list of actors
+	Click an actor to see the films and series they are in.	Click an actor to see the films and series they are in.
 #. text in netcheck.rs
 #. the network notice's steps (#2545) for LuLu (macOS); Rules, Show..., Edit Rule, Allow are LuLu's own names
 	Click LuLu's icon in the menu bar → Rules → Show..., find Mister Download Manager, and edit its rule (Edit Rule) to Allow.	Click LuLu's icon in the menu bar → Rules → Show..., find Mister Download Manager, and edit its rule (Edit Rule) to Allow.
@@ -1770,7 +1785,7 @@
 	Clipboard	Clipboard
 #. text in the Options window; text in phoneoptions.rs; text in settingsnames.rs
 	Clock:	Clock:
-#. text in archtest.rs; text in the Checksum window; text in the main window (menus, toolbar, Categories pane); text in crashui.rs; button in a dialog box; text in a dialog box; button in extension.rs; button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in helpers.rs; button in the download list; text in minimode.rs; button in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in rssdlg.rs; button in searchdlg.rs; button in setup.rs; button in statswin.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
+#. button in addonsdlg.rs; text in archtest.rs; text in the Checksum window; text in the main window (menus, toolbar, Categories pane); text in crashui.rs; button in a dialog box; text in a dialog box; button in extension.rs; button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in helpers.rs; button in the download list; text in minimode.rs; button in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in rssdlg.rs; button in searchdlg.rs; button in setup.rs; button in statswin.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
 #. both verbs: Verify = check the file now; Close = close the window
 #. tooltip of the × that closes the Categories pane
 #. verb: closes this window
@@ -2185,6 +2200,10 @@
 #. text in batchphone.rs
 #. the phone's Batch download: how many digits each number has, zeros in front (001 has 3)
 	Digits (001 has 3)	Digits (001 has 3)
+#. text in addonsdlg.rs
+	Directed by {names}	Directed by {names}
+#. item in the Categories tree in addons.rs
+	director	director
 #. text in netcheck.rs
 #. the network notice's steps (#2545) when a VPN may be in the way; split tunneling = a VPN's setting for which programs go through it
 	Disconnect the VPN once and try again. If MDM connects then, let MDM through in the VPN's settings (its split tunneling or allowed apps).	Disconnect the VPN once and try again. If MDM connects then, let MDM through in the VPN's settings (its split tunneling or allowed apps).
@@ -2258,10 +2277,11 @@
 #. the phone's queue page: a download of the queue that is done
 #. column title in a torrent's files: how much of each file is downloaded
 	Done	Done
-#. button in the Options window; text in phoneoptions.rs
+#. button in addonsdlg.rs; button in the Options window; text in phoneoptions.rs
+#. Addons: moves the chosen addon down in the list
 #. button (short): move the account down the list
 	Down	Down
-#. button in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phonebrowser.rs; text in phonesystem.rs; button in searchdlg.rs; button in softgl.rs; text in the Download video window
+#. button in addonsdlg.rs; button in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phonebrowser.rs; text in phonesystem.rs; button in searchdlg.rs; button in softgl.rs; text in the Download video window
 #. the phone's browser: the download sheet: a button, download with MDM
 #. the phone's Updates page: open the new version's page to download it
 #. torrent search: opens Add torrent on the chosen result
@@ -2883,6 +2903,10 @@
 #. File Properties button that opens the selected torrent's file list
 #. the trailing ... means it opens a window: keep it
 	Files...	Files...
+#. text in addonsdlg.rs
+#. Addons: above the films and series an actor is in; {name} = the actor
+#. {name} = a file name (keep the braces as they are)
+	Filmography: {name}	Filmography: {name}
 #. button in the Find window; text in phonesettings.rs
 #. verb: button that starts the search
 	Find	Find
@@ -2906,6 +2930,11 @@
 #. text in phonesettings.rs; text in settingsnames.rs; text in the Add torrent window
 #. Torrent settings: the DHT, the network peers use to find each other
 	Find peers through the DHT	Find peers through the DHT
+#. button in addonsdlg.rs
+#. Addons: looks for where the chosen film or episode can be played or downloaded from
+	Find streams	Find streams
+#. button in addonsdlg.rs
+	Find subtitles	Find subtitles
 #. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 	Find the next match	Find the next match
 #. text in the Find window
@@ -3920,6 +3949,8 @@
 #. Link grabber's first tab: the list of links to tick
 #. what a screen reader calls Link grabber's list
 	Links	Links
+#. item in the Categories tree in addons.rs
+	links	links
 #. message or event log entry in the main window; text in the Link grabber window
 #. in Import, where the addresses came from: a page in the browser
 #. in Link grabber, where the addresses came from: a page in the browser
@@ -4431,7 +4462,8 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Montserrat	Montserrat
-#. text in remote.rs
+#. button in addonsdlg.rs; text in remote.rs
+#. Addons: lists the catalogue's next entries too
 #. remote control page (on a phone): its menu's button
 	More	More
 #. text in phone.rs; text in phonedl.rs
@@ -5022,6 +5054,9 @@
 #. text in phonesystem.rs
 #. the phone's queue page: the queue isn't running
 	Not running	Not running
+#. text in addonsdlg.rs
+#. Addons: no addon says who is in the film or series
+	Not said	Not said
 #. text in phonesystem.rs
 #. the phone's queue card: the queue has no start or stop time
 	Not scheduled	Not scheduled
@@ -5258,7 +5293,8 @@
 #. message or event log entry in the main window
 #. event log entry: the download is files picked inside a ZIP in Zip preview (#1775); {files} how many ("3 files")
 	Only {files} picked inside the ZIP	Only {files} picked inside the ZIP
-#. text in android/notices.rs; button in a dialog box; text in a dialog box; text in phonedl.rs; button in a download's Properties window; text in a download's Properties window; text in settingsnames.rs; button in torrentfiles.rs; text in torrentfiles.rs
+#. button in addonsdlg.rs; text in android/notices.rs; button in a dialog box; text in a dialog box; text in phonedl.rs; button in a download's Properties window; text in a download's Properties window; text in settingsnames.rs; button in torrentfiles.rs; text in torrentfiles.rs
+#. Addons: opens the chosen addon's channels or titles
 #. verb: opens the downloaded file
 #. title of the message when a downloaded file can't be opened
 #. verb: opens the file
@@ -5593,7 +5629,8 @@
 #. text in phonesystem.rs
 #. the phone's first start: queues and their schedule
 	Plan with queues	Plan with queues
-#. button in the Options window
+#. button in addonsdlg.rs; button in the Options window
+#. Addons: plays the chosen video, on its page in the browser (a film: in the player)
 #. verb: plays the sound
 	Play	Play
 #. text in addonsdlg.rs
@@ -5911,7 +5948,7 @@
 #. text in settingsnames.rs
 #. Import settings: Options → Remote: the remote control's port
 	Remote control port	Remote control port
-#. text in a dialog box; button in the Options window; text in phoneoptions.rs; text in remote.rs; button in rssdlg.rs; button in searchdlg.rs
+#. button in addonsdlg.rs; text in a dialog box; button in the Options window; text in phoneoptions.rs; text in remote.rs; button in rssdlg.rs; button in searchdlg.rs
 #. verb: remove the item
 #. remote control page (on a phone): button: remove a download from the list
 #. RSS feeds window: unsubscribe from the selected feed
@@ -6157,6 +6194,8 @@
 #. Options → Save to, a check box: new downloads of every category go to General's folder; {category} is General's name
 #. {category} = a category name such as "Music" (keep the braces as they are)
 	Save every download in "{category}" category's folder	Save every download in "{category}" category's folder
+#. button in addonsdlg.rs
+	Save subtitle	Save subtitle
 #. text in phonedl.rs
 #. the phone's selection menu: save a copy of the torrent's .torrent file in a folder
 	Save the .torrent file	Save the .torrent file
@@ -6218,6 +6257,10 @@
 	Search	Search
 #. text in searchdlg.rs
 	Search address:	Search address:
+#. button in addonsdlg.rs
+#. Addons: searches the catalogues of every addon at once
+#. the trailing ... means it opens a window: keep it
+	Search all...	Search all...
 #. text in phone.rs
 #. the hint in the phone's search field
 	Search downloads	Search downloads
@@ -6551,6 +6594,9 @@
 	Show queue selection panel on pressing "Download Later" button	Show queue selection panel on pressing "Download Later" button
 #. checkbox in the Options window; text in settingsnames.rs
 	Show start download dialog	Show start download dialog
+#. button in addonsdlg.rs
+#. Addons: shows the chosen channel's or title's videos
+	Show videos	Show videos
 #. checkbox in the Options window; text in phoneoptions.rs; checkbox in the Scheduler window; text in settingsnames.rs
 	Show warning before stopping downloads	Show warning before stopping downloads
 #. text in phonetorrent.rs; text in a download's progress window
@@ -8592,7 +8638,8 @@
 #. text in phone.rs
 #. the phone's Browser page, under "The browser is coming soon"
 	Until then, share a link from any browser to Mister Download Manager, or copy it and tap Add link.	Until then, share a link from any browser to Mister Download Manager, or copy it and tap Add link.
-#. button in the Options window; text in phoneoptions.rs
+#. button in addonsdlg.rs; button in the Options window; text in phoneoptions.rs
+#. Addons: moves the chosen addon up in the list: what it has comes before the others'
 #. button (short): move the account up the list (accounts are asked in the list's order)
 	Up	Up
 #. text in helpers.rs
@@ -11064,6 +11111,9 @@ menu	In use: Wayland	In use: Wayland
 #. menu command in the main window
 #. View → Window system: a greyed note; MDM's windows are X11's (through XWayland) now
 menu	In use: X11 (XWayland)	In use: X11 (XWayland)
+#. menu command in addonsdlg.rs
+#. Addons: right-click menu of a film or series: its actors, director and description
+menu	Info	Info
 #. menu command in the main window
 #. View → Draw with: a greyed note under "… didn't start here"; why: another error, written in MDM's log
 menu	It couldn't start: the log says why	It couldn't start: the log says why
@@ -11227,6 +11277,8 @@ menu	Share...	Share...
 menu	Show &drop target	Show &drop target
 #. menu command in the main window
 menu	Show Mister Download Manager	Show Mister Download Manager
+#. menu command in addonsdlg.rs
+menu	Show videos	Show videos
 #. menu command in the main window
 #. View → Draw with: a choice; the processor draws MDM's windows (a software renderer) instead of the graphics card, for a graphics driver that draws them wrongly
 menu	Software	Software

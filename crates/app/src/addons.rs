@@ -128,6 +128,8 @@ pub struct Entry {
     pub genres: Vec<String>,
     /// "IMDb 7.8", or empty.
     pub rating: String,
+    /// Its actors, the first few or none in a list of entries.
+    pub cast: Vec<String>,
     pub about: String,
     pub picture: Option<String>,
 }
@@ -165,6 +167,13 @@ pub struct Video {
 pub struct Meta {
     pub about: String,
     pub videos: Vec<Video>,
+    pub cast: Vec<String>,
+    pub director: Vec<String>,
+    /// As the addon writes it: "142 min".
+    pub runtime: String,
+    pub genres: Vec<String>,
+    /// As an [`Entry`]'s.
+    pub rating: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -685,24 +694,43 @@ fn entry(m: &Value) -> Entry {
         year: text(m, "releaseInfo"),
         genres: genres(m),
         rating: rating(m),
+        cast: people(m, "cast", &["cast", "actors", "actor"]),
         about: text(m, "description"),
         picture: web(text(m, "poster")),
     }
 }
 
-/// `"genres":["Action","Drama"]`, `genre` in its place, or either as `"Action, Drama"`.
+/// `"cast":["A","B"]`, or `"A, B"`: each once.
+fn names(m: &Value, key: &str) -> Vec<String> {
+    let mut all = strings(list(m, key));
+    if all.is_empty() {
+        all = text(m, key).split(',').map(str::to_owned).collect();
+    }
+    let mut seen = std::collections::HashSet::new();
+    let all = all.iter().map(|g| g.trim().to_owned());
+    all.filter(|g| !g.is_empty() && seen.insert(g.clone()))
+        .collect()
+}
+
+/// `genres`, or `genre` in its place.
 fn genres(m: &Value) -> Vec<String> {
-    let of = |key: &str| {
-        let mut all = strings(list(m, key));
-        if all.is_empty() {
-            all = text(m, key).split(',').map(str::to_owned).collect();
-        }
-        let all = all.iter().map(|g| g.trim().to_owned());
-        all.filter(|g| !g.is_empty()).collect::<Vec<_>>()
-    };
-    Some(of("genres"))
+    Some(names(m, "genres"))
         .filter(|g| !g.is_empty())
-        .unwrap_or_else(|| of("genre"))
+        .unwrap_or_else(|| names(m, "genre"))
+}
+
+/// Those under `key`, or as newer addons give them: `"links":[{"name":"A","category":"Cast"}]`.
+fn people(m: &Value, key: &str, categories: &[&str]) -> Vec<String> {
+    let all = names(m, key);
+    if !all.is_empty() {
+        return all;
+    }
+    let of = |l: &&Value| categories.contains(&text(l, "category").to_lowercase().as_str());
+    let links = list(m, "links").iter().filter(of);
+    links
+        .map(|l| text(l, "name"))
+        .filter(|n| !n.is_empty())
+        .collect()
 }
 
 fn rating(m: &Value) -> String {
@@ -782,6 +810,11 @@ pub fn meta(body: &str, base: &str, from: &str, entry: &Entry) -> Result<Meta, S
     Ok(Meta {
         about: about(m),
         videos,
+        cast: people(m, "cast", &["cast", "actors", "actor"]),
+        director: people(m, "director", &["directors", "director"]),
+        runtime: text(m, "runtime"),
+        genres: genres(m),
+        rating: rating(m),
     })
 }
 
@@ -1339,6 +1372,7 @@ mod tests {
             year: "2020".into(),
             genres: Vec::new(),
             rating: String::new(),
+            cast: Vec::new(),
             about: String::new(),
             picture: None,
         }
@@ -1367,6 +1401,37 @@ mod tests {
         assert!(all[0].is_of("sci-fi") && !all[0].is_of("Drama"));
         let one = entry_of(r#"{"meta":{"id":"1","genres":["War"]}}"#).unwrap();
         assert!(one.is_of("War") && entry_of(r#"{"meta":null}"#).unwrap().id.is_empty());
+    }
+
+    #[test]
+    fn a_title_says_who_is_in_it_and_who_made_it() {
+        let of = |body: &str| meta(body, "https://m.example", "M", &entry("movie")).unwrap();
+        let m = of(
+            r#"{"meta":{"cast":["A B"," C D","A B"],"director":"E F, G H","runtime":"142 min","genre":["Drama"],"imdbRating":"8.8"}}"#,
+        );
+        assert_eq!(
+            (m.cast.join("|"), m.director.join("|")),
+            ("A B|C D".into(), "E F|G H".into())
+        );
+        assert_eq!(
+            (m.runtime.as_str(), m.rating.as_str()),
+            ("142 min", "IMDb 8.8")
+        );
+        assert_eq!(m.genres, ["Drama"]);
+        let m = of(
+            r#"{"meta":{"links":[{"name":"A B","category":"Cast"},{"name":"E F","category":"Directors"},{"name":"x","category":"share"}]}}"#,
+        );
+        assert_eq!(
+            (m.cast.join("|"), m.director.join("|")),
+            ("A B".into(), "E F".into())
+        );
+        let m = of(r#"{"meta":{}}"#);
+        assert!(m.cast.is_empty() && m.director.is_empty() && m.runtime.is_empty());
+        let all = entries(
+            r#"{"metas":[{"id":"1","type":"movie","name":"N","cast":["A B"]},{"id":"2","type":"movie","name":"O"}]}"#,
+        )
+        .unwrap();
+        assert!(all[0].cast == ["A B"] && all[1].cast.is_empty());
     }
 
     #[test]

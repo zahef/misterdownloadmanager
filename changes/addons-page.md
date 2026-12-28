@@ -4,4 +4,5 @@
   a file, turn them off, and put them in order. Browse or search one addon's catalogues or every
   addon's at once, and open a film, an episode or a channel. Tick one genre or several to see
   what is of all of them, without a search or among its results. Each title is listed with its
-  poster, genres, year and IMDb rating.
+  poster, genres, year and IMDb rating. Right-click a title for **Info**: its actors, director,
+  length and description; click an actor to see the films and series they are in.

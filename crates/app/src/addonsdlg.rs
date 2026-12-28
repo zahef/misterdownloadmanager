@@ -50,7 +50,9 @@ pub enum Want {
     Refresh(String),
     /// A catalogue's entries, after those listed; of which genre, if of one.
     Entries(u64, usize, String),
-    /// What a search left out of the entry of this number: its genres and rating.
+    /// All there is to say of an entry ([`Info`]).
+    Info(u64, usize),
+    /// What a search left out of the entry of this number: its genres, rating and actors.
     About(String),
     /// What is in an entry; whether from the addon whose catalogue listed it.
     Meta(u64, usize, bool),
@@ -156,6 +158,14 @@ struct Opened {
     videos: Vec<Video>,
     /// Whose answer is shown: the least is the best.
     rank: Option<usize>,
+    place: Place,
+}
+
+/// All there is to say of an entry: what the list has of it, and what an addon adds.
+struct Info {
+    entry: Entry,
+    meta: Option<addons::Meta>,
+    /// The actors' list.
     place: Place,
 }
 
@@ -284,6 +294,10 @@ struct Browse {
     place: Place,
     /// The last page gave nothing more.
     end: bool,
+    info: Option<Info>,
+    /// Whose films and series are listed, from the information of a title in `behind`.
+    actor: String,
+    behind: Option<Box<Browse>>,
     open: Option<Opened>,
     streams: Option<Streams>,
 }
@@ -309,7 +323,13 @@ impl Browse {
         };
         let mut seen = HashSet::new();
         let all = self.got.values().flatten().filter(fits);
-        let all = all.filter(|e| seen.insert(&e.id)).cloned().collect();
+        let mut all: Vec<Entry> = all.filter(|e| seen.insert(&e.id)).cloned().collect();
+        if !self.actor.is_empty() {
+            // A search for a name finds what is about them too: what says they are in it leads.
+            // An addon says the first few actors, so the others stay.
+            let is = |c: &String| c.eq_ignore_ascii_case(&self.actor);
+            all.sort_by_key(|e| !e.cast.iter().any(is));
+        }
         self.entries = all;
         self.place.chosen = was.and_then(|w| self.entries.iter().position(|e| e.id == w));
     }
@@ -383,6 +403,8 @@ pub struct AddonsWindow {
     failed: Vec<String>,
     note: String,
     pictures: HashMap<String, Picture>,
+    /// Where the menu of the chosen entry is open.
+    menu: Option<Pos2>,
     /// What the films being played wait for, by their torrents' hashes (the app says).
     pub films: Vec<(String, String)>,
     /// A button of the streams' view pressed by name ([`Self::told`]).
@@ -488,6 +510,7 @@ impl AddonsWindow {
             failed: Vec::new(),
             note: String::new(),
             pictures: HashMap::new(),
+            menu: None,
             films: Vec::new(),
             pressed: String::new(),
         }
@@ -543,7 +566,8 @@ impl AddonsWindow {
     }
 
     /// Does as a click would (off-screen checks): `search=<text>` in every addon, `genre=<name>,<name>`
-    /// of the catalogue shown, `choose=<row>` in the list shown, `subtitle=<n>` (added or taken out), `look`, `play`, `download`.
+    /// of the catalogue shown, `choose=<row>`, `info=<row>` or `menu=<row>` in the list
+    /// shown, `actor=<n>` of the information, `subtitle=<n>` (added or taken out), `look`, `play`, `download`.
     pub fn told(&mut self, what: &str) {
         let (what, with) = what.split_once('=').unwrap_or((what, ""));
         let n = with.parse().unwrap_or(0);
@@ -575,6 +599,15 @@ impl AddonsWindow {
             ("choose", None, Some(o)) => {
                 o.place.chosen = Some(n);
                 self.ask_streams();
+            }
+            ("info", ..) => {
+                b.place.chosen = Some(n);
+                self.ask_info();
+            }
+            ("actor", ..) => self.open_actor(n),
+            ("menu", ..) => {
+                b.place.chosen = Some(n);
+                self.menu = Some(egui::pos2(200.0, 120.0));
             }
             ("choose", None, None) => {
                 b.place.chosen = Some(n);
@@ -806,6 +839,7 @@ impl AddonsWindow {
                 year: String::new(),
                 genres: Vec::new(),
                 rating: String::new(),
+                cast: Vec::new(),
                 about: String::new(),
                 picture: None,
             };
@@ -908,7 +942,8 @@ impl AddonsWindow {
         let room = ABOUT.saturating_sub(b.looked_up.len());
         let bare = b.got.values().flatten().filter(|e| {
             let title = e.id.starts_with("tt") && matches!(e.kind.as_str(), "movie" | "series");
-            title && e.genres.is_empty() && !b.looked_up.contains(&e.id)
+            let bare = e.genres.is_empty() || (!b.actor.is_empty() && e.cast.is_empty());
+            title && bare && !b.looked_up.contains(&e.id)
         });
         let bare: Vec<(String, String)> = bare
             .map(|e| (e.kind.clone(), e.id.clone()))
@@ -927,6 +962,96 @@ impl AddonsWindow {
                 keep: Some(addonnet::META),
                 file: None,
             });
+        }
+    }
+
+    /// All there is to say of the chosen entry: the addons that know it are asked, and the titles'
+    /// own catalogue, which names the actors when they don't.
+    fn ask_info(&mut self) {
+        let turn = self.fresh();
+        self.note.clear();
+        let View::Browse(b) = &mut self.view else {
+            return;
+        };
+        let Some(e) = b.place.chosen.and_then(|i| b.entries.get(i)).cloned() else {
+            return;
+        };
+        b.info = Some(Info {
+            entry: e.clone(),
+            meta: None,
+            place: Place::default(),
+        });
+        let mut from = self.having("meta", &e.kind, &e.id, "");
+        let title = e.id.starts_with("tt") && matches!(e.kind.as_str(), "movie" | "series");
+        let at = addons::asked(addons::TITLES, "meta", &e.kind, &e.id, "");
+        if title && from.iter().all(|(_, url)| *url != at) {
+            from.push((usize::MAX, at));
+        }
+        self.listing = true;
+        if from.is_empty() {
+            self.settled();
+        }
+        for (n, url) in from {
+            self.ask(Want::Info(turn, n), url, Some(addonnet::META));
+        }
+    }
+
+    /// The films and series of that actor of the information shown: their name is searched for in
+    /// every catalogue of either that can be, and in the titles' own, which knows actors.
+    fn open_actor(&mut self, n: usize) {
+        let View::Browse(b) = &mut self.view else {
+            return;
+        };
+        let cast = b.info.as_ref().and_then(|i| i.meta.as_ref());
+        let Some(name) = cast.and_then(|m| m.cast.get(n)).cloned() else {
+            return;
+        };
+        let behind = std::mem::take(b);
+        let mut genres = self.genres_of("movie");
+        genres.extend(self.genres_of("series"));
+        genres.extend(GENRES.iter().chain(&SERIES_GENRES).map(|g| (*g).to_owned()));
+        genres.sort_by_key(|g| g.to_lowercase());
+        genres.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+        let catalog = Catalog {
+            search: true,
+            genres,
+            ..Catalog::default()
+        };
+        self.go(View::Browse(Box::new(Browse {
+            addon: Addon {
+                catalogs: vec![catalog],
+                ..Addon::default()
+            },
+            search: name.clone(),
+            asked: name.clone(),
+            actor: name.clone(),
+            behind: Some(behind),
+            end: true,
+            ..Browse::default()
+        })));
+        let turn = self.turn;
+        let mut from: Vec<(usize, &str, String)> = Vec::new();
+        for kind in ["movie", "series"] {
+            for (n, a) in self.addons.iter().enumerate().filter(|(_, a)| !a.off) {
+                for c in a.catalogs.iter().filter(|c| c.search && c.kind == kind) {
+                    from.push((n, kind, addons::catalog_url(&a.url, c, &name, "", 0)));
+                }
+            }
+            let titles = Catalog {
+                kind: kind.to_owned(),
+                id: "top".to_owned(),
+                search: true,
+                ..Catalog::default()
+            };
+            let at = addons::catalog_url(addons::TITLES, &titles, &name, "", 0);
+            if from.iter().all(|(.., url)| *url != at) {
+                from.push((usize::MAX, kind, at));
+            }
+        }
+        self.listing = true;
+        for (n, kind, url) in from {
+            let want = Want::Entries(turn, n, kind.to_owned());
+            self.ask(want, url, Some(addonnet::CATALOG));
         }
     }
 
@@ -1073,6 +1198,8 @@ impl AddonsWindow {
                         t("No addon here lists its videos. For films and series, add Cinemeta: v3-cinemeta.strem.io")
                             .to_owned()
                     })
+                } else if let Some(i) = &b.info {
+                    i.meta.is_none().then(nothing)
                 } else {
                     b.got.values().all(Vec::is_empty).then(nothing)
                 }
@@ -1229,6 +1356,7 @@ impl AddonsWindow {
                     for e in all.filter(|e| e.id == *id) {
                         e.genres.clone_from(&more.genres);
                         e.rating.clone_from(&more.rating);
+                        e.cast.clone_from(&more.cast);
                         if e.about.is_empty() {
                             e.about.clone_from(&more.about);
                         }
@@ -1240,6 +1368,7 @@ impl AddonsWindow {
             Want::Page | Want::Manifest(_) | Want::Picture => (None, None),
             Want::Titles(n) | Want::File(n, _) | Want::Look(n, _) => (Some(*n), None),
             Want::Entries(n, at, _)
+            | Want::Info(n, at)
             | Want::Meta(n, at, _)
             | Want::Streams(n, at)
             | Want::Subtitles(n, at) => (Some(*n), Some(*at)),
@@ -1299,6 +1428,38 @@ impl AddonsWindow {
                     b.list();
                 }
                 self.ask_about();
+            }
+            Want::Info(_, n) => {
+                let (url, name) = match self.addons.get(n) {
+                    Some(a) => (a.url.as_str(), a.name.as_str()),
+                    None => (addons::TITLES, "Cinemeta"),
+                };
+                if let View::Browse(b) = &mut self.view
+                    && let Some(i) = &mut b.info
+                {
+                    let got = addons::meta(said, url, name, &i.entry)?;
+                    let more = addons::entry_of(said)?;
+                    let e = &mut i.entry;
+                    // What the list had stays; what it left out is filled in.
+                    for (to, from) in [
+                        (&mut e.year, &more.year),
+                        (&mut e.rating, &got.rating),
+                        (&mut e.about, &more.about),
+                    ] {
+                        if to.is_empty() {
+                            to.clone_from(from);
+                        }
+                    }
+                    if e.genres.is_empty() {
+                        e.genres.clone_from(&got.genres);
+                    }
+                    e.picture = e.picture.take().or(more.picture);
+                    // One that names the actors is best.
+                    let had = i.meta.as_ref().map(|m| !m.cast.is_empty());
+                    if had.is_none() || (had == Some(false) && !got.cast.is_empty()) {
+                        i.meta = Some(got);
+                    }
+                }
             }
             Want::Meta(_, n, own) => {
                 let (url, name) = if n == usize::MAX {
@@ -1436,6 +1597,7 @@ impl AddonsWindow {
                     View::List => self.show_list(ui, o),
                     View::Browse(b) if b.streams.is_some() => self.show_streams(ui, o),
                     View::Browse(b) if b.open.is_some() => self.show_videos(ui, o),
+                    View::Browse(b) if b.info.is_some() => self.show_info(ui, o),
                     View::Browse(_) => self.show_entries(ui, o),
                     View::Finding(_) => self.show_finding(ui, o),
                 };
@@ -1452,7 +1614,7 @@ impl AddonsWindow {
                 let p = ui.painter();
                 let said = winui::ellipsize(p, &winui::tahoma(), &said, W - 24.0);
                 winui::text(p, o.x + 12.0, o.y + H - 44.0, &said, colors.muted);
-                let close = button(ui, o, W - 92.0, 80.0, "Close", true);
+                let close = bottom_button(ui, o, W - 92.0, 80.0, "Close", true);
                 if close || winui::escape_pressed(ui) {
                     return Outcome::Closed;
                 }
@@ -1558,12 +1720,12 @@ impl AddonsWindow {
             let said = t("Add what is listed here?");
             winui::text(ui.painter(), o.x + 12.0, o.y + H - 62.0, said, colors.text);
             // i18n: Addons: agrees to add the addons listed
-            if button(ui, o, 12.0, 120.0, "Add these", true) {
+            if bottom_button(ui, o, 12.0, 120.0, "Add these", true) {
                 self.accept();
                 self.link.clear();
                 self.link_last.clear();
                 self.private_link = false;
-            } else if button(ui, o, 140.0, 80.0, "Cancel", true) {
+            } else if bottom_button(ui, o, 140.0, 80.0, "Cancel", true) {
                 self.offered.clear();
             }
             return Outcome::Open;
@@ -1573,22 +1735,22 @@ impl AddonsWindow {
             .as_ref()
             .is_some_and(|a| !a.off && (!a.catalogs.is_empty() || a.gives("stream")));
         // i18n: Addons: opens the chosen addon's channels or titles
-        let open = button(ui, o, 12.0, 80.0, "Open", can_open);
+        let open = bottom_button(ui, o, 12.0, 80.0, "Open", can_open);
         let off = chosen.as_ref().is_some_and(|a| a.off);
         // i18n: Addons: turns the chosen addon on or off (off: kept, not used)
         let name = if off { "Turn on" } else { "Turn off" };
-        let turn = button(ui, o, 98.0, 84.0, name, chosen.is_some());
-        let remove = button(ui, o, 188.0, 80.0, "Remove", chosen.is_some());
+        let turn = bottom_button(ui, o, 98.0, 84.0, name, chosen.is_some());
+        let remove = bottom_button(ui, o, 188.0, 80.0, "Remove", chosen.is_some());
         let at = self.place.chosen.filter(|_| chosen.is_some());
         let last = self.addons.len().saturating_sub(1);
         // i18n: Addons: moves the chosen addon up in the list: what it has comes before the others'
-        let up = button(ui, o, 284.0, 60.0, "Up", at.is_some_and(|i| i > 0));
+        let up = bottom_button(ui, o, 284.0, 60.0, "Up", at.is_some_and(|i| i > 0));
         // i18n: Addons: moves the chosen addon down in the list
-        let down = button(ui, o, 350.0, 60.0, "Down", at.is_some_and(|i| i < last));
+        let down = bottom_button(ui, o, 350.0, 60.0, "Down", at.is_some_and(|i| i < last));
         // i18n: Addons: adds the addons a file lists
-        let file = button(ui, o, 426.0, 140.0, "Add from a file...", true);
+        let file = bottom_button(ui, o, 426.0, 140.0, "Add from a file...", true);
         // i18n: Addons: searches the catalogues of every addon at once
-        let all = button(
+        let all = bottom_button(
             ui,
             o,
             572.0,
@@ -1630,23 +1792,34 @@ impl AddonsWindow {
         let View::Browse(b) = &mut self.view else {
             return Outcome::Open;
         };
-        let names: Vec<String> = b
-            .addon
-            .catalogs
-            .iter()
-            .map(|c| match c.name.as_str() {
-                "" => format!("{} ({})", c.id, c.kind),
-                n => format!("{n} ({})", c.kind),
-            })
-            .collect();
-        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let films = !b.actor.is_empty();
         let mut asked = false;
-        let rc = r(o, 12.0, 14.0, 180.0, 22.0);
-        if let Some(n) = winui::combo_light(ui, rc, &names, b.catalog, true, "addons-catalog") {
-            asked |= n != b.catalog;
-            b.catalog = n;
-            if asked {
-                b.genres.clear();
+        if films {
+            // i18n: Addons: above the films and series an actor is in; {name} = the actor
+            let said = t("Filmography: {name}");
+            let said = crate::i18n::fmt(said, &[("name", &crate::i18n::isolate(&b.actor))]);
+            let said = winui::ellipsize(ui.painter(), &winui::tahoma_bold(), &said, 580.0);
+            let (font, ink) = (winui::tahoma_bold(), crate::theme::colors().text);
+            winui::text_font(ui.painter(), font, o.x + 12.0, o.y + 30.0, &said, ink);
+            winui::readable(ui, r(o, 12.0, 14.0, 580.0, 22.0), "addons-actor", &said);
+        } else {
+            let names: Vec<String> = b
+                .addon
+                .catalogs
+                .iter()
+                .map(|c| match c.name.as_str() {
+                    "" => format!("{} ({})", c.id, c.kind),
+                    n => format!("{n} ({})", c.kind),
+                })
+                .collect();
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            let rc = r(o, 12.0, 14.0, 180.0, 22.0);
+            if let Some(n) = winui::combo_light(ui, rc, &names, b.catalog, true, "addons-catalog") {
+                asked |= n != b.catalog;
+                b.catalog = n;
+                if asked {
+                    b.genres.clear();
+                }
             }
         }
         let c = b.addon.catalogs.get(b.catalog).cloned().unwrap_or_default();
@@ -1658,35 +1831,37 @@ impl AddonsWindow {
             .map(|g| (g.as_str(), b.genres.contains(g)))
             .collect();
         let face = genres_said(&b.genres, all);
-        let rc = r(o, 200.0, 14.0, 180.0, 22.0);
+        let rc = r(o, if films { W - 192.0 } else { 200.0 }, 14.0, 180.0, 22.0);
         let some = !genres.is_empty();
         if let Some(row) = winui::combo_checks(ui, rc, &face, all, &genres, some, "addons-genre") {
             asked |= b.press_genre(row);
         }
-        let rc = r(o, 392.0, 14.0, W - 392.0 - 104.0, 22.0);
-        let edit = winui::edit(ui, rc, &mut b.search, c.search, false);
-        let kind = if c.search {
-            ButtonKind::Default
-        } else {
-            ButtonKind::Disabled
-        };
-        let go = winui::button(
-            ui,
-            r(o, W - 92.0, 14.0, 80.0, 22.0),
-            "Search",
-            kind,
-            true,
-            None,
-        );
-        let enter = edit.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        asked |= go.clicked() || (enter && c.search);
+        if !films {
+            let rc = r(o, 392.0, 14.0, W - 392.0 - 104.0, 22.0);
+            let edit = winui::edit(ui, rc, &mut b.search, c.search, false);
+            let kind = if c.search {
+                ButtonKind::Default
+            } else {
+                ButtonKind::Disabled
+            };
+            let go = winui::button(
+                ui,
+                r(o, W - 92.0, 14.0, 80.0, 22.0),
+                "Search",
+                kind,
+                true,
+                None,
+            );
+            let enter = edit.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            asked |= go.clicked() || (enter && c.search);
+        }
 
         let area = r(o, 12.0, 46.0, LIST_W, 19.0 * ROW_H);
         // All of a search's may be of other genres.
         let left_out = b.entries.is_empty() && b.got.values().any(|g| !g.is_empty());
         let none = if left_out { t("Nothing found.") } else { "" };
         let (all, pictures, asks) = (&b.entries, &mut self.pictures, &mut self.asks);
-        let opened = list_in(
+        let (opened, right) = list_in(
             ui,
             area,
             "addons-entries",
@@ -1709,18 +1884,146 @@ impl AddonsWindow {
             self.panel(ui, o, e.picture.as_deref(), &e.name, &e.said());
         }
         // i18n: Addons: goes back to the list before
-        let back = button(ui, o, 12.0, 90.0, "Back", true);
+        let back = bottom_button(ui, o, 12.0, 90.0, "Back", true);
         // i18n: Addons: shows the chosen channel's or title's videos
-        let videos = button(ui, o, 110.0, 110.0, "Show videos", shown.is_some());
+        let videos = bottom_button(ui, o, 110.0, 110.0, "Show videos", shown.is_some());
         // i18n: Addons: lists the catalogue's next entries too
-        let more = button(ui, o, 228.0, 90.0, "More", more && self.waiting == 0);
+        let more = bottom_button(ui, o, 228.0, 90.0, "More", more && self.waiting == 0);
+        self.menu = right.or(self.menu);
+        let (info, listed) = self.entry_menu(ui);
         if back {
-            self.go(View::List);
+            self.menu = None;
+            let behind = match &mut self.view {
+                View::Browse(b) => b.behind.take(),
+                _ => None,
+            };
+            self.go(behind.map_or(View::List, View::Browse));
+        } else if info {
+            self.ask_info();
         } else if asked {
             self.ask_entries(false);
         } else if more {
             self.ask_entries(true);
-        } else if videos || opened {
+        } else if videos || opened || listed {
+            self.ask_videos();
+        }
+        Outcome::Open
+    }
+
+    /// The chosen entry's menu, while it is open: whether its Info, or its Show videos, was
+    /// chosen.
+    fn entry_menu(&mut self, ui: &Ui) -> (bool, bool) {
+        use crate::chrome::{self, MenuEntry, PopupResult};
+        let Some(at) = self.menu else {
+            return (false, false);
+        };
+        let entries = [
+            // i18n: Addons: right-click menu of a film or series: its actors, director and description
+            MenuEntry::Item("Info", true, true, false),
+            MenuEntry::Item("Show videos", false, true, false),
+        ];
+        let kind = chrome::MenuKind::Context;
+        let got = chrome::popup(ui.ctx(), kind, "addons-entry", at, &entries, &|_| None);
+        // The keys were the menu's: Escape doesn't close the window too.
+        winui::take_key(ui, egui::Key::Escape);
+        if !matches!(got, PopupResult::Open) {
+            self.menu = None;
+        }
+        match got {
+            PopupResult::Chosen(info) => (info, !info),
+            _ => (false, false),
+        }
+    }
+
+    /// All there is to say of an entry, and its actors: a click on one lists what else they are in.
+    fn show_info(&mut self, ui: &mut Ui, o: Pos2) -> Outcome<Act> {
+        let colors = *crate::theme::colors();
+        let View::Browse(b) = &mut self.view else {
+            return Outcome::Open;
+        };
+        let Some(i) = &mut b.info else {
+            return Outcome::Open;
+        };
+        let e = i.entry.clone();
+        let m = i.meta.clone().unwrap_or_default();
+        let list = r(o, 584.0, 46.0, W - 584.0 - 12.0, 19.0 * ROW_H);
+        // i18n: Addons: above the list of a film's or series' actors
+        winui::text(
+            ui.painter(),
+            list.left(),
+            o.y + 30.0,
+            t("Actors"),
+            colors.text,
+        );
+        let rows: Vec<(String, String)> =
+            m.cast.iter().map(|n| (n.clone(), String::new())).collect();
+        let none = if self.waiting == 0 {
+            // i18n: Addons: no addon says who is in the film or series
+            t("Not said")
+        } else {
+            ""
+        };
+        rows_in(ui, list, "addons-cast", &rows, &mut i.place, none);
+        // Not kept: the same one can be clicked again after Back.
+        let actor = i.place.chosen.take();
+        if !rows.is_empty() && self.waiting == 0 && self.note.is_empty() {
+            // i18n: Addons: under a film's or series' information, beside its list of actors
+            self.note = t("Click an actor to see the films and series they are in.").to_owned();
+        }
+
+        let room = r(o, 12.0, 14.0, 200.0, 300.0);
+        let tex = e.picture.as_deref();
+        let tex = tex.and_then(|u| picture(ui.ctx(), &mut self.pictures, &mut self.asks, u));
+        if let Some(tex) = tex {
+            draw_picture(ui.painter(), &tex, room);
+        }
+        let p = ui.painter();
+        let facts = [e.year.as_str(), &m.runtime, &e.rating];
+        let facts: Vec<&str> = facts.into_iter().filter(|s| !s.is_empty()).collect();
+        let directors = if m.director.is_empty() {
+            String::new()
+        } else {
+            // i18n: Addons: a film's or series' information; {names} = its directors
+            crate::i18n::fmt(
+                t("Directed by {names}"),
+                &[("names", &m.director.join(", "))],
+            )
+        };
+        let said = [
+            (e.name.clone(), winui::tahoma_bold(), colors.text),
+            (facts.join("  -  "), winui::tahoma(), colors.text),
+            (e.genres.join(", "), winui::tahoma(), colors.text),
+            (directors, winui::tahoma(), colors.text),
+            (e.about.clone(), winui::tahoma(), colors.muted),
+        ];
+        let (x, w) = (o.x + 224.0, 584.0 - 224.0 - 16.0);
+        let mut y = o.y + 30.0;
+        let mut whole = String::new();
+        for (s, font, ink) in said.into_iter().filter(|(s, ..)| !s.is_empty()) {
+            whole.push_str(&s);
+            whole.push('\n');
+            for line in winui::wrap_lines_font(p, font.clone(), &s, w) {
+                if y > list.bottom() {
+                    break;
+                }
+                winui::text_font(p, font.clone(), x, y, &line, ink);
+                y += 16.0;
+            }
+            y += 6.0;
+        }
+        winui::readable_live(ui, r(o, 224.0, 14.0, w, 412.0), "addons-info", &whole);
+
+        let back = bottom_button(ui, o, 12.0, 90.0, "Back", true);
+        let videos = bottom_button(ui, o, 110.0, 110.0, "Show videos", true);
+        if back {
+            self.fresh();
+            self.note.clear();
+            if let View::Browse(b) = &mut self.view {
+                b.info = None;
+            }
+        } else if let Some(n) = actor {
+            self.open_actor(n);
+        } else if videos {
             self.ask_videos();
         }
         Outcome::Open
@@ -1759,12 +2062,12 @@ impl AddonsWindow {
         self.panel(ui, o, picture.as_deref(), &name, &about);
         let page = chosen.as_ref().and_then(|v| v.page.clone());
         let some = chosen.as_ref().is_some_and(|v| !v.id.is_empty());
-        let back = button(ui, o, 12.0, 90.0, "Back", true);
+        let back = bottom_button(ui, o, 12.0, 90.0, "Back", true);
         // i18n: Addons: looks for where the chosen film or episode can be played or downloaded from
-        let streams = button(ui, o, 110.0, 120.0, "Find streams", some);
+        let streams = bottom_button(ui, o, 110.0, 120.0, "Find streams", some);
         // i18n: Addons: plays the chosen video, on its page in the browser (a film: in the player)
-        let play = button(ui, o, 238.0, 90.0, "Play", page.is_some());
-        let download = button(ui, o, 336.0, 110.0, "Download", page.is_some());
+        let play = bottom_button(ui, o, 238.0, 90.0, "Play", page.is_some());
+        let download = bottom_button(ui, o, 336.0, 110.0, "Download", page.is_some());
         if back {
             self.fresh();
             self.note.clear();
@@ -1936,9 +2239,10 @@ impl AddonsWindow {
 
         let page = |x: &Stream| matches!(x.source, Source::Page(_));
         let saves = stream.as_ref().is_some_and(|x| !page(x));
-        let back = button(ui, o, 12.0, 80.0, "Back", true);
-        let play = button(ui, o, 98.0, 70.0, "Play", stream.is_some()) || pressed == "play";
-        let download = button(ui, o, 174.0, 94.0, "Download", saves) || pressed == "download";
+        let back = bottom_button(ui, o, 12.0, 80.0, "Back", true);
+        let play = bottom_button(ui, o, 98.0, 70.0, "Play", stream.is_some()) || pressed == "play";
+        let download =
+            bottom_button(ui, o, 174.0, 94.0, "Download", saves) || pressed == "download";
         if let Some(Source::Torrent(magnet)) = stream.as_ref().map(|x| &x.source)
             && self.waiting == 0
         {
@@ -2043,7 +2347,7 @@ impl AddonsWindow {
         };
         let opened = rows_in(ui, area, "addons-finding", &rows, &mut f.place, empty);
         let chosen = f.place.chosen.is_some_and(|i| i < rows.len());
-        let back = button(ui, o, 12.0, 90.0, "Back", true);
+        let back = bottom_button(ui, o, 12.0, 90.0, "Back", true);
         let (next, langs) = if found {
             let all = languages(&f.found);
             // i18n: Addons, Find subtitles: subtitles in every language
@@ -2052,12 +2356,18 @@ impl AddonsWindow {
             let rc = r(o, 250.0, H - 34.0, 180.0, 22.0);
             let picked = winui::combo_light(ui, rc, &items, f.lang, true, "addons-lang");
             // i18n: Addons, Find subtitles: saves the chosen subtitle beside the video
-            (button(ui, o, 110.0, 120.0, "Save subtitle", chosen), picked)
+            (
+                bottom_button(ui, o, 110.0, 120.0, "Save subtitle", chosen),
+                picked,
+            )
         } else {
             // i18n: Addons, Find subtitles: looks for the chosen title's subtitles
-            (button(ui, o, 110.0, 120.0, "Find subtitles", chosen), None)
+            (
+                bottom_button(ui, o, 110.0, 120.0, "Find subtitles", chosen),
+                None,
+            )
         };
-        let preview = found && button(ui, o, 440.0, 90.0, "Preview", chosen);
+        let preview = found && bottom_button(ui, o, 440.0, 90.0, "Preview", chosen);
         if let Some(n) = langs
             && n != f.lang
         {
@@ -2259,7 +2569,7 @@ fn label(ui: &Ui, o: Pos2, beside: Rect, s: &'static str) {
 }
 
 /// A button of the window's bottom row.
-fn button(ui: &mut Ui, o: Pos2, x: f32, w: f32, name: &str, on: bool) -> bool {
+fn bottom_button(ui: &mut Ui, o: Pos2, x: f32, w: f32, name: &str, on: bool) -> bool {
     let kind = if on {
         ButtonKind::Normal
     } else {
@@ -2310,10 +2620,12 @@ fn rows_in(
             );
         },
     )
+    .0
 }
 
 /// The same of `len` rows as high as `row_h`, each said by `said` and drawn by `draw` with the
-/// inks of its text and of what is beside it.
+/// inks of its text and of what is beside it. And where a row was right-clicked, which is the
+/// chosen one then.
 #[allow(clippy::too_many_arguments)]
 fn list_in(
     ui: &mut Ui,
@@ -2324,7 +2636,7 @@ fn list_in(
     empty: &str,
     said: impl Fn(usize) -> String,
     mut draw: impl FnMut(&egui::Painter, usize, Rect, (egui::Color32, egui::Color32)),
-) -> bool {
+) -> (bool, Option<Pos2>) {
     let colors = *crate::theme::colors();
     let p = ui.painter().clone();
     p.rect_filled(area, 0.0, colors.list);
@@ -2346,7 +2658,7 @@ fn list_in(
     } else {
         0.0
     };
-    let mut opened = false;
+    let (mut opened, mut right) = (false, None);
     for i in place.first..len.min(place.first + fit) {
         let row = Rect::from_min_size(
             egui::pos2(area.left(), area.top() + (i - place.first) as f32 * row_h),
@@ -2357,6 +2669,10 @@ fn list_in(
             place.chosen = Some(i);
         }
         opened |= resp.double_clicked();
+        if resp.secondary_clicked() {
+            place.chosen = Some(i);
+            right = resp.interact_pointer_pos().or(Some(row.center()));
+        }
         let chosen = place.chosen == Some(i);
         winui::expose(
             &resp,
@@ -2405,7 +2721,7 @@ fn list_in(
             ui.ctx().request_repaint();
         }
     }
-    opened
+    (opened, right)
 }
 
 #[cfg(test)]
@@ -2881,6 +3197,138 @@ mod tests {
         }
         assert_eq!(browse(&mut w).place.first, 2);
         assert_eq!(asked(&w).len(), 8);
+    }
+
+    const HEAT: &str = r#"{"meta":{"id":"tt1","type":"movie","name":"Heat","releaseInfo":"1995","runtime":"170 min",
+        "cast":["Ann Actor","Bob Player"],"director":["Dee Rector"],"genres":["Crime"],"imdbRating":"8.3","description":"Long."}}"#;
+
+    /// The information of the first of two entries, from the titles' own catalogue.
+    fn on_info() -> AddonsWindow {
+        let mut w = with_genres(&[r#"["War"]"#]);
+        w.told("search=heat");
+        let two = r#"{"metas":[{"id":"tt1","type":"movie","name":"Heat"},{"id":"x2","type":"movie","name":"Two","genres":["War"]}]}"#;
+        answer(&mut w, "g0.", Ok(two));
+        w.asks.clear();
+        w.told("info=0");
+        assert_eq!(
+            asked(&w),
+            [format!("{}/meta/movie/tt1.json", addons::TITLES)]
+        );
+        assert_eq!(answer(&mut w, "/meta/", Ok(HEAT)), 1);
+        w
+    }
+
+    /// Info of an entry says all an addon does, and goes back to the list, or on to its videos.
+    #[test]
+    fn info_says_all_there_is_of_an_entry() {
+        let mut w = on_info();
+        assert!(w.waiting == 0 && w.note.is_empty());
+        let i = browse(&mut w).info.as_ref().unwrap();
+        let m = i.meta.as_ref().unwrap();
+        assert_eq!((m.cast.len(), m.director[0].as_str()), (2, "Dee Rector"));
+        assert_eq!(m.runtime, "170 min");
+        assert_eq!(i.entry.said(), "1995 - Crime - IMDb 8.3\nLong.");
+        w.ask_videos();
+        let b = browse(&mut w);
+        assert!(b.info.is_some() && b.open.as_ref().unwrap().entry.as_ref().unwrap().id == "tt1");
+        // Nobody knows it: that is said.
+        b.open = None;
+        w.told("info=1");
+        assert!(w.asks.is_empty() && !w.note.is_empty());
+    }
+
+    /// A click on an actor lists the films and series they are in, those that say so first; Back
+    /// is the information again, then the list it came from.
+    #[test]
+    fn an_actor_s_films_and_series_are_listed() {
+        let mut w = on_info();
+        w.open_actor(9);
+        assert!(browse(&mut w).info.is_some(), "no such actor");
+        w.told("actor=0");
+        let at =
+            |base: &str, kind: &str| format!("{base}/catalog/{kind}/top/search=Ann%20Actor.json");
+        assert_eq!(
+            asked(&w),
+            [
+                at("https://g0.example", "movie"),
+                at(addons::TITLES, "movie"),
+                at(addons::TITLES, "series")
+            ]
+        );
+        answer(&mut w, "g0.", Ok(r#"{"metas":[]}"#));
+        let films = r#"{"metas":[{"id":"tt7","type":"movie","name":"About Ann","genres":["Drama"],"cast":["Cy"]},
+            {"id":"tt1","type":"movie","name":"Heat","genres":["Crime"],"cast":["Ann Actor"]}]}"#;
+        let series = r#"{"metas":[{"id":"tt9","type":"series","name":"Show","genres":["Crime"],"cast":["ann actor"]}]}"#;
+        answer(&mut w, "/movie/", Ok(films));
+        answer(&mut w, "/series/", Ok(series));
+        assert_eq!(ids(&mut w), ["tt1", "tt9", "tt7"]);
+        assert!(w.waiting == 0 && w.note.is_empty());
+        // Genres part them too, and one opens as anywhere.
+        w.told("genre=crime");
+        assert_eq!(ids(&mut w), ["tt1", "tt9"]);
+        browse(&mut w).place.chosen = Some(1);
+        w.ask_videos();
+        assert!(
+            asked(&w)
+                .iter()
+                .any(|u| u.ends_with("/meta/series/tt9.json"))
+        );
+        let b = browse(&mut w);
+        b.open = None;
+        assert_eq!(b.actor, "Ann Actor");
+        let behind = b.behind.take().unwrap();
+        assert!(behind.info.is_some() && behind.entries.len() == 2);
+    }
+
+    /// A right click chooses the row and opens its menu, whose Info is the entry's.
+    #[test]
+    fn a_right_click_on_an_entry_opens_its_menu() {
+        let mut w = with_genres(&[r#"["War"]"#]);
+        w.told("search=film");
+        answer(&mut w, "g0.", Ok(FILMS));
+        let ctx = egui::Context::default();
+        let mut t = 0.0;
+        let mut frame = |w: &mut AddonsWindow, events: Vec<egui::Event>| {
+            t += 0.05;
+            let input = egui::RawInput {
+                time: Some(t),
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(W, H))),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                let _ = w.show_entries(ui, Pos2::ZERO);
+            });
+            out.textures_delta.clear();
+        };
+        let pos = egui::pos2(100.0, 46.0 + 1.5 * ENTRY_H);
+        let button = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(&mut w, vec![]);
+        frame(&mut w, vec![egui::Event::PointerMoved(pos)]);
+        frame(&mut w, vec![button(true)]);
+        frame(&mut w, vec![button(false)]);
+        assert_eq!(browse(&mut w).place.chosen, Some(1));
+        assert_eq!(w.menu, Some(pos));
+        assert!(browse(&mut w).info.is_none() && browse(&mut w).open.is_none());
+        for key in [egui::Key::ArrowDown, egui::Key::Enter] {
+            frame(
+                &mut w,
+                vec![egui::Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+            );
+        }
+        assert!(w.menu.is_none());
+        assert_eq!(browse(&mut w).info.as_ref().unwrap().entry.id, "x2");
     }
 
     /// Subtitles are asked for again by the stream's own file, and those named like it lead.

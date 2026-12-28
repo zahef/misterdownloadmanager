@@ -1378,6 +1378,10 @@ msgstr "Уліковы запіс"
 msgid "Accounts"
 msgstr "Уліковыя запісы"
 
+#. text in addonsdlg.rs
+msgid "Actors"
+msgstr ""
+
 #. text in phonebrowser.rs
 #. the phone's browser: the shield's sheet when blocking is off in Settings
 msgid "Ad blocking is off in Settings."
@@ -1512,6 +1516,12 @@ msgstr "Дадайце спампоўкі з дапамогай «Спампав
 msgid "Add feed"
 msgstr "Дадаць стужку"
 
+#. button in addonsdlg.rs
+#. Addons: adds the addons a file lists
+#. the trailing ... means it opens a window: keep it
+msgid "Add from a file..."
+msgstr ""
+
 #. text in phonesettings.rs
 #. the phone's Settings → General → "When a link is already in the list": the new download replaces the file of the one in the list
 msgid "Add it and replace the file"
@@ -1618,6 +1628,11 @@ msgstr "Дадаваць без запыту (усе файлы, у папку T
 #. RSS feeds window, Download rules: add the torrents to the list without starting them
 msgid "Add them without starting them"
 msgstr "Дадаць іх без запуску"
+
+#. button in addonsdlg.rs
+#. Addons: agrees to add the addons listed
+msgid "Add these"
+msgstr ""
 
 #. text in the Batch download window
 #. Link grabber's Batch download tab, a button: the addresses the pattern makes go to the Links tab's list (a package of their own), to be looked up and ticked there before they are added
@@ -2410,7 +2425,8 @@ msgstr "Сярэдняя хуткасць:"
 msgid "Azerbaijan"
 msgstr "Азербайджан"
 
-#. text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in setup.rs
+#. button in addonsdlg.rs; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in setup.rs
+#. Addons: goes back to the list before
 #. the phone's browser: a button, back to the page before
 #. button of the first start's setup window: the step before
 msgid "Back"
@@ -2733,7 +2749,7 @@ msgstr "Нельга аднавіць: прыпынак пачынае спач�
 msgid "Canada"
 msgstr "Канада"
 
-#. text in android/notices.rs; button in the Batch download window; text in batchphone.rs; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; text in the Link grabber window; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; text in phonesettings.rs; text in a download's progress window; button in the Refresh download address window; text in remote.rs; button in the Scheduler window; button in searchdlg.rs; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; button in torrentfiles.rs; text in torrentphone.rs; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
+#. button in addonsdlg.rs; text in android/notices.rs; button in the Batch download window; text in batchphone.rs; button in categories.rs; text in the Checksum window; button in a dialog box; text in a dialog box; button in extracting archives (a download's log, the Archive password window); text in extracting archives (a download's log, the Archive password window); button in the Find window; button in gallerydlg.rs; text in the Link grabber window; text in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in langpick.rs; button in the Options window; text in phonebrowser.rs; text in phonedl.rs; text in phonekit.rs; text in phonesettings.rs; text in a download's progress window; button in the Refresh download address window; text in remote.rs; button in the Scheduler window; button in searchdlg.rs; button in sharelimits.rs; text in sharelimits.rs; button in softgl.rs; button in the Add torrent window; button in torrentfiles.rs; text in torrentphone.rs; button in traypanel.rs; text in the Download video window; text in zipphone.rs; text in zippreview.rs
 #. button: stop downloading the update
 #. the phone's browser: a button, cancel
 msgid "Cancel"
@@ -2775,6 +2791,10 @@ msgstr "немагчыма аднавіць: {detail}"
 #. group box title in the Options window; text in the Options window; text in settingsnames.rs
 msgid "Capture downloads from the following browsers:"
 msgstr "Перахопліваць загрузкі з наступных браўзераў:"
+
+#. item in the Categories tree in addons.rs
+msgid "cast"
+msgstr ""
 
 #. item in the Categories tree in addons.rs
 msgid "catalogs"
@@ -3195,6 +3215,11 @@ msgstr "Ачысціць пошук"
 msgid "Cleared"
 msgstr "Ачышчана"
 
+#. text in addonsdlg.rs
+#. Addons: under a film's or series' information, beside its list of actors
+msgid "Click an actor to see the films and series they are in."
+msgstr ""
+
 #. text in netcheck.rs
 #. the network notice's steps (#2545) for LuLu (macOS); Rules, Show..., Edit Rule, Allow are LuLu's own names
 msgid "Click LuLu's icon in the menu bar → Rules → Show..., find Mister Download Manager, and edit its rule (Edit Rule) to Allow."
@@ -3236,7 +3261,7 @@ msgstr "Буфер абмену"
 msgid "Clock:"
 msgstr "Гадзіннік:"
 
-#. text in archtest.rs; text in the Checksum window; text in the main window (menus, toolbar, Categories pane); text in crashui.rs; button in a dialog box; text in a dialog box; button in extension.rs; button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in helpers.rs; button in the download list; text in minimode.rs; button in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in rssdlg.rs; button in searchdlg.rs; button in setup.rs; button in statswin.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
+#. button in addonsdlg.rs; text in archtest.rs; text in the Checksum window; text in the main window (menus, toolbar, Categories pane); text in crashui.rs; button in a dialog box; text in a dialog box; button in extension.rs; button in the Help menu's windows (About, updates, shortcuts, Tell a friend); button in helpers.rs; button in the download list; text in minimode.rs; button in the Options window; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in rssdlg.rs; button in searchdlg.rs; button in setup.rs; button in statswin.rs; button in torrentfiles.rs; text in traypanel.rs; text in standard windows
 #. both verbs: Verify = check the file now; Close = close the window
 #. tooltip of the × that closes the Categories pane
 #. verb: closes this window
@@ -3931,6 +3956,14 @@ msgstr "Іншы файл: памер {got}, чакаўся {expected}."
 msgid "Digits (001 has 3)"
 msgstr "Колькасць лічбаў (001 — 3)"
 
+#. text in addonsdlg.rs
+msgid "Directed by {names}"
+msgstr ""
+
+#. item in the Categories tree in addons.rs
+msgid "director"
+msgstr ""
+
 #. text in netcheck.rs
 #. the network notice's steps (#2545) when a VPN may be in the way; split tunneling = a VPN's setting for which programs go through it
 msgid "Disconnect the VPN once and try again. If MDM connects then, let MDM through in the VPN's settings (its split tunneling or allowed apps)."
@@ -4060,12 +4093,13 @@ msgstr "Не браць файлы меншыя за (КБ, 0 = любы пам�
 msgid "Done"
 msgstr "Гатова"
 
-#. button in the Options window; text in phoneoptions.rs
+#. button in addonsdlg.rs; button in the Options window; text in phoneoptions.rs
+#. Addons: moves the chosen addon down in the list
 #. button (short): move the account down the list
 msgid "Down"
 msgstr "Уніз"
 
-#. button in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phonebrowser.rs; text in phonesystem.rs; button in searchdlg.rs; button in softgl.rs; text in the Download video window
+#. button in addonsdlg.rs; button in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phonebrowser.rs; text in phonesystem.rs; button in searchdlg.rs; button in softgl.rs; text in the Download video window
 #. the phone's browser: the download sheet: a button, download with MDM
 #. the phone's Updates page: open the new version's page to download it
 #. torrent search: opens Add torrent on the chosen result
@@ -5103,6 +5137,12 @@ msgstr "Файлы, вынятыя з ZIP-архіва, можна перамя�
 msgid "Files..."
 msgstr "Файлы..."
 
+#. text in addonsdlg.rs
+#. Addons: above the films and series an actor is in; {name} = the actor
+#. {name} = a file name (keep the braces as they are)
+msgid "Filmography: {name}"
+msgstr ""
+
 #. button in the Find window; text in phonesettings.rs
 #. verb: button that starts the search
 msgid "Find"
@@ -5141,6 +5181,15 @@ msgstr "Знаходзіць піры ў лакальнай сетцы"
 #. Torrent settings: the DHT, the network peers use to find each other
 msgid "Find peers through the DHT"
 msgstr "Знаходзіць піры праз DHT"
+
+#. button in addonsdlg.rs
+#. Addons: looks for where the chosen film or episode can be played or downloaded from
+msgid "Find streams"
+msgstr ""
+
+#. button in addonsdlg.rs
+msgid "Find subtitles"
+msgstr ""
 
 #. what a keyboard shortcut does in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 msgid "Find the next match"
@@ -6838,6 +6887,10 @@ msgstr ""
 msgid "Links"
 msgstr "Спасылкі"
 
+#. item in the Categories tree in addons.rs
+msgid "links"
+msgstr ""
+
 #. message or event log entry in the main window; text in the Link grabber window
 #. in Import, where the addresses came from: a page in the browser
 #. in Link grabber, where the addresses came from: a page in the browser
@@ -7681,7 +7734,8 @@ msgstr "Месяц, дзень, год"
 msgid "Montserrat"
 msgstr "Мантсерат"
 
-#. text in remote.rs
+#. button in addonsdlg.rs; text in remote.rs
+#. Addons: lists the catalogue's next entries too
 #. remote control page (on a phone): its menu's button
 msgid "More"
 msgstr "Больш"
@@ -8676,6 +8730,11 @@ msgstr "не адзін сервер (піры або дапаможны)"
 msgid "Not running"
 msgstr "Не працуе"
 
+#. text in addonsdlg.rs
+#. Addons: no addon says who is in the film or series
+msgid "Not said"
+msgstr ""
+
 #. text in phonesystem.rs
 #. the phone's queue card: the queue has no start or stop time
 msgid "Not scheduled"
@@ -9078,7 +9137,8 @@ msgstr "Толькі пакуль я карыстаюся камп'ютарам"
 msgid "Only {files} picked inside the ZIP"
 msgstr "Выбрана толькі {files} у ZIP-архіве"
 
-#. text in android/notices.rs; button in a dialog box; text in a dialog box; text in phonedl.rs; button in a download's Properties window; text in a download's Properties window; text in settingsnames.rs; button in torrentfiles.rs; text in torrentfiles.rs
+#. button in addonsdlg.rs; text in android/notices.rs; button in a dialog box; text in a dialog box; text in phonedl.rs; button in a download's Properties window; text in a download's Properties window; text in settingsnames.rs; button in torrentfiles.rs; text in torrentfiles.rs
+#. Addons: opens the chosen addon's channels or titles
 #. verb: opens the downloaded file
 #. title of the message when a downloaded file can't be opened
 #. verb: opens the file
@@ -9629,7 +9689,8 @@ msgstr "Звычайны DNS"
 msgid "Plan with queues"
 msgstr "План з чэргамі"
 
-#. button in the Options window
+#. button in addonsdlg.rs; button in the Options window
+#. Addons: plays the chosen video, on its page in the browser (a film: in the player)
 #. verb: plays the sound
 msgid "Play"
 msgstr "Прайграць"
@@ -10155,7 +10216,7 @@ msgstr "Адрас аддаленага кіравання"
 msgid "Remote control port"
 msgstr "Порт аддаленага кіравання"
 
-#. text in a dialog box; button in the Options window; text in phoneoptions.rs; text in remote.rs; button in rssdlg.rs; button in searchdlg.rs
+#. button in addonsdlg.rs; text in a dialog box; button in the Options window; text in phoneoptions.rs; text in remote.rs; button in rssdlg.rs; button in searchdlg.rs
 #. verb: remove the item
 #. remote control page (on a phone): button: remove a download from the list
 #. RSS feeds window: unsubscribe from the selected feed
@@ -10557,6 +10618,10 @@ msgstr "Захаваць як"
 msgid "Save every download in \"{category}\" category's folder"
 msgstr "Захоўваць кожную спампоўку ў папцы катэгорыі «{category}»"
 
+#. button in addonsdlg.rs
+msgid "Save subtitle"
+msgstr ""
+
 #. text in phonedl.rs
 #. the phone's selection menu: save a copy of the torrent's .torrent file in a folder
 msgid "Save the .torrent file"
@@ -10650,6 +10715,12 @@ msgstr ""
 
 #. text in searchdlg.rs
 msgid "Search address:"
+msgstr ""
+
+#. button in addonsdlg.rs
+#. Addons: searches the catalogues of every addon at once
+#. the trailing ... means it opens a window: keep it
+msgid "Search all..."
 msgstr ""
 
 #. text in phone.rs
@@ -11210,6 +11281,11 @@ msgstr "Паказваць панэль выбару чаргі пры наці�
 #. checkbox in the Options window; text in settingsnames.rs
 msgid "Show start download dialog"
 msgstr "Паказваць дыялогавае акно пачатку загрузкі"
+
+#. button in addonsdlg.rs
+#. Addons: shows the chosen channel's or title's videos
+msgid "Show videos"
+msgstr ""
 
 #. checkbox in the Options window; text in phoneoptions.rs; checkbox in the Scheduler window; text in settingsnames.rs
 msgid "Show warning before stopping downloads"
@@ -14626,7 +14702,8 @@ msgstr "Да перазапуску MDM"
 msgid "Until then, share a link from any browser to Mister Download Manager, or copy it and tap Add link."
 msgstr "А пакуль дзяліцеся спасылкай з любога браўзера ў Mister Download Manager, або скапіруйце яе і націсніце «Дадаць спасылку»."
 
-#. button in the Options window; text in phoneoptions.rs
+#. button in addonsdlg.rs; button in the Options window; text in phoneoptions.rs
+#. Addons: moves the chosen addon up in the list: what it has comes before the others'
 #. button (short): move the account up the list (accounts are asked in the list's order)
 msgid "Up"
 msgstr "Уверх"
@@ -19032,6 +19109,12 @@ msgctxt "menu"
 msgid "In use: X11 (XWayland)"
 msgstr "Выкарыстоўваецца: X11 (XWayland)"
 
+#. menu command in addonsdlg.rs
+#. Addons: right-click menu of a film or series: its actors, director and description
+msgctxt "menu"
+msgid "Info"
+msgstr ""
+
 #. menu command in the main window
 #. View → Draw with: a greyed note under "… didn't start here"; why: another error, written in MDM's log
 msgctxt "menu"
@@ -19350,6 +19433,11 @@ msgstr "Паказаць &мэтавы аб'ект"
 msgctxt "menu"
 msgid "Show Mister Download Manager"
 msgstr "Паказаць Mister Download Manager"
+
+#. menu command in addonsdlg.rs
+msgctxt "menu"
+msgid "Show videos"
+msgstr ""
 
 #. menu command in the main window
 #. View → Draw with: a choice; the processor draws MDM's windows (a software renderer) instead of the graphics card, for a graphics driver that draws them wrongly
