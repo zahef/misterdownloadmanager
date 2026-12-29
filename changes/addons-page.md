@@ -13,5 +13,6 @@
   The window opens on the **Board**: rows of posters to scroll through, one for each catalogue of
   every addon and each of MyAnimeList's lists, led by Continue Watching (what was played last, and
   how far through a series it is). Filter them by type, press See All for a whole list, or type to
-  search every addon as you go. A poster shows its year and rating, and Play and Info under the
-  pointer. The window can be made larger.
+  search every addon as you go. A poster has its year and rating under its name, and Play and Info under the
+  pointer. A row's "..." button (or a right click on its title) moves or hides it; Hidden rows, at
+  the end, shows it again. Pictures that couldn't be had are tried again by themselves. The window can be made larger.

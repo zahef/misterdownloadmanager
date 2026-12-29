@@ -2188,6 +2188,11 @@ msgstr "aria2 RPC..."
 msgid "Armenia"
 msgstr "Armenía"
 
+#. text in addonsdlg.rs
+#. Addons: the "..." button of a row of posters: moves or hides it (for screen readers)
+msgid "Arrange"
+msgstr ""
+
 #. text in rssdlg.rs
 msgid "Articles"
 msgstr "Greinar"
@@ -5785,6 +5790,12 @@ msgstr "Hjálparforrit..."
 #. what the computer does when the queue is done (verb: hibernate it)
 msgid "Hibernate"
 msgstr "Setja í dvala"
+
+#. button in addonsdlg.rs
+#. Addons: under the rows of posters: lists those the user hid, to show one again
+#. the trailing ... means it opens a window: keep it
+msgid "Hidden rows..."
+msgstr ""
 
 #. message or event log entry in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
@@ -19102,6 +19113,12 @@ msgctxt "menu"
 msgid "Hide drop target"
 msgstr "Fela dráttarmark"
 
+#. menu command in addonsdlg.rs
+#. Addons: menu of a row of posters: takes the row off the page, until it is chosen in "Hidden rows..."
+msgctxt "menu"
+msgid "Hide this row"
+msgstr ""
+
 #. menu command in the main window
 #. View → Theme: black and white with strong edges, for low vision
 msgctxt "menu"
@@ -19193,6 +19210,24 @@ msgstr "Lá&gmarka"
 msgctxt "menu"
 msgid "Mister Download Manager &Home Page"
 msgstr "Heimasíða Mister Download Manager &H"
+
+#. menu command in addonsdlg.rs
+#. Addons: menu of a row of posters: puts it after the row under it
+msgctxt "menu"
+msgid "Move down"
+msgstr ""
+
+#. menu command in addonsdlg.rs
+#. Addons: menu of a row of posters: makes it the first row
+msgctxt "menu"
+msgid "Move to top"
+msgstr ""
+
+#. menu command in addonsdlg.rs
+#. Addons: menu of a row of posters: puts it before the row above it
+msgctxt "menu"
+msgid "Move up"
+msgstr ""
 
 #. menu command in the main window
 msgctxt "menu"

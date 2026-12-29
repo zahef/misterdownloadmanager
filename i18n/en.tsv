@@ -1190,6 +1190,9 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Armenia	Armenia
+#. text in addonsdlg.rs
+#. Addons: the "..." button of a row of posters: moves or hides it (for screen readers)
+	Arrange	Arrange
 #. text in rssdlg.rs
 	Articles	Articles
 #. text in countries.rs
@@ -3344,6 +3347,10 @@
 #. text in the queues
 #. what the computer does when the queue is done (verb: hibernate it)
 	Hibernate	Hibernate
+#. button in addonsdlg.rs
+#. Addons: under the rows of posters: lists those the user hid, to show one again
+#. the trailing ... means it opens a window: keep it
+	Hidden rows...	Hidden rows...
 #. message or event log entry in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 	Hide &categories	Hide &categories
@@ -11163,6 +11170,9 @@ menu	From &text file...	From &text file...
 menu	H&elp contents	H&elp contents
 #. menu command in the main window
 menu	Hide drop target	Hide drop target
+#. menu command in addonsdlg.rs
+#. Addons: menu of a row of posters: takes the row off the page, until it is chosen in "Hidden rows..."
+menu	Hide this row	Hide this row
 #. menu command in the main window
 #. View → Theme: black and white with strong edges, for low vision
 menu	High contrast	High contrast
@@ -11210,6 +11220,15 @@ menu	Mi&nimize	Mi&nimize
 #. menu command in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	Mister Download Manager &Home Page	Mister Download Manager &Home Page
+#. menu command in addonsdlg.rs
+#. Addons: menu of a row of posters: puts it after the row under it
+menu	Move down	Move down
+#. menu command in addonsdlg.rs
+#. Addons: menu of a row of posters: makes it the first row
+menu	Move to top	Move to top
+#. menu command in addonsdlg.rs
+#. Addons: menu of a row of posters: puts it before the row above it
+menu	Move up	Move up
 #. menu command in the main window
 menu	Move/Rename (Ctrl-M)	Move/Rename (Ctrl-M)
 #. menu command in the main window

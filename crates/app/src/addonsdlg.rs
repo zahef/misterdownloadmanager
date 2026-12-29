@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use egui::{Align2, FontId, Pos2, Rect, Sense, Stroke, Ui};
 
@@ -115,7 +115,7 @@ const ROW_H: f32 = 20.0;
 /// An entry's card: its poster (2:3), its name on two lines, and what is between two of them.
 const CARD_W: f32 = 124.0;
 const POSTER_H: f32 = CARD_W * 1.5;
-const CARD_H: f32 = POSTER_H + 40.0;
+const CARD_H: f32 = POSTER_H + 56.0;
 const GAP: f32 = 14.0;
 /// Room for the scroll bar beside them.
 const BAR: f32 = crate::scrollbar::THICK;
@@ -127,6 +127,8 @@ const UNDER_BAR: f32 = 80.0;
 /// Typing rests this long (seconds) before what is typed is searched for by itself, and it is
 /// this many letters then.
 const REST: f64 = 0.6;
+/// The wait before a picture that couldn't be had is asked for again, longer each time.
+const AGAIN: Duration = Duration::from_secs(15);
 const LETTERS: usize = 3;
 /// A click so soon (seconds) after one on a card is its double click's.
 const DOUBLE: f64 = 0.5;
@@ -214,7 +216,8 @@ enum Picture {
     Came(egui::ColorImage),
     /// And the pass it was drawn in last.
     Shown(egui::TextureHandle, u64),
-    None,
+    /// It couldn't be had: when it is asked for again, and how many times it was.
+    None(Instant, u32),
 }
 
 /// A list's place: its first row shown and the chosen one.
@@ -582,6 +585,8 @@ struct Row {
     asked: bool,
     failed: bool,
     end: bool,
+    /// The user doesn't want it on the Board.
+    hidden: bool,
     scroll: Glide,
 }
 
@@ -596,6 +601,7 @@ impl Row {
             asked: false,
             failed: false,
             end: false,
+            hidden: false,
             scroll: Glide::default(),
         }
     }
@@ -604,9 +610,21 @@ impl Row {
         format!("{}|{}|{}", self.url, self.catalog.kind, self.catalog.id)
     }
 
-    /// Nothing is in it, and it isn't shown.
-    fn empty(&self) -> bool {
-        self.entries.is_empty() && self.end
+    /// What its place on the Board is kept by: not the addon's address, which may hold what a
+    /// private one was configured with.
+    /// shortcut: two addons of one name share it for a list they both have; add a hash of the
+    /// address if anyone needs them apart.
+    fn name(&self) -> String {
+        format!("{}|{}|{}", self.by, self.catalog.kind, self.catalog.id)
+    }
+
+    /// On the Board filtered to `kind` ("" for all): neither hidden nor empty.
+    fn on(&self, kind: &str) -> bool {
+        self.of(kind) && !self.hidden && !(self.entries.is_empty() && self.end)
+    }
+
+    fn of(&self, kind: &str) -> bool {
+        kind.is_empty() || self.catalog.kind == kind
     }
 
     /// Its next entries are asked for, unless they are already or there are none.
@@ -704,6 +722,25 @@ struct Board {
     /// The entry whose menu is open, its addon's address, and whether it is of what was played
     /// last.
     chosen: Option<(Entry, String, bool)>,
+    /// The open menu of a row, by its name, or of those hidden, and where it is.
+    menu: Option<(Option<String>, Pos2)>,
+}
+
+/// What was done to a row's heading.
+enum Head {
+    All,
+    Menu(Pos2),
+}
+
+/// What was chosen in a row's menu, or in the list of those hidden.
+#[derive(Clone, Copy)]
+enum Arrange {
+    Top,
+    Up,
+    Down,
+    Hide,
+    /// The hidden one of that number is shown again.
+    Show(usize),
 }
 
 /// What was chosen in a card's menu.
@@ -772,12 +809,15 @@ pub struct AddonsWindow {
     /// The photos of actors no addon gave one of, by name, and the posters of titles that have none
     /// that can be had, by number: each is looked for once.
     photos: HashMap<String, Option<String>>,
+    /// When one of those looked for had no answer.
+    unanswered: Option<Instant>,
     /// Where the menu of the chosen entry is open.
     menu: Option<Pos2>,
     /// The size of the window's inside.
     size: [f32; 2],
     board: Board,
     watched: Vec<addons::Watched>,
+    laid: addons::Rows,
     /// When the search was typed in last, until it is searched for.
     typed: Option<f64>,
     /// When a card was clicked: the click after it, on what opened, is still the card's.
@@ -931,10 +971,12 @@ impl AddonsWindow {
             note: String::new(),
             pictures: HashMap::new(),
             photos: HashMap::new(),
+            unanswered: None,
             menu: None,
             size: [W, H],
             board: Board::default(),
             watched: addons::load_watched(),
+            laid: addons::Rows::load(),
             typed: None,
             card_at: f64::NEG_INFINITY,
             films: Vec::new(),
@@ -1003,7 +1045,7 @@ impl AddonsWindow {
 
     /// Does as a click would (off-screen checks): `search=<text>` in every addon, `genre=<name>,<name>`
     /// of the catalogue shown, `choose=<row>`, `info=<row>` or `menu=<row>` in the list
-    /// shown, `board`, `scroll=<points>` of it, `all=<row>` of it, `actor=<n>` of the information, `films=<n>` (their order), `subtitle=<n>` (added or taken out), `look`, `play`, `download`.
+    /// shown, `board`, `scroll=<points>` of it, `all=<row>` of it, `arrange=<row>` (its menu; of those hidden for a number there is none of), `hide=<row>`, `actor=<n>` of the information, `films=<n>` (their order), `subtitle=<n>` (added or taken out), `look`, `play`, `download`.
     pub fn told(&mut self, what: &str) {
         let (what, with) = what.split_once('=').unwrap_or((what, ""));
         let n = with.parse().unwrap_or(0);
@@ -1012,6 +1054,15 @@ impl AddonsWindow {
             "board" => self.open_board(),
             "scroll" => self.board.scroll.to = n as f32,
             "all" => self.see_all(n),
+            "arrange" => {
+                let row = self.board.rows.get(n).map(Row::name);
+                self.board.menu = Some((row, egui::pos2(700.0, 120.0)));
+            }
+            "hide" => {
+                if let Some(name) = self.board.rows.get(n).map(Row::name) {
+                    self.arrange(&name, Arrange::Hide, "");
+                }
+            }
             _ => {}
         }
         let View::Browse(b) = &mut self.view else {
@@ -1078,6 +1129,7 @@ impl AddonsWindow {
     }
 
     fn go(&mut self, view: View) {
+        self.board.menu = None;
         self.view = view;
         self.fresh();
         self.note.clear();
@@ -1090,7 +1142,7 @@ impl AddonsWindow {
         self.listing = false;
         self.failed.clear();
         // What couldn't be had is looked for again.
-        self.pictures.retain(|_, p| !matches!(p, Picture::None));
+        self.pictures.retain(|_, p| !matches!(p, Picture::None(..)));
         self.photos.retain(|_, at| at.is_some());
         self.turn
     }
@@ -1309,7 +1361,87 @@ impl AddonsWindow {
                 };
             }
         }
+        for row in &mut rows {
+            row.hidden = self.laid.hidden.contains(&row.name());
+        }
+        rows.sort_by_key(|row| self.laid.place(&row.name()));
         self.board.rows = rows;
+    }
+
+    /// Moves or hides the Board's row of that name among those of `kind`, or shows one again.
+    fn arrange(&mut self, name: &str, what: Arrange, kind: &str) {
+        let rows = &self.board.rows;
+        let all: Vec<String> = rows.iter().map(Row::name).collect();
+        let on: Vec<String> = rows.iter().filter(|x| x.on(kind)).map(Row::name).collect();
+        let at = on.iter().position(|n| n == name);
+        let to = match what {
+            Arrange::Top => on.first(),
+            Arrange::Up => at.and_then(|n| on.get(n.checked_sub(1)?)),
+            Arrange::Down => at.and_then(|n| on.get(n + 1)),
+            Arrange::Hide => {
+                self.laid.hidden.push(name.to_owned());
+                None
+            }
+            Arrange::Show(_) => {
+                self.laid.hidden.retain(|n| n != name);
+                None
+            }
+        };
+        if let Some(to) = to {
+            let after = matches!(what, Arrange::Down);
+            self.laid.shift(&all, name, to, after);
+        }
+        self.laid.save();
+        self.lay_rows();
+    }
+
+    /// The menu of a row of the Board, or the list of those hidden, while it is open.
+    fn row_menu(&mut self, ui: &Ui, kind: &str) {
+        use crate::chrome::{self, MenuEntry, PopupResult};
+        let Some((name, at)) = self.board.menu.clone() else {
+            return;
+        };
+        let rows = &self.board.rows;
+        let mut hidden = Vec::new();
+        let entries = if let Some(name) = &name {
+            let on: Vec<String> = rows.iter().filter(|x| x.on(kind)).map(Row::name).collect();
+            let (up, down) = (on.first() != Some(name), on.last() != Some(name));
+            vec![
+                // i18n: Addons: menu of a row of posters: makes it the first row
+                MenuEntry::Item("Move to top", Arrange::Top, up, false),
+                // i18n: Addons: menu of a row of posters: puts it before the row above it
+                MenuEntry::Item("Move up", Arrange::Up, up, false),
+                // i18n: Addons: menu of a row of posters: puts it after the row under it
+                MenuEntry::Item("Move down", Arrange::Down, down, false),
+                MenuEntry::Sep,
+                // i18n: Addons: menu of a row of posters: takes the row off the page, until it is chosen in "Hidden rows..."
+                MenuEntry::Item("Hide this row", Arrange::Hide, true, false),
+            ]
+        } else {
+            let of = rows.iter().filter(|x| x.hidden && x.of(kind));
+            hidden.extend(of.map(|x| (x.name(), format!("{} ({})", x.title, x.by))));
+            let one = |(n, (_, said)): (usize, &(String, String))| {
+                let said = chrome::label(&said.replace('&', "&&"));
+                MenuEntry::Item(said, Arrange::Show(n), true, false)
+            };
+            hidden.iter().enumerate().map(one).collect()
+        };
+        let menu = chrome::MenuKind::Context;
+        let got = chrome::popup(ui.ctx(), menu, "addons-row", at, &entries, &|_| None);
+        // The keys were the menu's: Escape doesn't close the window too.
+        winui::take_key(ui, egui::Key::Escape);
+        if !matches!(got, PopupResult::Open) {
+            self.board.menu = None;
+        }
+        if let PopupResult::Chosen(what) = got {
+            let shown = match what {
+                Arrange::Show(n) => hidden.get(n).map(|(name, _)| name.clone()),
+                _ => name,
+            };
+            if let Some(name) = shown {
+                self.arrange(&name, what, kind);
+            }
+        }
     }
 
     /// All of that row of the Board, page after page.
@@ -2053,6 +2185,9 @@ impl AddonsWindow {
     pub fn came(&mut self, want: Want, res: Result<Vec<u8>, String>) {
         let (turn, from) = match &want {
             Want::Photo(name, searched) => {
+                if res.is_err() {
+                    self.unanswered.get_or_insert_with(Instant::now);
+                }
                 let at = res.ok().and_then(|b| {
                     let said = String::from_utf8_lossy(&b);
                     if *searched {
@@ -2378,7 +2513,11 @@ impl AddonsWindow {
             Ok(img) => Picture::Came(img),
             Err(e) => {
                 tracing::debug!(host = addonnet::host(&url), "addons: no picture: {e}");
-                Picture::None
+                let times = match self.pictures.get(&url) {
+                    Some(Picture::None(_, times)) => times + 1,
+                    _ => 0,
+                };
+                Picture::None(Instant::now() + AGAIN * 2u32.pow(times.min(4)), times)
             }
         };
         self.pictures.insert(url, p);
@@ -2387,6 +2526,15 @@ impl AddonsWindow {
     pub fn show(&mut self, ctx: &egui::Context) -> Outcome<Act> {
         if let Some(file) = winui::picked(ctx, "addons-file") {
             self.add_file(&file);
+        }
+        // Who had no answer is looked for again.
+        if self.unanswered.is_some_and(|at| at.elapsed() > 4 * AGAIN) {
+            self.unanswered = None;
+            self.photos.retain(|_, at| at.is_some());
+        }
+        let missing = |p: &Picture| matches!(p, Picture::None(..));
+        if self.unanswered.is_some() || self.pictures.values().any(missing) {
+            ctx.request_repaint_after(AGAIN);
         }
         // Nothing of the entry opened from the Board is open anymore.
         if let View::Browse(b) = &mut self.view
@@ -2736,9 +2884,10 @@ impl AddonsWindow {
         let mut board = std::mem::take(&mut self.board);
         let played: Vec<Entry> = self.watched.iter().map(|x| x.entry.clone()).collect();
         let played: Vec<Entry> = played.into_iter().filter(|e| of_kind(&e.kind)).collect();
-        let shown = board.rows.iter().filter(|x| of_kind(&x.catalog.kind));
-        let rows = shown.filter(|x| !x.empty()).count() + usize::from(!played.is_empty());
-        let total = rows as f32 * BOARD_ROW_H;
+        let shown = board.rows.iter().filter(|x| x.on(&kind)).count();
+        let rows = shown + usize::from(!played.is_empty());
+        let hidden = board.rows.iter().any(|x| x.hidden && x.of(&kind));
+        let total = rows as f32 * BOARD_ROW_H + if hidden { 44.0 } else { 0.0 };
         if ui.rect_contains_pointer(area) {
             board.scroll.by(-ui.input(|i| i.smooth_scroll_delta.y));
         }
@@ -2769,7 +2918,7 @@ impl AddonsWindow {
         }
         let titles: Vec<String> = board.rows.iter().map(|x| x.title.clone()).collect();
         for (n, row) in board.rows.iter_mut().enumerate() {
-            if !of_kind(&row.catalog.kind) || row.empty() {
+            if !row.on(&kind) {
                 continue;
             }
             if near(y) {
@@ -2782,8 +2931,10 @@ impl AddonsWindow {
                 let head = egui::pos2(o.x, o.y + y);
                 let most = strip_length(row.entries.len()) - (w - 24.0 - BAR);
                 let title = (row.title.as_str(), by);
-                if row_head(ui, head, w, title, &mut row.scroll, most, true) {
-                    whole = Some(n);
+                match row_head(ui, head, w, title, &mut row.scroll, most, true) {
+                    Some(Head::All) => whole = Some(n),
+                    Some(Head::Menu(at)) => board.menu = Some((Some(row.name()), at)),
+                    None => {}
                 }
                 let key = row.key();
                 if row.entries.is_empty() {
@@ -2821,6 +2972,16 @@ impl AddonsWindow {
             }
             y += BOARD_ROW_H;
         }
+        if hidden {
+            let rc = r(o, 12.0, y + 8.0, 140.0, 24.0);
+            let kind = ButtonKind::Normal;
+            // i18n: Addons: under the rows of posters: lists those the user hid, to show one again
+            let resp = winui::button(ui, rc, "Hidden rows...", kind, true, None);
+            if resp.clicked() {
+                board.menu = Some((None, winui::rect(rc).left_bottom()));
+                ui.ctx().request_repaint();
+            }
+        }
         if let Some(y) = seen {
             let (top, end) = (y - UNDER_BAR, y + BOARD_ROW_H - (h - 58.0));
             if top < 0.0 || end > 0.0 {
@@ -2831,6 +2992,7 @@ impl AddonsWindow {
         scroll_bar(ui, area, "addons-board", total, &mut board.scroll);
         self.board = board;
 
+        self.row_menu(ui, &kind);
         let of = self.board.chosen.clone();
         let picked = self.card_menu(ui, of.as_ref().is_some_and(|(.., played)| *played));
         if list {
@@ -2939,7 +3101,7 @@ impl AddonsWindow {
     }
 
     fn poster_of(&mut self, ctx: &egui::Context, e: &Entry) -> Option<egui::TextureHandle> {
-        let url = poster(&self.pictures, &mut self.photos, &mut self.asks, e)?;
+        let url = poster(&mut self.pictures, &mut self.photos, &mut self.asks, e)?;
         picture(ctx, &mut self.pictures, &mut self.asks, &url)
     }
 
@@ -3255,7 +3417,7 @@ impl AddonsWindow {
             |n| m.cast[n].name.clone(),
             |p, n, row, (ink, _)| {
                 let c = &m.cast[n];
-                let own = c.photo.clone().filter(|url| !failed(pictures, url));
+                let own = c.photo.clone().filter(|url| hoped(pictures, asks, url));
                 let url = own.or_else(|| photo(photos, asks, &c.name));
                 let tex = url.and_then(|url| picture(p.ctx(), pictures, asks, &url));
                 draw_actor(p, &c.name, row, ink, tex);
@@ -3269,7 +3431,7 @@ impl AddonsWindow {
         }
 
         let room = r(o, 12.0, 14.0, 200.0, 300.0);
-        let url = poster(&self.pictures, &mut self.photos, &mut self.asks, &e);
+        let url = poster(&mut self.pictures, &mut self.photos, &mut self.asks, &e);
         let tex = url.and_then(|u| picture(ui.ctx(), &mut self.pictures, &mut self.asks, &u));
         if let Some(tex) = tex {
             draw_picture(ui.painter(), &tex, room);
@@ -3360,7 +3522,7 @@ impl AddonsWindow {
             Some(v) => (v.picture.clone(), op.about.clone()),
             None => (None, op.about.clone()),
         };
-        let picture = picture.filter(|url| !failed(&self.pictures, url));
+        let picture = picture.filter(|url| hoped(&mut self.pictures, &mut self.asks, url));
         let picture = picture.or_else(|| poster_at(&self.pictures, &self.photos, &entry));
         let name = chosen
             .as_ref()
@@ -3755,7 +3917,31 @@ impl AddonsWindow {
 
 /// Whether the picture at `url` was asked for and there is none.
 fn failed(pictures: &HashMap<String, Picture>, url: &str) -> bool {
-    matches!(pictures.get(url), Some(Picture::None))
+    matches!(pictures.get(url), Some(Picture::None(..)))
+}
+
+/// Whether the picture at `url`, which is in sight, may be there. One that couldn't be had is
+/// asked for again after a while, and stays without until it is here.
+fn hoped(pictures: &mut HashMap<String, Picture>, asks: &mut Vec<Ask>, url: &str) -> bool {
+    let Some(Picture::None(at, _)) = pictures.get_mut(url) else {
+        return true;
+    };
+    let now = Instant::now();
+    if now >= *at {
+        // Its answer says when next.
+        *at = now + Duration::from_secs(300);
+        asks.push(picture_ask(url));
+    }
+    false
+}
+
+fn picture_ask(url: &str) -> Ask {
+    Ask {
+        want: Want::Picture,
+        url: url.to_owned(),
+        keep: None,
+        file: None,
+    }
 }
 
 /// Where the entry's poster is: the titles' own catalogue may have one when its addon gave none,
@@ -3773,11 +3959,13 @@ fn poster_at(
 
 /// [`poster_at`], which is asked of IMDb when it isn't known.
 fn poster(
-    pictures: &HashMap<String, Picture>,
+    pictures: &mut HashMap<String, Picture>,
     photos: &mut HashMap<String, Option<String>>,
     asks: &mut Vec<Ask>,
     e: &Entry,
 ) -> Option<String> {
+    let mut all = e.picture.iter().cloned().chain(addons::poster_url(&e.id));
+    let _ = all.find(|url| hoped(pictures, asks, url));
     poster_at(pictures, photos, e).or_else(|| {
         let known = addons::is_imdb(&e.id);
         known.then(|| photo(photos, asks, &e.id)).flatten()
@@ -3791,6 +3979,9 @@ fn picture(
     asks: &mut Vec<Ask>,
     url: &str,
 ) -> Option<egui::TextureHandle> {
+    if !hoped(pictures, asks, url) {
+        return None;
+    }
     let now = ctx.cumulative_pass_nr();
     if pictures.len() > PICTURES && !pictures.contains_key(url) {
         // Those seen longest ago make room; never one that is on the screen.
@@ -3808,12 +3999,7 @@ fn picture(
         }
     }
     let p = pictures.entry(url.to_owned()).or_insert_with(|| {
-        asks.push(Ask {
-            want: Want::Picture,
-            url: url.to_owned(),
-            keep: None,
-            file: None,
-        });
+        asks.push(picture_ask(url));
         Picture::Asked
     });
     if let Picture::Came(img) = p {
@@ -3855,6 +4041,16 @@ fn entry_lines(e: &Entry) -> [String; 2] {
     let end = [e.year.as_str(), e.rating.as_str()];
     let end: Vec<&str> = end.into_iter().filter(|s| !s.is_empty()).collect();
     [e.genres.join(", "), end.join("  -  ")]
+}
+
+/// What a card says under the name: "2021  -  7.8/10".
+fn card_facts(e: &Entry) -> String {
+    let year = first_year(&e.year).map(|y| y.to_string());
+    // "7.8" of "IMDb 7.8".
+    let score = e.rating.rsplit(' ').next().filter(|s| !s.is_empty());
+    let all = [year, score.map(|s| format!("{s}/10"))];
+    let all: Vec<String> = all.into_iter().flatten().collect();
+    all.join("  -  ")
 }
 
 /// An entry's row, as a screen reader says it.
@@ -3922,10 +4118,10 @@ fn row_head(
     scroll: &mut Glide,
     most: f32,
     whole: bool,
-) -> bool {
-    let colors = *crate::theme::colors();
+) -> Option<Head> {
     let mut x = w - 12.0 - BAR;
-    let mut all = false;
+    let mut done = None;
+    let colors = *crate::theme::colors();
     if whole {
         // i18n: Addons: beside the title of a row of posters: everything in it
         let name = t("See All");
@@ -3948,7 +4144,9 @@ fn row_head(
         let tip = r(at, x + wide - 16.0, 4.0, 12.0, 24.0).center();
         chevron(ui.painter(), tip, winui::fwd(), ink);
         winui::show_focus(ui, &resp, rc);
-        all = resp.clicked();
+        if resp.clicked() {
+            done = Some(Head::All);
+        }
         x -= 10.0;
     }
     if most > 0.0 {
@@ -3966,33 +4164,36 @@ fn row_head(
             } else {
                 scroll.to > 0.5
             };
-            let sense = if on { Sense::click() } else { Sense::hover() };
             let id = egui::Id::unique(("addons-move", title, by, name));
-            let resp = ui.interact(rc, id, sense);
-            winui::expose(
-                &resp,
-                egui::Role::Button,
-                &format!("{name}: {title}"),
-                on,
-                None,
-            );
-            let p = ui.painter();
-            if on && resp.hovered() {
-                p.circle_filled(rc.center(), 12.0, colors.button_hot);
-            }
-            let ink = if on {
-                colors.text
-            } else {
-                colors.text_disabled
-            };
-            chevron(p, rc.center(), d * winui::fwd(), ink);
-            if resp.has_focus() {
-                winui::focus_ring_round(p, rc, 12.0);
-            }
+            let (resp, ink) = round(ui, rc, id, &format!("{name}: {title}"), on);
+            chevron(ui.painter(), rc.center(), d * winui::fwd(), ink);
             if resp.clicked() {
                 scroll.to += d * screen;
                 ui.ctx().request_repaint();
             }
+        }
+        x -= 8.0;
+    }
+    if whole {
+        x -= 26.0;
+        let rc = r(at, x, 4.0, 24.0, 24.0);
+        // i18n: Addons: the "..." button of a row of posters: moves or hides it (for screen readers)
+        let name = t("Arrange");
+        let id = egui::Id::unique(("addons-arrange", title, by));
+        let (resp, ink) = round(ui, rc, id, &format!("{name}: {title}"), true);
+        for d in [-5.0, 0.0, 5.0] {
+            let at = rc.center() + egui::vec2(d, 0.0);
+            ui.painter().circle_filled(at, 1.6, ink);
+        }
+        let line = r(at, 0.0, 0.0, w - BAR, HEAD_H - 4.0);
+        let right = ui.input(|i| i.pointer.button_released(egui::PointerButton::Secondary));
+        if resp.clicked() {
+            done = Some(Head::Menu(rc.left_bottom()));
+        } else if right && ui.rect_contains_pointer(line) {
+            done = ui.ctx().pointer_interact_pos().map(Head::Menu);
+        }
+        if let Some(Head::Menu(_)) = done {
+            ui.ctx().request_repaint();
         }
         x -= 8.0;
     }
@@ -4006,7 +4207,28 @@ fn row_head(
         let at = at + egui::vec2(22.0 + end.width(), 21.0);
         winui::text(p, at.x, at.y, &by, colors.muted);
     }
-    all
+    done
+}
+
+/// A round button of a row's heading, without its mark, and the mark's colour.
+fn round(ui: &Ui, rc: Rect, id: egui::Id, said: &str, on: bool) -> (egui::Response, egui::Color32) {
+    let colors = crate::theme::colors();
+    let sense = if on { Sense::click() } else { Sense::hover() };
+    let resp = ui.interact(rc, id, sense);
+    winui::expose(&resp, egui::Role::Button, said, on, None);
+    if on && resp.hovered() {
+        let p = ui.painter();
+        p.circle_filled(rc.center(), 12.0, colors.button_hot);
+    }
+    if resp.has_focus() {
+        winui::focus_ring_round(ui.painter(), rc, 12.0);
+    }
+    let ink = if on {
+        colors.text
+    } else {
+        colors.text_disabled
+    };
+    (resp, ink)
 }
 
 /// An arrow head to the right (`d` 1) or the left (-1).
@@ -4052,13 +4274,6 @@ fn draw_poster(p: &egui::Painter, tex: &egui::TextureHandle, rc: Rect) {
 }
 
 /// A few letters on the dark, in a poster's corner.
-fn badge(p: &egui::Painter, corner: Pos2, at: Align2, s: &str, ink: egui::Color32) {
-    let g = p.layout_no_wrap(s.to_owned(), winui::tahoma(), ink);
-    let rc = at.anchor_size(corner, g.size() + egui::vec2(10.0, 4.0));
-    p.rect_filled(rc, 5.0, egui::Color32::from_black_alpha(185));
-    p.galley(rc.center() - g.size() / 2.0, g, ink);
-}
-
 /// An entry as a card: its poster over its name.
 struct Card {
     /// In a window that reads from the left.
@@ -4125,16 +4340,6 @@ impl Card {
                 press = Some(Press::Info);
             }
         }
-        // "7.8" of "IMDb 7.8".
-        if let Some(score) = e.rating.rsplit(' ').next().filter(|s| !s.is_empty()) {
-            let ink = egui::Color32::from_rgb(0xff, 0xd0, 0x4a);
-            let at = rc.left_top() + egui::vec2(6.0, 6.0);
-            badge(&p, at, Align2::LEFT_TOP, score, ink);
-        }
-        if let Some(year) = first_year(&e.year) {
-            let at = rc.right_top() + egui::vec2(-6.0, 6.0);
-            badge(&p, at, Align2::RIGHT_TOP, &year.to_string(), white);
-        }
         if let Some(Some(part)) = self.played {
             let line = Rect::from_min_max(
                 egui::pos2(rc.left() + 8.0, rc.bottom() - 10.0),
@@ -4165,6 +4370,8 @@ impl Card {
             winui::text_font(&p, font.clone(), self.at.left(), y, &line, colors.text);
             y += 15.0;
         }
+        let facts = card_facts(e);
+        winui::text_font(&p, font, self.at.left(), y, &facts, colors.muted);
 
         if press.is_none() && resp.clicked() {
             press = Some(Press::Open);
@@ -5417,7 +5624,7 @@ mod tests {
             "https://g0.example/catalog/movie/new/genre=2026.json"
         );
         answer(&mut w, "/new/", Ok(r#"{"metas":[]}"#));
-        assert!(w.board.rows[0].empty());
+        assert!(!w.board.rows[0].on(""));
         answer(&mut w, "/top", Ok(FILMS));
         assert_eq!(w.board.rows[1].entries.len(), 2);
         // Back from the addons' list: what the rows have is still there.
@@ -5584,6 +5791,110 @@ mod tests {
         let moved = rest(&mut w);
         assert!((moved - 200.0).abs() < 10.0, "{moved}");
         assert!(browse(&mut w).on_board(), "a drag is no click");
+    }
+
+    /// A row is hidden and moved from its menu, stays so when the addons are read again, and is
+    /// shown again from the list of those hidden.
+    #[test]
+    fn a_row_of_the_board_is_arranged() {
+        let mut w = with_genres(&[r#"["War"]"#]);
+        w.open_board();
+        let on = |w: &AddonsWindow| -> Vec<String> {
+            let on = w.board.rows.iter().filter(|x| x.on(""));
+            on.map(|x| x.title.clone()).take(3).collect()
+        };
+        assert_eq!(on(&w), ["New - Movie", "Top - Movie", "Top Anime - Anime"]);
+        let ctx = egui::Context::default();
+        board_drawn(&ctx, &mut w, vec![]);
+        // The second row's: a right click on its heading.
+        let at = egui::pos2(200.0, UNDER_BAR + BOARD_ROW_H + 10.0);
+        let right = egui::PointerButton::Secondary;
+        board_drawn(&ctx, &mut w, vec![egui::Event::PointerMoved(at)]);
+        board_drawn(&ctx, &mut w, vec![mouse(at, right, true)]);
+        board_drawn(&ctx, &mut w, vec![mouse(at, right, false)]);
+        let name = "G0|movie|top".to_owned();
+        assert_eq!(w.board.menu, Some((Some(name.clone()), at)));
+        let pressed = |w: &mut AddonsWindow, key| {
+            let key = egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            };
+            board_drawn(&ctx, w, vec![key]);
+        };
+        board_drawn(&ctx, &mut w, vec![]);
+        pressed(&mut w, egui::Key::ArrowDown);
+        pressed(&mut w, egui::Key::Enter);
+        assert!(w.board.menu.is_none());
+        assert_eq!(on(&w)[..2], ["Top - Movie", "New - Movie"]);
+
+        w.arrange(&name, Arrange::Down, "");
+        assert_eq!(on(&w)[..2], ["New - Movie", "Top - Movie"]);
+        w.arrange(&name, Arrange::Hide, "");
+        w.open_board();
+        assert_eq!(on(&w)[..2], ["New - Movie", "Top Anime - Anime"]);
+        w.asks.clear();
+        for _ in 0..3 {
+            board_drawn(&ctx, &mut w, vec![]);
+        }
+        assert!(
+            w.asks.iter().all(|a| !a.url.contains("/movie/top")),
+            "not asked"
+        );
+
+        w.board.menu = Some((None, at));
+        board_drawn(&ctx, &mut w, vec![]);
+        pressed(&mut w, egui::Key::ArrowDown);
+        pressed(&mut w, egui::Key::Enter);
+        assert_eq!(on(&w)[..2], ["New - Movie", "Top - Movie"]);
+        assert!(w.laid.hidden.is_empty());
+    }
+
+    /// A poster that couldn't be had is asked for again after a while, no sooner, and not in place
+    /// of another that is there meanwhile.
+    #[test]
+    fn a_picture_that_failed_is_asked_for_again() {
+        let mut w = empty();
+        let ctx = egui::Context::default();
+        let mut e = addons::entries(FILMS).unwrap().remove(0);
+        let url = "https://pictures.example/1.jpg".to_owned();
+        e.picture = Some(url.clone());
+        let asked = |w: &mut AddonsWindow, e: &Entry| {
+            assert!(w.poster_of(&ctx, e).is_none());
+            std::mem::take(&mut w.asks).len()
+        };
+        assert_eq!([asked(&mut w, &e), asked(&mut w, &e)], [1, 0]);
+        w.picture_came(url.clone(), Err("no route".to_owned()));
+        assert_eq!(asked(&mut w, &e), 0, "not at once");
+        for times in 0..7 {
+            let Some(Picture::None(at, n)) = w.pictures.get_mut(&url) else {
+                panic!("it isn't there");
+            };
+            assert_eq!(*n, times);
+            assert!(*at <= Instant::now() + 16 * AGAIN);
+            *at = Instant::now();
+            assert_eq!([asked(&mut w, &e), asked(&mut w, &e)], [1, 0]);
+            assert!(failed(&w.pictures, &url), "another is shown meanwhile");
+            w.picture_came(url.clone(), Err("no route".to_owned()));
+        }
+        w.picture_came(url, Ok(egui::ColorImage::example()));
+        assert!(w.poster_of(&ctx, &e).is_some());
+    }
+
+    #[test]
+    fn a_card_says_its_year_and_rating() {
+        let said = |year: &str, rating: &str| {
+            card_facts(&Entry {
+                year: year.to_owned(),
+                rating: rating.to_owned(),
+                ..Entry::default()
+            })
+        };
+        assert_eq!(said("2018-2024", "IMDb 8.2"), "2018  -  8.2/10");
+        assert_eq!([said("", "IMDb 7"), said("1968", "")], ["7/10", "1968"]);
+        assert_eq!(said("", ""), "");
     }
 
     /// A right click on a card of the Board opens its menu there, whose Info is that entry's.

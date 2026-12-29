@@ -1716,25 +1716,73 @@ pub fn watch(all: &mut Vec<Watched>, mut now: Watched) {
     all.truncate(WATCHED);
 }
 
-fn watched_file() -> Option<PathBuf> {
-    mdm_ipc::data_dir().map(|d| d.join("addons-watched.json"))
-}
-
-pub fn load_watched() -> Vec<Watched> {
+/// What a file of the data folder keeps; nothing when there is none or it can't be read.
+fn kept<T: Default + serde::de::DeserializeOwned>(name: &str) -> T {
     if cfg!(test) {
-        return Vec::new();
+        return T::default();
     }
-    let body = watched_file().and_then(|f| std::fs::read(f).ok());
+    let body = mdm_ipc::data_dir().and_then(|d| std::fs::read(d.join(name)).ok());
     body.and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default()
 }
 
-pub fn save_watched(all: &[Watched]) {
+fn keep(name: &str, what: &impl Serialize) {
     if cfg!(test) {
         return;
     }
-    if let Some(Err(e)) = watched_file().map(|f| write_to(&f, &all)) {
-        tracing::warn!("addons: what was played isn't kept: {e}");
+    if let Some(Err(e)) = mdm_ipc::data_dir().map(|d| write_to(&d.join(name), what)) {
+        tracing::warn!("addons: {name} isn't kept: {e}");
+    }
+}
+
+const WATCHED_FILE: &str = "addons-watched.json";
+const ROWS_FILE: &str = "addons-board.json";
+
+pub fn load_watched() -> Vec<Watched> {
+    kept(WATCHED_FILE)
+}
+
+pub fn save_watched(all: &Vec<Watched>) {
+    keep(WATCHED_FILE, all);
+}
+
+/// How the user laid out the Board's rows, by their names.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Rows {
+    /// Those not in it come after it.
+    pub order: Vec<String>,
+    pub hidden: Vec<String>,
+}
+
+impl Rows {
+    pub fn load() -> Rows {
+        kept(ROWS_FILE)
+    }
+
+    pub fn save(&self) {
+        keep(ROWS_FILE, self);
+    }
+
+    pub fn place(&self, name: &str) -> usize {
+        let at = self.order.iter().position(|o| o == name);
+        at.unwrap_or(usize::MAX)
+    }
+
+    /// Puts `name` before `to`, or after it. `all` are the rows there are now, as they stand:
+    /// those of an addon turned off keep their places too.
+    pub fn shift(&mut self, all: &[String], name: &str, to: &str, after: bool) {
+        for n in all {
+            if !self.order.contains(n) {
+                self.order.push(n.clone());
+            }
+        }
+        if name == to || !self.order.iter().any(|o| o == to) {
+            return;
+        }
+        self.order.retain(|o| o != name);
+        let at = self.place(to) + usize::from(after);
+        self.order.insert(at, name.to_owned());
     }
 }
 
@@ -1751,6 +1799,24 @@ mod tests {
     const YOUTUBE: &str = r#"{"id":"a","name":"YouTube","description":"d","resources":["catalog","meta"],"types":["channel"],
       "catalogs":[{"type":"channel","id":"top","extra":[{"name":"search","isRequired":false},{"name":"genre","options":["Music","News & Politics"]},{"name":"skip"}]},
       {"type":"channel","id":"videos","extra":[{"name":"search","isRequired":true}]},{"type":"x","id":"y","extra":[{"name":"odd","isRequired":true}]}]}"#;
+
+    #[test]
+    fn a_row_moved_leaves_the_others_as_they_were() {
+        let name = |s: &str| s.to_owned();
+        let mut rows = Rows {
+            order: ["a", "off", "b"].map(name).to_vec(),
+            ..Rows::default()
+        };
+        let now = ["a", "b", "new"].map(name);
+        rows.shift(&now, "new", "a", false);
+        assert_eq!(rows.order, ["new", "a", "off", "b"]);
+        rows.shift(&now, "new", "b", true);
+        assert_eq!(rows.order, ["a", "off", "b", "new"]);
+        rows.shift(&now, "a", "a", true);
+        rows.shift(&now, "a", "gone", true);
+        assert_eq!(rows.order, ["a", "off", "b", "new"]);
+        assert!(rows.place("other") > rows.place("new"));
+    }
 
     #[test]
     fn an_actor_named_as_a_page_writes_it_is_there_once() {
