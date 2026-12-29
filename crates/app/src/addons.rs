@@ -160,7 +160,8 @@ pub struct Catalog {
 }
 
 /// A catalogue's entry: a channel, a film, a series.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Entry {
     pub id: String,
     pub kind: String,
@@ -800,6 +801,10 @@ fn cast(m: &Value) -> Vec<CastMember> {
 /// Adds those of `more` who aren't in `all`, after them, and the photos of those who are.
 pub fn add_cast(all: &mut Vec<CastMember>, more: impl IntoIterator<Item = CastMember>) {
     for mut c in more {
+        // "Judith O&apos;Dea": some addons write names as a page does.
+        if c.name.contains('&') {
+            c.name = said(&c.name);
+        }
         c.name = c.name.trim().to_owned();
         let low = c.name.to_lowercase();
         match all.iter_mut().find(|o| o.name.to_lowercase() == low) {
@@ -1053,6 +1058,12 @@ pub fn anime_genres(own: &[String]) -> Vec<String> {
     all.sort_by_key(|g| g.to_lowercase());
     all.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
     lists.chain(all).collect()
+}
+
+/// The names of MyAnimeList's lists: its rankings, then its types.
+pub fn anime_lists() -> impl Iterator<Item = &'static str> {
+    let (types, rankings) = MAL_LISTS.split_at(5);
+    rankings.iter().chain(types).map(|l| l.0)
 }
 
 fn mal_list(name: &str) -> Option<&'static (&'static str, &'static str, [u8; 3])> {
@@ -1658,7 +1669,12 @@ fn save_to(f: &Path, all: &[Addon]) -> Result<(), String> {
             a
         })
         .collect();
-    let body = serde_json::to_vec_pretty(&disk).map_err(|e| e.to_string())?;
+    write_to(f, &disk)
+}
+
+/// Writes `all` beside `f`, then in its place: never half of it.
+fn write_to(f: &Path, all: &impl Serialize) -> Result<(), String> {
+    let body = serde_json::to_vec_pretty(all).map_err(|e| e.to_string())?;
     let new = f.with_extension("json.new");
     std::fs::write(&new, body).map_err(|e| e.to_string())?;
     #[cfg(unix)]
@@ -1667,6 +1683,59 @@ fn save_to(f: &Path, all: &[Addon]) -> Result<(), String> {
         let _ = std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o600));
     }
     std::fs::rename(&new, f).map_err(|e| e.to_string())
+}
+
+/// What was played last of an entry: the Board's first row goes on from it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Watched {
+    pub entry: Entry,
+    /// The film or episode: its number, title, and page when it is played there.
+    pub video: String,
+    pub title: String,
+    pub page: Option<String>,
+    /// How far through a series' episodes it is (0 to 1). A film's isn't known: a player of its
+    /// own plays it.
+    pub part: Option<f32>,
+}
+
+/// Entries kept in [`Watched`]'s list.
+const WATCHED: usize = 30;
+
+/// `now` leads the list, which has each entry once.
+pub fn watch(all: &mut Vec<Watched>, mut now: Watched) {
+    now.entry.cast.clear();
+    now.entry.about.clear();
+    // The address may hold what a private addon was configured with.
+    now.entry.picture = now.entry.picture.filter(|url| !looks_private(url));
+    if let Some(at) = all.iter().position(|w| w.entry.id == now.entry.id) {
+        let was = all.remove(at);
+        now.part = now.part.or(was.part);
+    }
+    all.insert(0, now);
+    all.truncate(WATCHED);
+}
+
+fn watched_file() -> Option<PathBuf> {
+    mdm_ipc::data_dir().map(|d| d.join("addons-watched.json"))
+}
+
+pub fn load_watched() -> Vec<Watched> {
+    if cfg!(test) {
+        return Vec::new();
+    }
+    let body = watched_file().and_then(|f| std::fs::read(f).ok());
+    body.and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_watched(all: &[Watched]) {
+    if cfg!(test) {
+        return;
+    }
+    if let Some(Err(e)) = watched_file().map(|f| write_to(&f, &all)) {
+        tracing::warn!("addons: what was played isn't kept: {e}");
+    }
 }
 
 /// The torrent's hash in a film's magnet link ([`torrents`]), as MDM's list has it.
@@ -1682,6 +1751,47 @@ mod tests {
     const YOUTUBE: &str = r#"{"id":"a","name":"YouTube","description":"d","resources":["catalog","meta"],"types":["channel"],
       "catalogs":[{"type":"channel","id":"top","extra":[{"name":"search","isRequired":false},{"name":"genre","options":["Music","News & Politics"]},{"name":"skip"}]},
       {"type":"channel","id":"videos","extra":[{"name":"search","isRequired":true}]},{"type":"x","id":"y","extra":[{"name":"odd","isRequired":true}]}]}"#;
+
+    #[test]
+    fn an_actor_named_as_a_page_writes_it_is_there_once() {
+        let of = |name: &str| CastMember {
+            name: name.to_owned(),
+            photo: None,
+        };
+        let mut all = Vec::new();
+        add_cast(&mut all, ["Judith O&apos;Dea", "Judith O'Dea"].map(of));
+        assert_eq!(all, [of("Judith O'Dea")]);
+    }
+
+    #[test]
+    fn what_was_played_last_leads_and_is_there_once() {
+        let of = |id: &str, part| Watched {
+            entry: Entry {
+                id: id.to_owned(),
+                about: "long".to_owned(),
+                picture: Some("https://p.example/1.jpg".to_owned()),
+                ..Entry::default()
+            },
+            part,
+            ..Watched::default()
+        };
+        let mut all = Vec::new();
+        watch(&mut all, of("tt1", Some(0.5)));
+        watch(&mut all, of("tt2", None));
+        watch(&mut all, of("tt1", None));
+        let ids: Vec<&str> = all.iter().map(|w| w.entry.id.as_str()).collect();
+        assert_eq!(ids, ["tt1", "tt2"]);
+        assert!(all[0].part == Some(0.5) && all[0].entry.about.is_empty());
+        for n in 0..40 {
+            watch(&mut all, of(&format!("x{n}"), None));
+        }
+        assert_eq!((all.len(), all[0].entry.id.as_str()), (WATCHED, "x39"));
+        let body = serde_json::to_string(&all).unwrap();
+        assert_eq!(serde_json::from_str::<Vec<Watched>>(&body).unwrap(), all);
+        // One of a later version, or with parts missing, is read as far as it goes.
+        let some: Vec<Watched> = serde_json::from_str(r#"[{"entry":{"id":"a"},"new":1}]"#).unwrap();
+        assert_eq!(some[0].entry.id, "a");
+    }
 
     #[test]
     fn a_link_is_read_in_every_form_it_is_given() {

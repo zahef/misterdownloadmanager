@@ -1741,6 +1741,12 @@ msgstr ""
 msgid "addons"
 msgstr ""
 
+#. button in addonsdlg.rs
+#. Addons: over the rows of posters: opens the list of addons, to add or turn them off
+#. the trailing ... means it opens a window: keep it
+msgid "Addons..."
+msgstr ""
+
 #. text in the Batch download window; text in batchphone.rs; text in a dialog box; label in the Options window; text in the Options window; text in phoneoptions.rs; text in a download's progress window
 #. noun: the web address (URL)
 #. column title: a paired device's network address
@@ -1857,7 +1863,8 @@ msgstr "Албанія"
 msgid "Algeria"
 msgstr "Алжир"
 
-#. text in phone.rs; text in remote.rs
+#. text in addonsdlg.rs; text in phone.rs; text in remote.rs
+#. Addons: films, series and everything else, not one type
 #. remote control page (on a phone): tab: every download
 msgid "All"
 msgstr "Усі"
@@ -2100,6 +2107,11 @@ msgstr "Ангола"
 #. a country's name (where a download's server is)
 msgid "Anguilla"
 msgstr "Ангілья"
+
+#. text in addonsdlg.rs
+#. Addons: the type of what a list has
+msgid "Anime"
+msgstr ""
 
 #. text in the Options window; text in phoneoptions.rs; text in settingsnames.rs
 #. Options → Connection → DNS: a DNS server the user types in
@@ -2425,12 +2437,17 @@ msgstr "Середня швидкість:"
 msgid "Azerbaijan"
 msgstr "Азербайджан"
 
-#. button in addonsdlg.rs; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in setup.rs
+#. text in addonsdlg.rs; button in addonsdlg.rs; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in setup.rs
 #. Addons: goes back to the list before
 #. the phone's browser: a button, back to the page before
 #. button of the first start's setup window: the step before
 msgid "Back"
 msgstr "Назад"
+
+#. text in addonsdlg.rs
+#. Addons: goes back to the rows of posters
+msgid "Back to Board"
+msgstr ""
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -2557,6 +2574,11 @@ msgstr "Блокувати адреси з цього списку (формат
 #. Import settings: a site Click'n'Load may not send links from
 msgid "Blocked"
 msgstr "Заблоковано"
+
+#. button in addonsdlg.rs
+#. Addons: opens the rows of posters of what every addon has, where they are searched too
+msgid "Board"
+msgstr ""
 
 #. text in countries.rs
 #. a country's name (where a download's server is)
@@ -2932,7 +2954,8 @@ msgstr "Зміни"
 msgid "Changes to check first"
 msgstr "Зміни, які слід перевірити першими"
 
-#. text in playlistdlg.rs
+#. text in addonsdlg.rs; text in playlistdlg.rs
+#. Addons: the type of what a list has: video channels
 #. a field of a playlist's file name template: the video's channel or uploader
 msgid "Channel"
 msgstr "Канал"
@@ -3493,6 +3516,11 @@ msgstr "Продовжити все одно?"
 #. button in a dialog box
 msgid "Continue once"
 msgstr "Продовжити один раз"
+
+#. text in addonsdlg.rs
+#. Addons: the first row of posters: what was played last, to go on with
+msgid "Continue Watching"
+msgstr ""
 
 #. link (opens a web page) in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 msgid "Contributors"
@@ -6147,7 +6175,7 @@ msgstr "Індія"
 msgid "Indonesia"
 msgstr "Індонезія"
 
-#. button in addonsdlg.rs; text in a download's progress window
+#. button in addonsdlg.rs; text in addonsdlg.rs; text in a download's progress window
 #. Addons: the chosen film's or series' actors, director and description
 #. column title: what the connection is doing
 msgid "Info"
@@ -7871,6 +7899,11 @@ msgstr "Переміщено або видалено"
 msgid "Moved to {folder}"
 msgstr "Переміщено до «{folder}»"
 
+#. text in addonsdlg.rs
+#. Addons: the type of what a list has: films
+msgid "Movie"
+msgstr ""
+
 #. message or event log entry in the main window
 #. the trailing ... means it is still going on: keep it
 msgid "Moving the file..."
@@ -8162,7 +8195,8 @@ msgstr "Нова Зеландія"
 msgid "Newest first"
 msgstr "Спочатку найновіші"
 
-#. text in phonebrowser.rs; text in setup.rs
+#. text in addonsdlg.rs; text in phonebrowser.rs; text in setup.rs
+#. Addons: the arrow that moves a row of posters on (for screen readers)
 #. the phone's browser: a button, the next match
 #. button of the first start's setup window: the next step
 msgid "Next"
@@ -8206,11 +8240,6 @@ msgstr "Ні"
 #. Options → Accounts: the title in the empty list of debrid service accounts
 msgid "No accounts yet"
 msgstr "Ще немає облікових записів"
-
-#. text in addonsdlg.rs
-#. Addons: Search all with no addon whose catalogues can be searched
-msgid "No addon here has a catalogue that can be searched."
-msgstr ""
 
 #. text in addonsdlg.rs
 #. Addons: the chosen film or episode: none of the addons added supplies streams for it
@@ -9722,8 +9751,9 @@ msgstr "звичайний DNS"
 msgid "Plan with queues"
 msgstr "Планувати за допомогою черг"
 
-#. button in addonsdlg.rs; button in the Options window
+#. button in addonsdlg.rs; text in addonsdlg.rs; button in the Options window
 #. Addons: plays the chosen video, on its page in the browser (a film: in the player)
+#. Addons: on a poster: opens what can be played of it
 #. verb: plays the sound
 msgid "Play"
 msgstr "Відтворити"
@@ -9746,6 +9776,11 @@ msgstr "PM"
 #. a country's name (where a download's server is)
 msgid "Poland"
 msgstr "Польща"
+
+#. text in addonsdlg.rs
+#. Addons: the name of a list of titles: those most watched now
+msgid "Popular"
+msgstr ""
 
 #. label in the Options window
 msgid "Port"
@@ -9809,7 +9844,8 @@ msgstr "Попередній перегляд ще недоступний"
 msgid "Preview pane"
 msgstr "Область попереднього перегляду"
 
-#. text in phonebrowser.rs
+#. text in addonsdlg.rs; text in phonebrowser.rs
+#. Addons: the arrow that moves a row of posters back (for screen readers)
 #. the phone's browser: a button, the match before
 msgid "Previous"
 msgstr "Попередній"
@@ -10755,12 +10791,6 @@ msgstr ""
 msgid "Search address:"
 msgstr ""
 
-#. button in addonsdlg.rs
-#. Addons: searches the catalogues of every addon at once
-#. the trailing ... means it opens a window: keep it
-msgid "Search all..."
-msgstr ""
-
 #. text in phone.rs
 #. the hint in the phone's search field
 msgid "Search downloads"
@@ -10771,6 +10801,11 @@ msgstr "Пошук завантажень"
 #. the phone's browser's settings: the search engine
 msgid "Search engine"
 msgstr "Пошукова система"
+
+#. text in addonsdlg.rs
+#. Addons: the search box over the rows of posters, while it is empty
+msgid "Search every addon"
+msgstr ""
 
 #. text in searchdlg.rs
 msgid "Search for:"
@@ -10818,6 +10853,11 @@ msgstr "Захищені з’єднання не працюють: сканув
 #. window title when a server's HTTPS certificate is refused
 msgid "Security Alert"
 msgstr "Попередження безпеки"
+
+#. text in addonsdlg.rs
+#. Addons: beside the title of a row of posters: everything in it
+msgid "See All"
+msgstr ""
 
 #. text in crashui.rs
 #. crash report window link: back from what an automatic report sends to the whole report
@@ -10983,7 +11023,8 @@ msgstr "Вересень"
 msgid "Serbia"
 msgstr "Сербія"
 
-#. checkbox in addonsdlg.rs
+#. text in addonsdlg.rs; checkbox in addonsdlg.rs
+#. Addons: the type of what a list has: series of episodes
 msgid "Series"
 msgstr ""
 
@@ -13887,6 +13928,11 @@ msgstr "Це не параметри Mister Download Manager. Скопіюйте
 msgid "This link opens a video in a playlist. Download only this video, or every video of the playlist?"
 msgstr ""
 
+#. text in addonsdlg.rs
+#. Addons: a row of posters: the addon's server didn't answer
+msgid "This list couldn't be loaded."
+msgstr ""
+
 #. text in playlistdlg.rs
 #. in Download video, a playlist or channel that lists no video
 msgid "This list has no videos"
@@ -14407,7 +14453,7 @@ msgstr "Спроби для невдалого завантаження"
 msgid "Trinidad and Tobago"
 msgstr "Тринідад і Тобаго"
 
-#. text in a dialog box; text in phonebrowser.rs; text in videophone.rs
+#. button in addonsdlg.rs; text in a dialog box; text in phonebrowser.rs; text in videophone.rs
 #. the phone's Add a link sheet: looks at the address again after it failed
 #. the phone's browser: a button, try loading the page again
 msgid "Try again"
@@ -14526,6 +14572,11 @@ msgstr "Вимкнення не видаляє вже додані трекер�
 #. a country's name (where a download's server is)
 msgid "Tuvalu"
 msgstr "Тувалу"
+
+#. text in addonsdlg.rs
+#. Addons: the type of what a list has: television channels
+msgid "TV"
+msgstr ""
 
 #. text in helpers.rs
 msgid "Two free helpers make it work. Get them now, and saving a video is one click away when you find one."
@@ -19394,6 +19445,12 @@ msgstr "Оновити адресу завантаження"
 msgctxt "menu"
 msgid "Remove"
 msgstr "Видалити"
+
+#. menu command in addonsdlg.rs
+#. Addons: right-click menu of what was played last: takes it out of the Continue Watching row
+msgctxt "menu"
+msgid "Remove from this row"
+msgstr ""
 
 #. menu command in the main window
 #. verb: removes the selected download from the list and its file from the disk

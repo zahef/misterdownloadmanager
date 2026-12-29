@@ -5686,7 +5686,8 @@ impl App {
             // Tasks → Addons, by name (off-screen pictures and checks): `addons:add=<link>` as if
             // typed, `addons:accept`, `addons:open=<place in the list>`; then `addons:search=`
             // (every addon), `addons:genre=<name>,<name>`, `addons:choose=<row>`, `addons:play`,
-            // `addons:download`, `addons:subtitle=<n>`, `addons:look`.
+            // `addons:download`, `addons:subtitle=<n>`, `addons:look`; `addons:board`,
+            // `addons:scroll=<points>`, `addons:all=<row>`.
             "addons" => {
                 self.run(Cmd::Addons, None, ctx);
                 if let Some(w) = &mut self.addons_dlg {
@@ -12250,6 +12251,9 @@ impl App {
         let (out, ctx) = (self.addon_events.clone(), self.ui_ctx.clone());
         self.rt.spawn(async move {
             let ev = if let Want::Picture = ask.want {
+                // A Board scrolled fast wants hundreds: a few at a time.
+                static FEW: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(12);
+                let _one = FEW.acquire().await;
                 let url = ask.address();
                 let res = small_picture(&url).await;
                 AddonEvent::Picture(url, res)
@@ -15393,7 +15397,7 @@ impl App {
             Cmd::Addons if phone::active(ctx) => {}
             Cmd::Addons => {
                 self.addons_dlg
-                    .get_or_insert_with(crate::addonsdlg::AddonsWindow::new);
+                    .get_or_insert_with(crate::addonsdlg::AddonsWindow::on_board);
             }
             Cmd::FindSubtitles if phone::active(ctx) => {}
             Cmd::FindSubtitles => {

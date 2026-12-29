@@ -8562,7 +8562,9 @@ pub fn combo_checks(
     let popup_id = format!("combo-checks-{}", key.short_debug_format());
     // Enter on a closed one is the window's default button's.
     let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
-    if resp.clicked() && !enter {
+    // Space ticks a row of an open one.
+    let tick = open && ui.input(|i| i.key_pressed(egui::Key::Space));
+    if resp.clicked() && !enter && !tick {
         open = !open;
     }
     if resp.has_focus() && enabled && !open {
@@ -8599,6 +8601,8 @@ pub fn combo_checks(
     let mut pressed = None;
     if open {
         use crate::chrome::{MenuEntry, PopupResult, label as menu_label};
+        // The arrows are the list's: egui would take the keys to a control under the box.
+        keep_keys(ui, &resp, true, true, false);
         let none = items.iter().all(|(_, on)| !on);
         let rows = std::iter::once((all, none)).chain(items.iter().copied());
         let on: Vec<bool> = rows.clone().map(|(_, on)| on).collect();

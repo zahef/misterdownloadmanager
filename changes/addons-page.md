@@ -10,3 +10,8 @@
   actors an addon leaves out come from Wikidata, and photos and posters it doesn't give from IMDb
   and Wikipedia. Anime are listed by MyAnimeList's own lists (Top Airing, Upcoming, Movie…) and genres beside the addons', and their
   Info has its score, genres, description and voice actors.
+  The window opens on the **Board**: rows of posters to scroll through, one for each catalogue of
+  every addon and each of MyAnimeList's lists, led by Continue Watching (what was played last, and
+  how far through a series it is). Filter them by type, press See All for a whole list, or type to
+  search every addon as you go. A poster shows its year and rating, and Play and Info under the
+  pointer. The window can be made larger.

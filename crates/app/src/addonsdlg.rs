@@ -15,7 +15,7 @@ use egui::{Align2, FontId, Pos2, Rect, Sense, Stroke, Ui};
 use crate::addonnet;
 use crate::addons::{self, Addon, Catalog, Entry, Link, Subtitle, Video};
 use crate::addonstreams::{self, Source, Stream, StreamSort};
-use crate::dialogs::{Outcome, window};
+use crate::dialogs::{Outcome, sizable_window};
 use crate::winui::{self, ButtonKind, r};
 
 /// What the window asks of the app beside what it wants fetched.
@@ -75,6 +75,8 @@ pub enum Want {
     MalCast(u64),
     /// A picture, by its address.
     Picture,
+    /// More of the Board's row of this key ([`Row::key`]).
+    Row(String),
 }
 
 pub struct Ask {
@@ -105,11 +107,29 @@ impl Ask {
     }
 }
 
+/// The least size of the window, and the one it opens with.
 const W: f32 = 820.0;
 const H: f32 = 500.0;
+const START: [f32; 2] = [1160.0, 760.0];
 const ROW_H: f32 = 20.0;
-/// An entry's row, with its picture: six in the list.
-const ENTRY_H: f32 = 19.0 * ROW_H / 6.0;
+/// An entry's card: its poster (2:3), its name on two lines, and what is between two of them.
+const CARD_W: f32 = 124.0;
+const POSTER_H: f32 = CARD_W * 1.5;
+const CARD_H: f32 = POSTER_H + 40.0;
+const GAP: f32 = 14.0;
+/// Room for the scroll bar beside them.
+const BAR: f32 = crate::scrollbar::THICK;
+/// A row of the Board, and what of it is above its cards.
+const HEAD_H: f32 = 34.0;
+const BOARD_ROW_H: f32 = HEAD_H + CARD_H + 12.0;
+/// Where the Board, or what a search found, starts: under the search box and the types.
+const UNDER_BAR: f32 = 80.0;
+/// Typing rests this long (seconds) before what is typed is searched for by itself, and it is
+/// this many letters then.
+const REST: f64 = 0.6;
+const LETTERS: usize = 3;
+/// A click so soon (seconds) after one on a card is its double click's.
+const DOUBLE: f64 = 0.5;
 /// The titles of a search whose genres and rating are asked for, at most.
 const ABOUT: usize = 40;
 /// Of several genres chosen, so many are asked of an addon: what it gives must be of them all,
@@ -138,14 +158,14 @@ const GENRES: [&str; 19] = [
     "Western",
 ];
 const SERIES_GENRES: [&str; 3] = ["Game-Show", "Reality-TV", "Talk-Show"];
-/// The list beside a picture; without one it takes the window's width.
-const LIST_W: f32 = 560.0;
+/// What is beside a list with a picture; without one it takes the window's width.
+const BESIDE: f32 = 260.0;
 /// Lines of a subtitle shown before it is saved.
 const LOOK: usize = 30;
 /// With no more actors than this, the addons gave the first few: the others are looked for.
 const FEW_ACTORS: usize = 4;
 /// Pictures kept (a long look through a catalogue doesn't fill the memory).
-const PICTURES: usize = 120;
+const PICTURES: usize = 200;
 
 /// The places of those asked beside the addons, after all of them: [`addons::TITLES`],
 /// [`addons::ANIME`] and [`addons::MAL`].
@@ -162,10 +182,38 @@ fn source(all: &[Addon], n: usize) -> Option<(&str, &str)> {
     }
 }
 
+/// The titles' own catalogue as an addon, for those who have none that lists titles.
+fn titles_addon() -> Addon {
+    let of = |(kind, more): (&str, &[&str])| {
+        let mut genres = [&GENRES[..], more].concat();
+        genres.sort_unstable();
+        Catalog {
+            kind: kind.to_owned(),
+            id: "top".to_owned(),
+            // i18n: Addons: the name of a list of titles: those most watched now
+            name: t("Popular").to_owned(),
+            search: true,
+            genres: genres.into_iter().map(str::to_owned).collect(),
+            pages: true,
+            ..Catalog::default()
+        }
+    };
+    Addon {
+        url: addons::TITLES.to_owned(),
+        name: "Cinemeta".to_owned(),
+        catalogs: [("movie", &[][..]), ("series", &SERIES_GENRES[..])]
+            .into_iter()
+            .map(of)
+            .collect(),
+        ..Addon::default()
+    }
+}
+
 enum Picture {
     Asked,
     Came(egui::ColorImage),
-    Shown(egui::TextureHandle),
+    /// And the pass it was drawn in last.
+    Shown(egui::TextureHandle, u64),
     None,
 }
 
@@ -173,6 +221,8 @@ enum Picture {
 #[derive(Default)]
 struct Place {
     first: usize,
+    /// The same of a list of cards, in points.
+    scroll: f32,
     chosen: Option<usize>,
 }
 
@@ -361,6 +411,10 @@ struct Browse {
     actor: String,
     sort: FilmSort,
     behind: Option<Box<Browse>>,
+    /// Of one entry, opened from the Board: once nothing of it is open, `behind` is shown.
+    direct: bool,
+    /// How many entries there were when the list's end asked for more by itself.
+    grew: usize,
     open: Option<Opened>,
     streams: Option<Streams>,
 }
@@ -412,6 +466,16 @@ fn first_year(s: &str) -> Option<u32> {
 }
 
 impl Browse {
+    /// The Board is shown: every addon's, and nothing is searched for or chosen.
+    fn on_board(&self) -> bool {
+        self.of_all() && self.asked.is_empty() && self.genres.is_empty() && self.entries.is_empty()
+    }
+
+    /// Of every addon, not one's catalogue or an actor's films.
+    fn of_all(&self) -> bool {
+        self.addon.url.is_empty() && self.actor.is_empty() && !self.direct
+    }
+
     /// The entries again, each once in the addons' order: an addon answered, or other genres are
     /// chosen, all of which an entry must be of. An addon asked for one says its answers are of
     /// it, and one that says no genres of its entries is believed; a search's say their own. The
@@ -496,14 +560,170 @@ impl Browse {
     /// but MyAnimeList's don't say theirs.
     fn genres_changed(&mut self) -> bool {
         let c = self.addon.catalogs.get(self.catalog);
-        let anime = c.is_some_and(|c| c.kind == "anime");
+        let anime =
+            c.is_some_and(|c| c.kind == "anime" || (c.kind.is_empty() && self.actor.is_empty()));
         let here = !anime && !self.asked.is_empty() && self.asked == self.search.trim();
         if here {
-            self.place.first = 0;
+            self.place.scroll = 0.0;
             self.list();
         }
         !here
     }
+}
+
+/// A row of the Board: a catalogue of an addon, or a list of MyAnimeList (no address).
+struct Row {
+    url: String,
+    /// The addon's name.
+    by: String,
+    catalog: Catalog,
+    title: String,
+    entries: Vec<Entry>,
+    asked: bool,
+    failed: bool,
+    end: bool,
+    scroll: Glide,
+}
+
+impl Row {
+    fn new(url: &str, by: &str, catalog: &Catalog) -> Row {
+        Row {
+            url: url.to_owned(),
+            by: by.to_owned(),
+            title: catalog_title(catalog),
+            catalog: catalog.clone(),
+            entries: Vec::new(),
+            asked: false,
+            failed: false,
+            end: false,
+            scroll: Glide::default(),
+        }
+    }
+
+    fn key(&self) -> String {
+        format!("{}|{}|{}", self.url, self.catalog.kind, self.catalog.id)
+    }
+
+    /// Nothing is in it, and it isn't shown.
+    fn empty(&self) -> bool {
+        self.entries.is_empty() && self.end
+    }
+
+    /// Its next entries are asked for, unless they are already or there are none.
+    fn ask(&mut self, asks: &mut Vec<Ask>) {
+        let more = self.entries.is_empty() || self.catalog.pages;
+        if self.asked || self.failed || self.end || !more {
+            return;
+        }
+        let skip = self.entries.len();
+        let url = if self.url.is_empty() {
+            addons::mal_url(&[&self.catalog.name], "", skip)
+        } else {
+            let url = addons::catalog_url(&self.url, &self.catalog, "", "", skip);
+            Some(url)
+        };
+        let Some(url) = url else {
+            self.end = true;
+            return;
+        };
+        self.asked = true;
+        asks.push(Ask {
+            want: Want::Row(self.key()),
+            url,
+            keep: Some(addonnet::CATALOG),
+            file: None,
+        });
+    }
+
+    fn came(&mut self, res: Result<Vec<u8>, String>) {
+        self.asked = false;
+        let read = res.and_then(|b| {
+            let said = String::from_utf8_lossy(&b);
+            if self.url.is_empty() {
+                Ok(addons::mal_entries(&said))
+            } else {
+                addons::entries(&said)
+            }
+        });
+        match read {
+            Ok(new) => {
+                let had = self.entries.len();
+                for e in new {
+                    if self.entries.iter().all(|o| o.id != e.id) {
+                        self.entries.push(e);
+                    }
+                }
+                self.end = self.entries.len() == had;
+            }
+            Err(e) => {
+                tracing::debug!("addons: a row of the Board isn't here: {e}");
+                self.failed = true;
+            }
+        }
+    }
+}
+
+/// How far something is scrolled, in points, and where it is on its way to.
+#[derive(Default)]
+struct Glide {
+    at: f32,
+    to: f32,
+}
+
+impl Glide {
+    /// Under the hand: at once.
+    fn by(&mut self, d: f32) {
+        self.at += d;
+        self.to = self.at;
+    }
+
+    /// This frame's place, from 0 to `most`.
+    fn step(&mut self, ctx: &egui::Context, most: f32) -> f32 {
+        let most = most.max(0.0);
+        self.to = self.to.clamp(0.0, most);
+        self.at = self.at.clamp(0.0, most);
+        let left = self.to - self.at;
+        if left.abs() < 1.0 {
+            self.at = self.to;
+        } else {
+            let dt = ctx.input(|i| i.stable_dt).min(0.05);
+            self.at += left * (1.0 - (-14.0 * dt).exp());
+            ctx.request_repaint();
+        }
+        self.at.round()
+    }
+}
+
+/// The rows of what every addon has, where the browsing starts.
+#[derive(Default)]
+struct Board {
+    rows: Vec<Row>,
+    scroll: Glide,
+    /// The row of what was played last.
+    watched: Glide,
+    /// The entry whose menu is open, its addon's address, and whether it is of what was played
+    /// last.
+    chosen: Option<(Entry, String, bool)>,
+}
+
+/// What was chosen in a card's menu.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Picked {
+    Info,
+    Videos,
+    /// It is no longer in the row of what was played last.
+    Forget,
+}
+
+/// What was done to a card.
+#[derive(Clone, Copy, PartialEq)]
+enum Press {
+    /// A right button's press: the menu comes with its release.
+    Choose,
+    Open,
+    Play,
+    Info,
+    Menu(Pos2),
 }
 
 /// Subtitles for one video.
@@ -554,6 +774,14 @@ pub struct AddonsWindow {
     photos: HashMap<String, Option<String>>,
     /// Where the menu of the chosen entry is open.
     menu: Option<Pos2>,
+    /// The size of the window's inside.
+    size: [f32; 2],
+    board: Board,
+    watched: Vec<addons::Watched>,
+    /// When the search was typed in last, until it is searched for.
+    typed: Option<f64>,
+    /// When a card was clicked: the click after it, on what opened, is still the card's.
+    card_at: f64,
     /// What the films being played wait for, by their torrents' hashes (the app says).
     pub films: Vec<(String, String)>,
     /// A button of the streams' view pressed by name ([`Self::told`]).
@@ -562,6 +790,49 @@ pub struct AddonsWindow {
 
 fn t(s: &'static str) -> &'static str {
     crate::i18n::t(s)
+}
+
+/// A type as people say it.
+fn type_name(kind: &str) -> String {
+    match kind {
+        // i18n: Addons: the type of what a list has: films
+        "movie" => t("Movie").to_owned(),
+        // i18n: Addons: the type of what a list has: series of episodes
+        "series" => t("Series").to_owned(),
+        // i18n: Addons: the type of what a list has
+        "anime" => t("Anime").to_owned(),
+        // i18n: Addons: the type of what a list has: video channels
+        "channel" => t("Channel").to_owned(),
+        // i18n: Addons: the type of what a list has: television channels
+        "tv" => t("TV").to_owned(),
+        other => capital(other),
+    }
+}
+
+/// "Top" of "top".
+fn capital(s: &str) -> String {
+    let mut all = s.chars();
+    let first = all.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(all).collect()
+}
+
+/// "Popular - Movie".
+fn catalog_title(c: &Catalog) -> String {
+    let name = if c.name.trim().is_empty() {
+        capital(&c.id)
+    } else {
+        c.name.trim().to_owned()
+    };
+    format!("{name} - {}", type_name(&c.kind))
+}
+
+/// The addon as it is browsed: an anime's catalogue has MyAnimeList's genres too.
+fn browsed(a: &Addon) -> Addon {
+    let mut a = a.clone();
+    for c in a.catalogs.iter_mut().filter(|c| c.kind == "anime") {
+        c.genres = addons::anime_genres(&c.genres);
+    }
+    a
 }
 
 /// What an addon is for, in words.
@@ -661,9 +932,23 @@ impl AddonsWindow {
             pictures: HashMap::new(),
             photos: HashMap::new(),
             menu: None,
+            size: [W, H],
+            board: Board::default(),
+            watched: addons::load_watched(),
+            typed: None,
+            card_at: f64::NEG_INFINITY,
             films: Vec::new(),
             pressed: String::new(),
         }
+    }
+
+    /// The window as Tasks opens it: on the Board, or the addons' list when it would have none.
+    pub fn on_board() -> Self {
+        let mut w = Self::new();
+        if w.addons.iter().any(|a| !a.off) {
+            w.open_board();
+        }
+        w
     }
 
     /// The window on `video`: its title and episode guessed from its name.
@@ -692,6 +977,7 @@ impl AddonsWindow {
 
     /// A link to add, as if typed (checks).
     pub fn add_link(&mut self, link: &str) {
+        self.go(View::List);
         self.link = link.to_owned();
         self.add_typed();
     }
@@ -717,12 +1003,16 @@ impl AddonsWindow {
 
     /// Does as a click would (off-screen checks): `search=<text>` in every addon, `genre=<name>,<name>`
     /// of the catalogue shown, `choose=<row>`, `info=<row>` or `menu=<row>` in the list
-    /// shown, `actor=<n>` of the information, `films=<n>` (their order), `subtitle=<n>` (added or taken out), `look`, `play`, `download`.
+    /// shown, `board`, `scroll=<points>` of it, `all=<row>` of it, `actor=<n>` of the information, `films=<n>` (their order), `subtitle=<n>` (added or taken out), `look`, `play`, `download`.
     pub fn told(&mut self, what: &str) {
         let (what, with) = what.split_once('=').unwrap_or((what, ""));
         let n = with.parse().unwrap_or(0);
-        if what == "search" {
-            self.open_all();
+        match what {
+            "search" => self.open_all(),
+            "board" => self.open_board(),
+            "scroll" => self.board.scroll.to = n as f32,
+            "all" => self.see_all(n),
+            _ => {}
         }
         let View::Browse(b) = &mut self.view else {
             return;
@@ -871,12 +1161,10 @@ impl AddonsWindow {
     }
 
     fn open_addon(&mut self) {
-        let Some(mut a) = self.place.chosen.and_then(|i| self.addons.get(i)).cloned() else {
+        let Some(a) = self.place.chosen.and_then(|i| self.addons.get(i)) else {
             return;
         };
-        for c in a.catalogs.iter_mut().filter(|c| c.kind == "anime") {
-            c.genres = addons::anime_genres(&c.genres);
-        }
+        let a = browsed(a);
         if a.off {
             return;
         }
@@ -884,7 +1172,7 @@ impl AddonsWindow {
         // across titles so their streams can be used immediately.
         if a.catalogs.is_empty() {
             if a.gives("stream") {
-                self.open_all();
+                self.open_board();
             }
             return;
         }
@@ -915,7 +1203,7 @@ impl AddonsWindow {
     fn open_all(&mut self) {
         let mut catalogs: Vec<Catalog> = Vec::new();
         for a in self.addons.iter().filter(|a| !a.off) {
-            for c in a.catalogs.iter().filter(|c| c.search) {
+            for c in &a.catalogs {
                 if catalogs.iter().all(|k| k.kind != c.kind) {
                     catalogs.push(Catalog {
                         kind: c.kind.clone(),
@@ -936,24 +1224,12 @@ impl AddonsWindow {
                 .iter()
                 .any(|a| !a.off && (a.gives("stream") || a.gives("subtitles")))
         {
-            for (kind, more) in [("movie", &[][..]), ("series", &SERIES_GENRES[..])] {
-                let mut genres: Vec<&str> = [&GENRES[..], more].concat();
-                genres.sort_unstable();
-                catalogs.push(Catalog {
-                    kind: kind.to_owned(),
-                    name: t("Every addon").to_owned(),
-                    search: true,
-                    search_only: true,
-                    genres: genres.into_iter().map(str::to_owned).collect(),
-                    pages: true,
-                    ..Catalog::default()
-                });
-            }
-        }
-        if catalogs.is_empty() {
-            // i18n: Addons: Search all with no addon whose catalogues can be searched
-            self.note = t("No addon here has a catalogue that can be searched.").to_owned();
-            return;
+            catalogs.extend(titles_addon().catalogs.into_iter().map(|c| Catalog {
+                id: String::new(),
+                name: t("Every addon").to_owned(),
+                search_only: true,
+                ..c
+            }));
         }
         // MyAnimeList lists anime whatever the addons have.
         let genres = addons::anime_genres(&self.genres_of("anime"));
@@ -969,6 +1245,18 @@ impl AddonsWindow {
                 ..Catalog::default()
             }),
         }
+        // And of every type, by the genres of all but anime (MyAnimeList's lists are no genres).
+        let of = catalogs.iter().filter(|c| c.kind != "anime");
+        let mut genres: Vec<String> = of.flat_map(|c| c.genres.iter().cloned()).collect();
+        genres.sort_by_key(|g| g.to_lowercase());
+        genres.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+        catalogs.push(Catalog {
+            search: true,
+            search_only: true,
+            genres,
+            pages: true,
+            ..Catalog::default()
+        });
         self.go(View::Browse(Box::new(Browse {
             addon: Addon {
                 catalogs,
@@ -977,6 +1265,144 @@ impl AddonsWindow {
             ..Browse::default()
         })));
         self.ask_entries(false);
+    }
+
+    /// The Board: every type, nothing searched for.
+    fn open_board(&mut self) {
+        self.open_all();
+        if let View::Browse(b) = &mut self.view {
+            b.catalog = b.addon.catalogs.len().saturating_sub(1);
+        }
+        self.note.clear();
+        self.lay_rows();
+    }
+
+    /// The Board's rows by the addons there are now; those that were there keep what they have.
+    fn lay_rows(&mut self) {
+        let mut old = std::mem::take(&mut self.board.rows);
+        let mut rows = Vec::new();
+        for a in self.addons.iter().filter(|a| !a.off) {
+            let listed = a.catalogs.iter().filter(|c| !c.search_only);
+            rows.extend(listed.map(|c| Row::new(&a.url, &a.name, c)));
+        }
+        // Addons that have streams alone: the titles' own catalogue, as in a search.
+        if rows.is_empty() && self.addons.iter().any(|a| !a.off && a.gives("stream")) {
+            let titles = titles_addon();
+            let all = titles.catalogs.iter();
+            rows.extend(all.map(|c| Row::new(&titles.url, &titles.name, c)));
+        }
+        rows.extend(addons::anime_lists().map(|name| {
+            let list = Catalog {
+                kind: "anime".to_owned(),
+                id: name.to_owned(),
+                name: name.to_owned(),
+                pages: true,
+                ..Catalog::default()
+            };
+            Row::new("", "MyAnimeList", &list)
+        }));
+        for row in &mut rows {
+            if let Some(at) = old.iter().position(|o| o.key() == row.key()) {
+                *row = Row {
+                    failed: false,
+                    ..old.swap_remove(at)
+                };
+            }
+        }
+        self.board.rows = rows;
+    }
+
+    /// All of that row of the Board, page after page.
+    fn see_all(&mut self, n: usize) {
+        let (Some(row), View::Browse(b)) = (self.board.rows.get(n), &mut self.view) else {
+            return;
+        };
+        let mut now = Browse::default();
+        if row.url.is_empty() {
+            now.addon = b.addon.clone();
+            now.genres.insert(row.catalog.name.clone());
+            let mut all = now.addon.catalogs.iter();
+            now.catalog = all.position(|c| c.kind == "anime").unwrap_or(0);
+        } else {
+            let own = self.addons.iter().find(|a| a.url == row.url);
+            now.addon = own.map_or_else(titles_addon, browsed);
+            let same = |c: &Catalog| c.id == row.catalog.id && c.kind == row.catalog.kind;
+            now.catalog = now.addon.catalogs.iter().position(same).unwrap_or(0);
+        }
+        now.behind = Some(std::mem::take(b));
+        self.go(View::Browse(Box::new(now)));
+        self.ask_entries(false);
+    }
+
+    /// That entry alone, chosen; Back from what is opened of it goes to the Board.
+    fn step_in(&mut self, e: Entry, url: &str) {
+        if let View::Browse(b) = &mut self.view {
+            let behind = std::mem::take(b);
+            self.go(View::Browse(Box::new(Browse {
+                // Whose it is: what that addon says of it comes first.
+                addon: Addon {
+                    url: url.to_owned(),
+                    ..Addon::default()
+                },
+                entries: vec![e],
+                place: Place {
+                    chosen: Some(0),
+                    ..Place::default()
+                },
+                direct: true,
+                behind: Some(behind),
+                ..Browse::default()
+            })));
+        }
+    }
+
+    /// The streams of what was played last of the entry of that number.
+    fn go_on(&mut self, id: &str) {
+        let Some(w) = self.watched.iter().find(|w| w.entry.id == id).cloned() else {
+            return;
+        };
+        self.step_in(w.entry.clone(), "");
+        let paged = w.page.is_some();
+        if let View::Browse(b) = &mut self.view {
+            b.open = Some(Opened {
+                about: w.entry.said(),
+                entry: Some(w.entry),
+                videos: vec![Video {
+                    id: w.video,
+                    title: w.title,
+                    page: w.page,
+                    ..Video::default()
+                }],
+                place: Place {
+                    chosen: Some(0),
+                    ..Place::default()
+                },
+                ..Opened::default()
+            });
+        }
+        if !paged {
+            self.ask_streams();
+        }
+    }
+
+    /// The chosen video is played: the Board goes on from it.
+    fn played(&mut self) {
+        let Some(v) = self.chosen_video() else { return };
+        let View::Browse(b) = &self.view else { return };
+        let Some(o) = &b.open else { return };
+        let Some(e) = o.entry.clone() else { return };
+        let all = o.videos.len();
+        let at = o.place.chosen.unwrap_or(0) + 1;
+        let part = (e.kind != "channel" && all > 1).then(|| at as f32 / all as f32);
+        let now = addons::Watched {
+            entry: e,
+            video: v.id,
+            title: v.title,
+            page: v.page,
+            part,
+        };
+        addons::watch(&mut self.watched, now);
+        addons::save_watched(&self.watched);
     }
 
     fn ask_entries(&mut self, more: bool) {
@@ -995,6 +1421,7 @@ impl AddonsWindow {
             b.looked_up.clear();
             b.place = Place::default();
             b.end = false;
+            b.grew = 0;
         }
         let search = if c.search {
             b.search.trim().to_owned()
@@ -1004,6 +1431,12 @@ impl AddonsWindow {
         // Every addon's: those with that genre list it without a search.
         let every = b.addon.url.is_empty();
         let anime = c.kind == "anime";
+        // Of every type, or the one chosen.
+        let mut kinds: Vec<String> = vec![c.kind.clone()];
+        if every && c.kind.is_empty() {
+            let all = b.addon.catalogs.iter().map(|c| c.kind.clone());
+            kinds = all.filter(|k| !k.is_empty()).collect();
+        }
         if c.search_only && search.is_empty() && (!(every || anime) || b.genres.is_empty()) {
             // i18n: Addons: a catalogue that only answers a search
             self.note = t("Type what to look for and press Search.").to_owned();
@@ -1011,7 +1444,8 @@ impl AddonsWindow {
         }
         // Direct IMDb / Kitsu / TMDB ID typed in Search (e.g. tt0133093 or tt0903747:1:1).
         if !more && let Some((direct_id, inferred)) = addons::parse_direct_id(&search) {
-            let kind = inferred.unwrap_or(&c.kind).to_owned();
+            let kind = inferred.or(kinds.first().map(String::as_str));
+            let kind = kind.unwrap_or_default().to_owned();
             let entry = Entry {
                 id: direct_id.clone(),
                 kind: kind.clone(),
@@ -1031,8 +1465,8 @@ impl AddonsWindow {
                     entry: Some(entry.clone()),
                     videos: vec![addons::itself(&entry)],
                     place: Place {
-                        first: 0,
                         chosen: Some(0),
+                        ..Place::default()
                     },
                     ..Opened::default()
                 });
@@ -1048,16 +1482,24 @@ impl AddonsWindow {
             Some(got) if more => got.len(),
             _ => 0,
         };
+        // The same of a kind, when they are of several.
+        let skip_of = |n: usize, genre: &str, kind: &str| match b.got.get(&(n, genre.to_owned())) {
+            Some(got) if more && kinds.len() > 1 => got.iter().filter(|e| e.kind == kind).count(),
+            _ => skip(n, genre),
+        };
         // A search is of every genre, and its results are chosen from.
         let mut genres: Vec<&str> = b.genres.iter().map(String::as_str).collect();
         if genres.is_empty() || !search.is_empty() {
             genres = vec![""];
         }
         let mut from: Vec<(usize, String, String)> = Vec::new();
-        let mut mal = every && anime;
-        for (n, a) in self.addons.iter().enumerate() {
+        let mut mal = every && kinds.iter().any(|k| k == "anime");
+        // The titles' own catalogue, opened from the Board without being one of the addons.
+        let titles = (b.addon.url == addons::TITLES).then_some((TITLES, &b.addon));
+        let titles = titles.filter(|_| self.addons.iter().all(|a| a.url != addons::TITLES));
+        for (n, a) in self.addons.iter().enumerate().chain(titles) {
             if every && !search.is_empty() {
-                let same = |x: &&Catalog| x.search && x.kind == c.kind;
+                let same = |x: &&Catalog| x.search && kinds.contains(&x.kind);
                 for x in a.catalogs.iter().filter(|x| !a.off && same(x)) {
                     from.push((
                         n,
@@ -1067,16 +1509,20 @@ impl AddonsWindow {
                 }
             } else if every {
                 // The first of its catalogues with each genre, as it writes it.
-                let of = |genre: &&str| {
+                let of = |kind: &str, genre: &str| {
                     let mut all = a.catalogs.iter().filter(|x| !a.off && (!more || x.pages));
                     all.find_map(|x| {
                         let own = x.genres.iter().find(|g| g.eq_ignore_ascii_case(genre));
-                        let own = own.filter(|_| x.kind == c.kind && !x.search_only)?;
-                        let url = addons::catalog_url(&a.url, x, "", own, skip(n, genre));
-                        Some((n, (*genre).to_owned(), url))
+                        let own = own.filter(|_| x.kind == kind && !x.search_only)?;
+                        let at = skip_of(n, genre, kind);
+                        let url = addons::catalog_url(&a.url, x, "", own, at);
+                        Some((n, genre.to_owned(), url))
                     })
                 };
-                from.extend(genres.iter().filter_map(of).take(ASKED_GENRES));
+                for kind in &kinds {
+                    let all = genres.iter().filter_map(|g| of(kind, g));
+                    from.extend(all.take(ASKED_GENRES));
+                }
             } else if a.url == b.addon.url {
                 // As the addon has it: an anime's was given MyAnimeList's genres too.
                 let mut all = a.catalogs.iter();
@@ -1092,29 +1538,26 @@ impl AddonsWindow {
                 }));
             }
         }
-        if mal {
-            let chosen: Vec<&str> = b.genres.iter().map(String::as_str).collect();
-            let url = addons::mal_url(&chosen, &search, skip(MAL, ""));
-            from.extend(url.map(|url| (MAL, String::new(), url)));
-        }
         // Fallback to Cinemeta's catalogue when Search all has only stream/subtitle addons.
         let none = || {
             let mut all = self.addons.iter().filter(|a| !a.off);
             !all.any(|a| a.catalogs.iter().any(|x| x.search))
         };
-        if from.is_empty() && every && matches!(c.kind.as_str(), "movie" | "series") && none() {
-            let fallback = Catalog {
-                kind: c.kind.clone(),
-                id: "top".to_owned(),
-                search: true,
-                ..Catalog::default()
-            };
+        if from.is_empty() && every && none() {
             let n = TITLES;
-            from.extend(genres.iter().take(ASKED_GENRES).map(|genre| {
-                let at = skip(n, genre);
-                let url = addons::catalog_url(addons::TITLES, &fallback, &search, genre, at);
-                (n, (*genre).to_owned(), url)
-            }));
+            let titles = titles_addon();
+            for x in titles.catalogs.iter().filter(|x| kinds.contains(&x.kind)) {
+                from.extend(genres.iter().take(ASKED_GENRES).map(|genre| {
+                    let at = skip_of(n, genre, &x.kind);
+                    let url = addons::catalog_url(addons::TITLES, x, &search, genre, at);
+                    (n, (*genre).to_owned(), url)
+                }));
+            }
+        }
+        if mal {
+            let chosen: Vec<&str> = b.genres.iter().map(String::as_str).collect();
+            let url = addons::mal_url(&chosen, &search, skip(MAL, ""));
+            from.extend(url.map(|url| (MAL, String::new(), url)));
         }
         // Until an answer has something new.
         b.end = true;
@@ -1496,6 +1939,9 @@ impl AddonsWindow {
             if *a != new {
                 *a = new;
                 self.keep();
+                if !self.board.rows.is_empty() {
+                    self.lay_rows();
+                }
             }
         }
     }
@@ -1641,6 +2087,12 @@ impl AddonsWindow {
                 let base = base.clone();
                 return self.refreshed(&base, res);
             }
+            Want::Row(key) => {
+                if let Some(row) = self.board.rows.iter_mut().find(|r| r.key() == *key) {
+                    row.came(res);
+                }
+                return;
+            }
             // Of the same title whatever is shown now; without an answer its row says less.
             Want::About(id) => {
                 let said = res.map(|b| addons::entry_of(&String::from_utf8_lossy(&b)));
@@ -1717,8 +2169,12 @@ impl AddonsWindow {
         let said = String::from_utf8_lossy(body);
         let said = said.as_ref();
         match want {
-            Want::Picture | Want::Photo(..) | Want::Cast(_) | Want::Refresh(_) | Want::About(_) => {
-            }
+            Want::Picture
+            | Want::Photo(..)
+            | Want::Cast(_)
+            | Want::Refresh(_)
+            | Want::About(_)
+            | Want::Row(_) => {}
             Want::Page => match addons::link_on_page(said) {
                 Some(base) => self.ask_link(Link::Addon(base)),
                 // i18n: Addons: the page given doesn't name its addon's address
@@ -1932,17 +2388,30 @@ impl AddonsWindow {
         if let Some(file) = winui::picked(ctx, "addons-file") {
             self.add_file(&file);
         }
+        // Nothing of the entry opened from the Board is open anymore.
+        if let View::Browse(b) = &mut self.view
+            && b.direct
+            && b.open.is_none()
+            && b.info.is_none()
+        {
+            let behind = b.behind.take();
+            self.go(behind.map_or(View::List, View::Browse));
+        }
         let colors = *crate::theme::colors();
-        window(
+        sizable_window(
             ctx,
             "addons",
             // i18n: the Addons window's title
             "Addons",
             [W, H],
+            START,
             true,
             colors.window,
-            |ui, o| {
+            |ui, o, size| {
+                self.size = size;
+                let [w, h] = size;
                 let out = match &self.view {
+                    View::Browse(b) if b.on_board() => self.show_board(ui, o),
                     View::List => self.show_list(ui, o),
                     View::Browse(b) if b.streams.is_some() => self.show_streams(ui, o),
                     View::Browse(b) if b.open.is_some() => self.show_videos(ui, o),
@@ -1958,12 +2427,12 @@ impl AddonsWindow {
                     let all: Vec<String> = all.into_iter().filter(|s| !s.is_empty()).collect();
                     all.join("  ")
                 };
-                let at = r(o, 12.0, H - 52.0, W - 24.0, 16.0);
+                let at = r(o, 12.0, h - 52.0, w - 24.0, 16.0);
                 winui::readable_live(ui, at, "addons-note", &said);
                 let p = ui.painter();
-                let said = winui::ellipsize(p, &winui::tahoma(), &said, W - 24.0);
-                winui::text(p, o.x + 12.0, o.y + H - 44.0, &said, colors.muted);
-                let close = bottom_button(ui, o, W - 92.0, 80.0, "Close", true);
+                let said = winui::ellipsize(p, &winui::tahoma(), &said, w - 24.0);
+                winui::text(p, o.x + 12.0, o.y + h - 44.0, &said, colors.muted);
+                let close = bottom_button(ui, o, h, w - 92.0, 80.0, "Close", true);
                 if close || winui::escape_pressed(ui) {
                     return Outcome::Closed;
                 }
@@ -1990,7 +2459,8 @@ impl AddonsWindow {
 
     fn show_list(&mut self, ui: &mut Ui, o: Pos2) -> Outcome<Act> {
         let colors = *crate::theme::colors();
-        let rc = r(o, 60.0, 14.0, W - 60.0 - 100.0 - 12.0, 22.0);
+        let [w, h] = self.size;
+        let rc = r(o, 60.0, 14.0, w - 60.0 - 100.0 - 12.0, 22.0);
         // i18n: Addons: the label of the box an addon's link is pasted in
         label(ui, o, rc, "Link:");
         let edit = winui::edit(ui, rc, &mut self.link, true, self.private_link);
@@ -2003,7 +2473,7 @@ impl AddonsWindow {
         // i18n: Addons: the button that adds the addon whose link is in the box
         let add = winui::button(
             ui,
-            r(o, W - 92.0, 14.0, 80.0, 22.0),
+            r(o, w - 92.0, 14.0, 80.0, 22.0),
             "Add",
             ButtonKind::Default,
             true,
@@ -2030,7 +2500,7 @@ impl AddonsWindow {
         if (add || enter) && !self.link.trim().is_empty() {
             self.add_typed();
         }
-        let area = r(o, 12.0, 66.0, W - 24.0, 18.0 * ROW_H);
+        let area = r(o, 12.0, 66.0, w - 24.0, h - 140.0);
         let offering = !self.offered.is_empty();
         let shown = if offering {
             &self.offered
@@ -2067,14 +2537,14 @@ impl AddonsWindow {
         if offering {
             // i18n: Addons: asked before the addons read from a link or a file are added
             let said = t("Add what is listed here?");
-            winui::text(ui.painter(), o.x + 12.0, o.y + H - 62.0, said, colors.text);
+            winui::text(ui.painter(), o.x + 12.0, o.y + h - 62.0, said, colors.text);
             // i18n: Addons: agrees to add the addons listed
-            if bottom_button(ui, o, 12.0, 120.0, "Add these", true) {
+            if bottom_button(ui, o, h, 12.0, 120.0, "Add these", true) {
                 self.accept();
                 self.link.clear();
                 self.link_last.clear();
                 self.private_link = false;
-            } else if bottom_button(ui, o, 140.0, 80.0, "Cancel", true) {
+            } else if bottom_button(ui, o, h, 140.0, 80.0, "Cancel", true) {
                 self.offered.clear();
             }
             return Outcome::Open;
@@ -2084,33 +2554,34 @@ impl AddonsWindow {
             .as_ref()
             .is_some_and(|a| !a.off && (!a.catalogs.is_empty() || a.gives("stream")));
         // i18n: Addons: opens the chosen addon's channels or titles
-        let open = bottom_button(ui, o, 12.0, 80.0, "Open", can_open);
+        let open = bottom_button(ui, o, h, 12.0, 80.0, "Open", can_open);
         let off = chosen.as_ref().is_some_and(|a| a.off);
         // i18n: Addons: turns the chosen addon on or off (off: kept, not used)
         let name = if off { "Turn on" } else { "Turn off" };
-        let turn = bottom_button(ui, o, 98.0, 84.0, name, chosen.is_some());
-        let remove = bottom_button(ui, o, 188.0, 80.0, "Remove", chosen.is_some());
+        let turn = bottom_button(ui, o, h, 98.0, 84.0, name, chosen.is_some());
+        let remove = bottom_button(ui, o, h, 188.0, 80.0, "Remove", chosen.is_some());
         let at = self.place.chosen.filter(|_| chosen.is_some());
         let last = self.addons.len().saturating_sub(1);
         // i18n: Addons: moves the chosen addon up in the list: what it has comes before the others'
-        let up = bottom_button(ui, o, 284.0, 60.0, "Up", at.is_some_and(|i| i > 0));
+        let up = bottom_button(ui, o, h, 284.0, 60.0, "Up", at.is_some_and(|i| i > 0));
         // i18n: Addons: moves the chosen addon down in the list
-        let down = bottom_button(ui, o, 350.0, 60.0, "Down", at.is_some_and(|i| i < last));
+        let down = bottom_button(ui, o, h, 350.0, 60.0, "Down", at.is_some_and(|i| i < last));
         // i18n: Addons: adds the addons a file lists
-        let file = bottom_button(ui, o, 426.0, 140.0, "Add from a file...", true);
-        // i18n: Addons: searches the catalogues of every addon at once
+        let file = bottom_button(ui, o, h, 426.0, 140.0, "Add from a file...", true);
+        // i18n: Addons: opens the rows of posters of what every addon has, where they are searched too
         let all = bottom_button(
             ui,
             o,
+            h,
             572.0,
             120.0,
-            "Search all...",
-            !self.addons.is_empty(),
+            "Board",
+            self.addons.iter().any(|a| !a.off),
         );
         if open || opened {
             self.open_addon();
         } else if all {
-            self.open_all();
+            self.open_board();
         } else if turn && let Some(a) = at.and_then(|i| self.addons.get_mut(i)) {
             a.off = !a.off;
             self.keep();
@@ -2137,12 +2608,352 @@ impl AddonsWindow {
         Outcome::Open
     }
 
+    /// The search box, the genres, the way to the addons, and the types under them: the same on
+    /// the Board and over what a search of every addon found. Whether what is listed is to be
+    /// asked for, and whether the addons' list is wanted.
+    fn top_bar(&mut self, ui: &mut Ui, o: Pos2) -> (bool, bool) {
+        let colors = *crate::theme::colors();
+        let w = self.size[0];
+        let View::Browse(b) = &mut self.view else {
+            return (false, false);
+        };
+        let rc = r(o, 12.0, 14.0, w - 364.0, 22.0);
+        let edit = winui::edit(ui, rc, &mut b.search, true, false);
+        // i18n: Addons: the search box over the rows of posters, while it is empty
+        let hint = t("Search every addon");
+        winui::name(&edit, hint);
+        if b.search.is_empty() && !edit.has_focus() {
+            let y = winui::label_beside(rc);
+            winui::text(ui.painter(), o.x + 18.0, y, hint, colors.muted);
+        }
+        let go = r(o, w - 344.0, 14.0, 76.0, 22.0);
+        let go = winui::button(ui, go, "Search", ButtonKind::Default, true, None).clicked();
+        let enter = edit.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let mut asked = go || enter;
+        // Searched for by itself once the typing rests.
+        let now = ui.input(|i| i.time);
+        if edit.changed() {
+            self.typed = Some(now);
+        }
+        if asked {
+            self.typed = None;
+        } else if let Some(at) = self.typed {
+            if now - at >= REST {
+                self.typed = None;
+                let s = b.search.trim();
+                let long = s.is_empty() || s.chars().count() >= LETTERS;
+                // A number opens its title: only once it is typed whole.
+                asked = long && s != b.asked && addons::parse_direct_id(s).is_none();
+            } else {
+                let left = Duration::from_secs_f64(REST - (now - at));
+                ui.ctx().request_repaint_after(left);
+            }
+        }
+        let rc = r(o, w - 260.0, 14.0, 140.0, 22.0);
+        asked |= genres_combo(ui, rc, b);
+        // i18n: Addons: over the rows of posters: opens the list of addons, to add or turn them off
+        let list = winui::button(
+            ui,
+            r(o, w - 112.0, 14.0, 100.0, 22.0),
+            "Addons...",
+            ButtonKind::Normal,
+            true,
+            None,
+        );
+
+        // The type of every one of them is the last.
+        let all = b.addon.catalogs.len();
+        let order = (all.saturating_sub(1)..all).chain(0..all.saturating_sub(1));
+        let mut x = 12.0;
+        for n in order {
+            let kind = &b.addon.catalogs[n].kind;
+            let name = if kind.is_empty() {
+                // i18n: Addons: films, series and everything else, not one type
+                t("All").to_owned()
+            } else {
+                type_name(kind)
+            };
+            let wide = winui::text_width(ui.painter(), &name).ceil() + 26.0;
+            if x + wide > w - 12.0 {
+                break;
+            }
+            let rc = r(o, x, 46.0, wide, 24.0);
+            x += wide + 6.0;
+            let resp = ui.interact(rc, egui::Id::unique(("addons-kind", n)), Sense::click());
+            let on = b.catalog == n;
+            winui::expose(&resp, egui::Role::RadioButton, &name, true, Some(on));
+            let (face, ink) = match (on, resp.hovered()) {
+                (true, false) => (colors.button_accent, colors.button_accent_text),
+                (true, true) => (colors.button_accent_hot, colors.button_accent_text),
+                (false, true) => (colors.button_hot, colors.button_text),
+                (false, false) => (colors.button, colors.button_text),
+            };
+            let p = ui.painter();
+            p.rect_filled(rc, 12.0, face);
+            if !on {
+                let line = Stroke::new(1.0, colors.button_border);
+                p.rect_stroke(rc, 12.0, line, egui::StrokeKind::Inside);
+            }
+            p.text(
+                rc.center(),
+                Align2::CENTER_CENTER,
+                name,
+                winui::tahoma(),
+                ink,
+            );
+            if resp.has_focus() {
+                winui::focus_ring_round(p, rc, 12.0);
+            }
+            if resp.clicked() && !on {
+                let rows = b.on_board();
+                b.catalog = n;
+                let of = &b.addon.catalogs[n].genres;
+                b.genres.retain(|g| of.contains(g));
+                asked |= !rows;
+                self.board.scroll = Glide::default();
+            }
+        }
+        (asked, list.clicked())
+    }
+
+    /// Rows of posters to scroll through: what was played last, then every addon's catalogues.
+    /// What is in one is asked for as it comes into sight.
+    fn show_board(&mut self, ui: &mut Ui, o: Pos2) -> Outcome<Act> {
+        let colors = *crate::theme::colors();
+        let [w, h] = self.size;
+        let (asked, list) = self.top_bar(ui, o);
+        let kind = match &self.view {
+            View::Browse(b) => b.addon.catalogs.get(b.catalog).map(|c| c.kind.clone()),
+            _ => None,
+        };
+        let kind = kind.unwrap_or_default();
+        let of_kind = |k: &str| kind.is_empty() || kind == k;
+
+        let area = r(o, 0.0, UNDER_BAR, w, h - UNDER_BAR - 58.0);
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(area));
+        let ui = &mut ui;
+        ui.set_clip_rect(area);
+        let mut board = std::mem::take(&mut self.board);
+        let played: Vec<Entry> = self.watched.iter().map(|x| x.entry.clone()).collect();
+        let played: Vec<Entry> = played.into_iter().filter(|e| of_kind(&e.kind)).collect();
+        let shown = board.rows.iter().filter(|x| of_kind(&x.catalog.kind));
+        let rows = shown.filter(|x| !x.empty()).count() + usize::from(!played.is_empty());
+        let total = rows as f32 * BOARD_ROW_H;
+        if ui.rect_contains_pointer(area) {
+            board.scroll.by(-ui.input(|i| i.smooth_scroll_delta.y));
+        }
+        let at = board.scroll.step(ui.ctx(), total - area.height());
+        // What Tab goes to comes into sight.
+        let mut seen = None;
+        let mut done: Option<(Press, Entry, String, bool)> = None;
+        let mut whole = None;
+        let mut y = UNDER_BAR - at;
+        let near = |y: f32| y < h + 200.0 && y + BOARD_ROW_H > UNDER_BAR;
+
+        if !played.is_empty() {
+            if near(y) {
+                // i18n: Addons: the first row of posters: what was played last, to go on with
+                let title = t("Continue Watching");
+                let head = egui::pos2(o.x, o.y + y);
+                let most = strip_length(played.len()) - (w - 24.0 - BAR);
+                row_head(ui, head, w, (title, ""), &mut board.watched, most, false);
+                let got = self.strip(ui, o, (y, "watched"), &played, &mut board.watched, true);
+                if got.1 {
+                    seen = Some(y);
+                }
+                if let Some((press, n)) = got.0 {
+                    done = Some((press, played[n].clone(), String::new(), true));
+                }
+            }
+            y += BOARD_ROW_H;
+        }
+        let titles: Vec<String> = board.rows.iter().map(|x| x.title.clone()).collect();
+        for (n, row) in board.rows.iter_mut().enumerate() {
+            if !of_kind(&row.catalog.kind) || row.empty() {
+                continue;
+            }
+            if near(y) {
+                if row.entries.is_empty() {
+                    row.ask(&mut self.asks);
+                }
+                // The addon's name tells two of one title apart.
+                let twice = titles.iter().filter(|x| **x == row.title).count() > 1;
+                let by = if twice { row.by.as_str() } else { "" };
+                let head = egui::pos2(o.x, o.y + y);
+                let most = strip_length(row.entries.len()) - (w - 24.0 - BAR);
+                let title = (row.title.as_str(), by);
+                if row_head(ui, head, w, title, &mut row.scroll, most, true) {
+                    whole = Some(n);
+                }
+                let key = row.key();
+                if row.entries.is_empty() {
+                    if row.failed {
+                        // i18n: Addons: a row of posters: the addon's server didn't answer
+                        let said = t("This list couldn't be loaded.");
+                        let at = o.y + y + HEAD_H + 40.0;
+                        winui::text(ui.painter(), o.x + 12.0, at, said, colors.muted);
+                        let rc = r(o, 12.0, y + HEAD_H + 54.0, 100.0, 22.0);
+                        let kind = ButtonKind::Normal;
+                        if winui::button(ui, rc, "Try again", kind, true, None).clicked() {
+                            row.failed = false;
+                        }
+                    } else {
+                        let mut x = 12.0;
+                        while x < w - BAR {
+                            let at = r(o, x, y + HEAD_H, CARD_W, POSTER_H);
+                            blank(ui.painter(), at, false);
+                            x += CARD_W + GAP;
+                        }
+                    }
+                } else {
+                    let got = self.strip(ui, o, (y, &key), &row.entries, &mut row.scroll, false);
+                    if got.1 {
+                        seen = Some(y);
+                    }
+                    if let Some((press, n)) = got.0 {
+                        done = Some((press, row.entries[n].clone(), row.url.clone(), false));
+                    }
+                    // Two screens before its end.
+                    if most - row.scroll.at < 2.0 * w {
+                        row.ask(&mut self.asks);
+                    }
+                }
+            }
+            y += BOARD_ROW_H;
+        }
+        if let Some(y) = seen {
+            let (top, end) = (y - UNDER_BAR, y + BOARD_ROW_H - (h - 58.0));
+            if top < 0.0 || end > 0.0 {
+                board.scroll.to = board.scroll.at + if top < 0.0 { top } else { end };
+                ui.ctx().request_repaint();
+            }
+        }
+        scroll_bar(ui, area, "addons-board", total, &mut board.scroll);
+        self.board = board;
+
+        let of = self.board.chosen.clone();
+        let picked = self.card_menu(ui, of.as_ref().is_some_and(|(.., played)| *played));
+        if list {
+            self.go(View::List);
+            return Outcome::Open;
+        }
+        if asked {
+            self.ask_entries(false);
+        } else if let Some(n) = whole {
+            self.see_all(n);
+        } else if let (Some(picked), Some((e, url, _))) = (picked, of) {
+            match picked {
+                Picked::Info => {
+                    self.step_in(e, &url);
+                    self.ask_info();
+                }
+                Picked::Videos => {
+                    self.step_in(e, &url);
+                    self.ask_videos();
+                }
+                Picked::Forget => {
+                    self.watched.retain(|x| x.entry.id != e.id);
+                    addons::save_watched(&self.watched);
+                }
+            }
+        } else if let Some((press, e, url, played)) = done {
+            if press == Press::Open || press == Press::Play {
+                self.card_at = ui.input(|i| i.time);
+            }
+            match press {
+                Press::Choose => {}
+                Press::Menu(at) => {
+                    self.board.chosen = Some((e, url, played));
+                    self.menu = Some(at);
+                    ui.ctx().request_repaint();
+                }
+                Press::Open | Press::Play if played => self.go_on(&e.id),
+                Press::Open | Press::Info => {
+                    self.step_in(e, &url);
+                    self.ask_info();
+                }
+                Press::Play => {
+                    self.step_in(e, &url);
+                    self.ask_videos();
+                }
+            }
+        }
+        Outcome::Open
+    }
+
+    /// The cards of a row of the Board, `y` under the window's top: what was done to which, and
+    /// whether one of them just got the keys.
+    fn strip(
+        &mut self,
+        ui: &mut Ui,
+        o: Pos2,
+        (y, key): (f32, &str),
+        all: &[Entry],
+        scroll: &mut Glide,
+        played: bool,
+    ) -> (Option<(Press, usize)>, bool) {
+        let w = self.size[0];
+        let whole = ui.clip_rect();
+        let room = r(o, 6.0, y + HEAD_H - 4.0, w - 12.0 - BAR, CARD_H + 8.0);
+        ui.set_clip_rect(whole.intersect(room));
+        let most = strip_length(all.len()) - (w - 24.0 - BAR);
+        if ui.rect_contains_pointer(room) {
+            // Shift and the wheel, a wheel that tilts, two fingers.
+            scroll.by(-ui.input(|i| i.smooth_scroll_delta.x) * winui::fwd());
+        }
+        let at = scroll.step(ui.ctx(), most);
+        let step = CARD_W + GAP;
+        let first = (at / step) as usize;
+        let count = (w / step) as usize + 2;
+        let (mut done, mut seen) = (None, false);
+        for (n, e) in all.iter().enumerate().skip(first).take(count) {
+            let x = 12.0 + n as f32 * step - at;
+            let card = Card {
+                at: Rect::from_min_size(o + egui::vec2(x, y + HEAD_H), egui::vec2(CARD_W, CARD_H)),
+                tex: self.poster_of(ui.ctx(), e),
+                chosen: false,
+                played: played.then(|| {
+                    let of = self.watched.iter().find(|x| x.entry.id == e.id);
+                    of.and_then(|x| x.part)
+                }),
+            };
+            let (resp, press) = card.show(ui, egui::Id::unique(("addons-card", key, &e.id)), e);
+            if resp.dragged_by(egui::PointerButton::Primary) {
+                scroll.by(-resp.drag_delta().x * winui::fwd());
+            }
+            if resp.gained_focus() && ui.input(|i| !i.pointer.any_down()) {
+                seen = true;
+                let end = x + CARD_W + 12.0 + BAR - w;
+                if x < 12.0 {
+                    scroll.to = at + x - 12.0;
+                } else if end > 0.0 {
+                    scroll.to = at + end;
+                }
+            }
+            if let Some(press) = press {
+                done = Some((press, n));
+            }
+        }
+        ui.set_clip_rect(whole);
+        (done, seen)
+    }
+
+    fn poster_of(&mut self, ctx: &egui::Context, e: &Entry) -> Option<egui::TextureHandle> {
+        let url = poster(&self.pictures, &mut self.photos, &mut self.asks, e)?;
+        picture(ctx, &mut self.pictures, &mut self.asks, &url)
+    }
+
     fn show_entries(&mut self, ui: &mut Ui, o: Pos2) -> Outcome<Act> {
+        let [w, h] = self.size;
+        let of_all = matches!(&self.view, View::Browse(b) if b.of_all());
+        let (mut asked, mut list) = (false, false);
+        if of_all {
+            (asked, list) = self.top_bar(ui, o);
+        }
         let View::Browse(b) = &mut self.view else {
             return Outcome::Open;
         };
         let films = !b.actor.is_empty();
-        let mut asked = false;
         if films {
             // i18n: Addons: above the films and series an actor is in; {name} = the actor
             let said = t("Filmography: {name}");
@@ -2165,24 +2976,17 @@ impl AddonsWindow {
             ];
             let at = FilmSort::ALL.iter().position(|x| *x == b.sort);
             let at = at.unwrap_or(0);
-            let rc = r(o, W - 380.0, 14.0, 180.0, 22.0);
+            let rc = r(o, w - 380.0, 14.0, 180.0, 22.0);
             let id = "addons-film-sort";
             let sort = winui::combo_light_named(ui, rc, &sorts, at, true, id, "Sort by");
             if let Some(n) = sort.filter(|n| *n != at) {
                 b.sort = FilmSort::ALL[n];
-                b.place.first = 0;
+                b.place.scroll = 0.0;
                 b.list();
             }
-        } else {
-            let names: Vec<String> = b
-                .addon
-                .catalogs
-                .iter()
-                .map(|c| match c.name.as_str() {
-                    "" => format!("{} ({})", c.id, c.kind),
-                    n => format!("{n} ({})", c.kind),
-                })
-                .collect();
+            asked |= genres_combo(ui, r(o, w - 192.0, 14.0, 180.0, 22.0), b);
+        } else if !of_all {
+            let names: Vec<String> = b.addon.catalogs.iter().map(catalog_title).collect();
             let names: Vec<&str> = names.iter().map(String::as_str).collect();
             let rc = r(o, 12.0, 14.0, 180.0, 22.0);
             if let Some(n) = winui::combo_light(ui, rc, &names, b.catalog, true, "addons-catalog") {
@@ -2192,115 +2996,210 @@ impl AddonsWindow {
                     b.genres.clear();
                 }
             }
-        }
-        let c = b.addon.catalogs.get(b.catalog).cloned().unwrap_or_default();
-        // i18n: Addons: a catalogue's genres: every one of them
-        let all = t("All genres");
-        let genres: Vec<(&str, bool)> = c
-            .genres
-            .iter()
-            .map(|g| (g.as_str(), b.genres.contains(g)))
-            .collect();
-        let face = genres_said(&b.genres, all);
-        let rc = r(o, if films { W - 192.0 } else { 200.0 }, 14.0, 180.0, 22.0);
-        let some = !genres.is_empty();
-        if let Some(row) = winui::combo_checks(ui, rc, &face, all, &genres, some, "addons-genre") {
-            asked |= b.press_genre(row);
-        }
-        if !films {
-            let rc = r(o, 392.0, 14.0, W - 392.0 - 104.0, 22.0);
-            let edit = winui::edit(ui, rc, &mut b.search, c.search, false);
-            let kind = if c.search {
+            asked |= genres_combo(ui, r(o, 200.0, 14.0, 180.0, 22.0), b);
+            let search = b.addon.catalogs.get(b.catalog).is_some_and(|c| c.search);
+            let rc = r(o, 392.0, 14.0, w - 392.0 - 104.0, 22.0);
+            let edit = winui::edit(ui, rc, &mut b.search, search, false);
+            let kind = if search {
                 ButtonKind::Default
             } else {
                 ButtonKind::Disabled
             };
             let go = winui::button(
                 ui,
-                r(o, W - 92.0, 14.0, 80.0, 22.0),
+                r(o, w - 92.0, 14.0, 80.0, 22.0),
                 "Search",
                 kind,
                 true,
                 None,
             );
             let enter = edit.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            asked |= go.clicked() || (enter && c.search);
+            asked |= go.clicked() || (enter && search);
         }
 
-        let area = r(o, 12.0, 46.0, LIST_W, 19.0 * ROW_H);
-        // All of a search's may be of other genres.
-        let left_out = b.entries.is_empty() && b.got.values().any(|g| !g.is_empty());
-        let none = if left_out { t("Nothing found.") } else { "" };
-        let (all, pictures, asks) = (&b.entries, &mut self.pictures, &mut self.asks);
-        let photos = &mut self.photos;
-        let (opened, right) = list_in(
-            ui,
-            area,
-            "addons-entries",
-            (all.len(), ENTRY_H),
-            &mut b.place,
-            none,
-            |i| entry_said(&all[i]),
-            |p, i, row, inks| {
-                let e = &all[i];
-                let url = poster(pictures, photos, asks, e);
-                let tex = url.and_then(|url| picture(p.ctx(), pictures, asks, &url));
-                draw_entry(p, e, row, inks, tex);
-            },
-        );
-        let shown = b.place.chosen.and_then(|i| b.entries.get(i)).cloned();
+        let c = b.addon.catalogs.get(b.catalog).cloned().unwrap_or_default();
         // Every addon's are searched at once, and only a genre goes on.
         let pages = c.pages && (!b.addon.url.is_empty() || b.asked.is_empty());
         let more = pages && !b.end && b.got.values().any(|g| !g.is_empty());
-        if let Some(e) = &shown {
-            let url = poster(&self.pictures, &mut self.photos, &mut self.asks, e);
-            self.panel(ui, o, url.as_deref(), &e.name, &e.said());
+        let more = more && self.waiting == 0;
+        let top = if of_all { UNDER_BAR } else { 46.0 };
+        let (did, end) = self.grid(ui, o, top);
+        // Unless the last page failed, or gave nothing that is shown.
+        let View::Browse(b) = &mut self.view else {
+            return Outcome::Open;
+        };
+        let go_on = more && end && self.note.is_empty() && b.entries.len() > b.grew;
+        if go_on {
+            b.grew = b.entries.len();
         }
+        let mut press = None;
+        if let Some((what, n)) = did {
+            b.place.chosen = Some(n);
+            press = Some(what);
+        }
+        let shown = b.place.chosen.is_some_and(|i| i < b.entries.len());
+        // Where Back goes.
+        let home = b.behind.as_ref().map_or(of_all, |b| b.on_board());
         // i18n: Addons: goes back to the list before
-        let back = bottom_button(ui, o, 12.0, 90.0, "Back", true);
+        let back = t("Back");
+        // i18n: Addons: goes back to the rows of posters
+        let board = t("Back to Board");
+        let back = if home { board } else { back };
+        let back = bottom_button(ui, o, h, 12.0, 92.0, back, true);
         // i18n: Addons: shows the chosen channel's or title's videos
-        let videos = bottom_button(ui, o, 110.0, 110.0, "Show videos", shown.is_some());
+        let videos = bottom_button(ui, o, h, 110.0, 110.0, "Show videos", shown);
         // i18n: Addons: lists the catalogue's next entries too
-        let more = bottom_button(ui, o, 228.0, 90.0, "More", more && self.waiting == 0);
+        let more = bottom_button(ui, o, h, 228.0, 90.0, "More", more);
         // i18n: Addons: the chosen film's or series' actors, director and description
-        let about = bottom_button(ui, o, 326.0, 90.0, "Info", shown.is_some());
-        let (info, listed) = self.entry_menu(ui);
+        let about = bottom_button(ui, o, h, 326.0, 90.0, "Info", shown);
+        let picked = self.card_menu(ui, false);
         // After the menu that was open, which the same click closes.
-        if right.is_some() {
-            self.menu = right;
+        if let Some(Press::Menu(at)) = press {
+            self.menu = Some(at);
             ui.ctx().request_repaint();
         }
-        if back {
+        if matches!(press, Some(Press::Open | Press::Play)) {
+            self.card_at = ui.input(|i| i.time);
+        }
+        if list {
             self.menu = None;
-            let behind = match &mut self.view {
-                View::Browse(b) => b.behind.take(),
-                _ => None,
-            };
-            self.go(behind.map_or(View::List, View::Browse));
-        } else if info || about {
+            self.go(View::List);
+        } else if back {
+            self.menu = None;
+            self.back();
+        } else if picked == Some(Picked::Info)
+            || about
+            || matches!(press, Some(Press::Open | Press::Info))
+        {
             self.ask_info();
         } else if asked {
             self.ask_entries(false);
-        } else if more {
+        } else if more || go_on {
             self.ask_entries(true);
-        } else if videos || opened || listed {
+        } else if videos || picked == Some(Picked::Videos) || press == Some(Press::Play) {
             self.ask_videos();
         }
         Outcome::Open
     }
 
-    /// The chosen entry's menu, while it is open: whether its Info, or its Show videos, was
-    /// chosen.
-    fn entry_menu(&mut self, ui: &Ui) -> (bool, bool) {
-        use crate::chrome::{self, MenuEntry, PopupResult};
-        let Some(at) = self.menu else {
-            return (false, false);
+    /// From the entries listed to what was there before them: the Board, when it was a search.
+    fn back(&mut self) {
+        let View::Browse(b) = &mut self.view else {
+            return;
         };
-        let entries = [
+        if let Some(behind) = b.behind.take() {
+            self.go(View::Browse(behind));
+        } else if b.of_all() {
+            b.search.clear();
+            b.genres.clear();
+            self.typed = None;
+            self.ask_entries(false);
+            self.note.clear();
+        } else {
+            self.go(View::List);
+        }
+    }
+
+    /// The entries as cards, from `top` down to the note: what was done to which, and whether
+    /// the end of them is near.
+    fn grid(&mut self, ui: &mut Ui, o: Pos2, top: f32) -> (Option<(Press, usize)>, bool) {
+        let [w, h] = self.size;
+        let View::Browse(b) = &mut self.view else {
+            return (None, false);
+        };
+        let area = r(o, 0.0, top, w, h - top - 58.0);
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(area));
+        let ui = &mut ui;
+        ui.set_clip_rect(area);
+        let all = std::mem::take(&mut b.entries);
+        let (columns, step) = columns(w);
+        let row_h = CARD_H + GAP;
+        let total = all.len().div_ceil(columns) as f32 * row_h + 4.0;
+        let mut scroll = Glide {
+            at: b.place.scroll,
+            to: b.place.scroll,
+        };
+        let chosen = b.place.chosen;
+        // All of a search's may be of other genres.
+        let left_out = all.is_empty() && b.got.values().any(|g| !g.is_empty());
+        if ui.rect_contains_pointer(area) {
+            scroll.by(-ui.input(|i| i.smooth_scroll_delta.y));
+        }
+        let at = scroll.step(ui.ctx(), total - area.height());
+        let first = (at / row_h) as usize * columns;
+        let count = ((area.height() / row_h) as usize + 2) * columns;
+        let mut done = None;
+        let place = |n: usize| {
+            let (row, column) = (n / columns, n % columns);
+            egui::vec2(
+                12.0 + column as f32 * step,
+                top + 4.0 + row as f32 * row_h - at,
+            )
+        };
+        for (n, e) in all.iter().enumerate().skip(first).take(count) {
+            let to = place(n);
+            if to.y > h - 58.0 {
+                break;
+            }
+            let card = Card {
+                at: Rect::from_min_size(o + to, egui::vec2(CARD_W, CARD_H)),
+                tex: self.poster_of(ui.ctx(), e),
+                chosen: chosen == Some(n),
+                played: None,
+            };
+            let id = egui::Id::unique(("addons-entries", n));
+            let (resp, press) = card.show(ui, id, e);
+            if resp.gained_focus() && ui.input(|i| !i.pointer.any_down()) {
+                let end = to.y + CARD_H + 4.0 - (h - 58.0);
+                if to.y < top {
+                    scroll.by(to.y - top - 4.0);
+                } else if end > 0.0 {
+                    scroll.by(end);
+                }
+                ui.ctx().request_repaint();
+            }
+            if let Some(press) = press {
+                done = Some((press, n));
+            }
+        }
+        if all.is_empty() && self.waiting > 0 {
+            for n in 0..count {
+                let to = place(n);
+                blank(ui.painter(), r(o, to.x, to.y, CARD_W, POSTER_H), false);
+            }
+        } else if left_out {
+            let ink = crate::theme::colors().muted;
+            let (at, font) = (Align2::CENTER_CENTER, FontId::proportional(13.0));
+            let p = ui.painter();
+            p.text(area.center(), at, t("Nothing found."), font, ink);
+        }
+        scroll_bar(ui, area, "addons-grid", total, &mut scroll);
+        if let View::Browse(b) = &mut self.view {
+            b.entries = all;
+            b.place.scroll = scroll.to;
+        }
+        (done, at + area.height() > total - row_h)
+    }
+
+    /// The menu of the card right-clicked, while it is open: what was chosen in it.
+    fn card_menu(&mut self, ui: &Ui, played: bool) -> Option<Picked> {
+        use crate::chrome::{self, MenuEntry, PopupResult};
+        let at = self.menu?;
+        let mut entries = vec![
             // i18n: Addons: right-click menu of a film or series: its actors, director and description
-            MenuEntry::Item("Info", true, true, false),
-            MenuEntry::Item("Show videos", false, true, false),
+            MenuEntry::Item("Info", Picked::Info, true, false),
+            MenuEntry::Item("Show videos", Picked::Videos, true, false),
         ];
+        if played {
+            entries.push(MenuEntry::Sep);
+            // i18n: Addons: right-click menu of what was played last: takes it out of the Continue Watching row
+            entries.push(MenuEntry::Item(
+                "Remove from this row",
+                Picked::Forget,
+                true,
+                false,
+            ));
+        }
         let kind = chrome::MenuKind::Context;
         let got = chrome::popup(ui.ctx(), kind, "addons-entry", at, &entries, &|_| None);
         // The keys were the menu's: Escape doesn't close the window too.
@@ -2309,8 +3208,8 @@ impl AddonsWindow {
             self.menu = None;
         }
         match got {
-            PopupResult::Chosen(info) => (info, !info),
-            _ => (false, false),
+            PopupResult::Chosen(what) => Some(what),
+            _ => None,
         }
     }
 
@@ -2325,11 +3224,13 @@ impl AddonsWindow {
         };
         let e = i.entry.clone();
         let m = i.meta.clone().unwrap_or_default();
-        let list = r(o, 584.0, 46.0, W - 584.0 - 12.0, 19.0 * ROW_H);
+        let [w, h] = self.size;
+        let split = w - 236.0;
+        let list = r(o, split, 46.0, 224.0, h - 120.0);
         // i18n: Addons: above the list of a film's or series' actors
         winui::text(
             ui.painter(),
-            list.left(),
+            o.x + split,
             o.y + 30.0,
             t("Actors"),
             colors.text,
@@ -2342,7 +3243,8 @@ impl AddonsWindow {
         };
         let (pictures, asks) = (&mut self.pictures, &mut self.asks);
         let photos = &mut self.photos;
-        let row_h = list.height() / 7.0;
+        // Seven in the least window.
+        let row_h = (H - 120.0) / 7.0;
         list_in(
             ui,
             list,
@@ -2359,12 +3261,8 @@ impl AddonsWindow {
                 draw_actor(p, &c.name, row, ink, tex);
             },
         );
-        // Not kept: the same one can be clicked again after Back. A right click is none.
+        // Not kept: the same one can be clicked again after Back.
         let actor = i.place.chosen.take();
-        let second = egui::PointerButton::Secondary;
-        let actor = actor.filter(|_| {
-            !ui.input(|i| i.pointer.button_down(second) || i.pointer.button_released(second))
-        });
         if !m.cast.is_empty() && self.waiting == 0 && self.note.is_empty() {
             // i18n: Addons: under a film's or series' information, beside its list of actors
             self.note = t("Click an actor to see the films and series they are in.").to_owned();
@@ -2395,7 +3293,7 @@ impl AddonsWindow {
             (directors, winui::tahoma(), colors.text),
             (e.about.clone(), winui::tahoma(), colors.muted),
         ];
-        let (x, w) = (o.x + 224.0, 584.0 - 224.0 - 16.0);
+        let (x, w) = (o.x + 224.0, split - 224.0 - 16.0);
         let mut y = o.y + 30.0;
         let mut whole = String::new();
         for (s, font, ink) in said.into_iter().filter(|(s, ..)| !s.is_empty()) {
@@ -2410,11 +3308,18 @@ impl AddonsWindow {
             }
             y += 6.0;
         }
-        winui::readable_live(ui, r(o, 224.0, 14.0, w, 412.0), "addons-info", &whole);
+        winui::readable_live(ui, r(o, 224.0, 14.0, w, h - 88.0), "addons-info", &whole);
 
-        let back = bottom_button(ui, o, 12.0, 90.0, "Back", true);
-        let videos = bottom_button(ui, o, 110.0, 110.0, "Show videos", true);
-        if back {
+        let back = bottom_button(ui, o, h, 12.0, 90.0, "Back", true);
+        let videos = bottom_button(ui, o, h, 110.0, 110.0, "Show videos", true);
+        // The second click of a double click on a card, whose first one opened this: it plays.
+        let twice = ui.input(|i| {
+            let left = egui::PointerButton::Primary;
+            i.pointer.button_double_clicked(left) && i.time - self.card_at < DOUBLE
+        });
+        if twice {
+            self.ask_videos();
+        } else if back {
             self.fresh();
             self.note.clear();
             if let View::Browse(b) = &mut self.view {
@@ -2429,6 +3334,7 @@ impl AddonsWindow {
     }
 
     fn show_videos(&mut self, ui: &mut Ui, o: Pos2) -> Outcome<Act> {
+        let [w, h] = self.size;
         let colors = *crate::theme::colors();
         let View::Browse(b) = &mut self.view else {
             return Outcome::Open;
@@ -2439,14 +3345,14 @@ impl AddonsWindow {
         let Some(entry) = op.entry.clone() else {
             return Outcome::Open;
         };
-        let title = winui::ellipsize(ui.painter(), &winui::tahoma(), &entry.name, W - 24.0);
+        let title = winui::ellipsize(ui.painter(), &winui::tahoma(), &entry.name, w - 24.0);
         winui::text(ui.painter(), o.x + 12.0, o.y + 30.0, &title, colors.text);
         let rows: Vec<(String, String)> = op
             .videos
             .iter()
             .map(|v| (v.title.clone(), v.date.clone()))
             .collect();
-        let area = r(o, 12.0, 46.0, LIST_W, 19.0 * ROW_H);
+        let area = r(o, 12.0, 46.0, w - BESIDE, h - 120.0);
         let opened = rows_in(ui, area, "addons-videos", &rows, &mut op.place, "");
         let chosen = op.place.chosen.and_then(|i| op.videos.get(i)).cloned();
         let (picture, about) = match &chosen {
@@ -2462,12 +3368,12 @@ impl AddonsWindow {
         self.panel(ui, o, picture.as_deref(), &name, &about);
         let page = chosen.as_ref().and_then(|v| v.page.clone());
         let some = chosen.as_ref().is_some_and(|v| !v.id.is_empty());
-        let back = bottom_button(ui, o, 12.0, 90.0, "Back", true);
+        let back = bottom_button(ui, o, h, 12.0, 90.0, "Back", true);
         // i18n: Addons: looks for where the chosen film or episode can be played or downloaded from
-        let streams = bottom_button(ui, o, 110.0, 120.0, "Find streams", some);
+        let streams = bottom_button(ui, o, h, 110.0, 120.0, "Find streams", some);
         // i18n: Addons: plays the chosen video, on its page in the browser (a film: in the player)
-        let play = bottom_button(ui, o, 238.0, 90.0, "Play", page.is_some());
-        let download = bottom_button(ui, o, 336.0, 110.0, "Download", page.is_some());
+        let play = bottom_button(ui, o, h, 238.0, 90.0, "Play", page.is_some());
+        let download = bottom_button(ui, o, h, 336.0, 110.0, "Download", page.is_some());
         if back {
             self.fresh();
             self.note.clear();
@@ -2478,6 +3384,7 @@ impl AddonsWindow {
             self.ask_streams();
         } else if let Some(page) = page {
             if play || opened {
+                self.played();
                 return Outcome::Done(Act::Play(page, Vec::new()));
             }
             if download {
@@ -2488,6 +3395,7 @@ impl AddonsWindow {
     }
 
     fn show_streams(&mut self, ui: &mut Ui, o: Pos2) -> Outcome<Act> {
+        let [w, h] = self.size;
         let colors = *crate::theme::colors();
         let pressed = std::mem::take(&mut self.pressed);
         let View::Browse(b) = &mut self.view else {
@@ -2539,8 +3447,10 @@ impl AddonsWindow {
             }
         }
         let rows: Vec<(String, String)> = s.list.iter().map(Stream::row).collect();
-        let area = r(o, 12.0, 46.0, LIST_W, 18.0 * ROW_H);
+        let area = r(o, 12.0, 46.0, w - BESIDE, h - 140.0);
         let opened = rows_in(ui, area, "addons-streams", &rows, &mut s.place, "");
+        // The second click of a card's double click falls on whatever came under it.
+        let opened = opened && ui.input(|i| i.time) - self.card_at >= DOUBLE;
         let stream = s.stream().cloned();
         let changed = stream.as_ref().map(|x| &x.source) != s.of.as_ref();
 
@@ -2553,7 +3463,7 @@ impl AddonsWindow {
         let lang = s.shown().map(|c| language_name(&c.lang));
         let at = langs.iter().position(|x| Some(x) == lang.as_ref());
         let at = at.unwrap_or(0);
-        let below = |x, w| Rect::from_min_size(o + egui::vec2(x, 411.0), egui::vec2(w, 22.0));
+        let below = |x, w| r(o, x, h - 89.0, w, 22.0);
         let some = !langs.is_empty();
         if let Some(n) = winui::combo_light(
             ui,
@@ -2609,7 +3519,7 @@ impl AddonsWindow {
             .map(|x| format!("{} - {}", language_name(&x.lang), x.name))
             .collect();
         let rows: Vec<(&str, bool)> = rows.iter().map(|x| (x.as_str(), true)).collect();
-        let rc = r(o, 276.0, H - 34.0, 440.0, 22.0);
+        let rc = r(o, 276.0, h - 34.0, 440.0, 22.0);
         let (face, some) = (s.chosen_said(), !rows.is_empty());
         let row = winui::combo_checks(ui, rc, &face, none[0], &rows, some, "addons-stream-chosen");
         match row {
@@ -2639,10 +3549,11 @@ impl AddonsWindow {
 
         let page = |x: &Stream| matches!(x.source, Source::Page(_));
         let saves = stream.as_ref().is_some_and(|x| !page(x));
-        let back = bottom_button(ui, o, 12.0, 80.0, "Back", true);
-        let play = bottom_button(ui, o, 98.0, 70.0, "Play", stream.is_some()) || pressed == "play";
+        let back = bottom_button(ui, o, h, 12.0, 80.0, "Back", true);
+        let play =
+            bottom_button(ui, o, h, 98.0, 70.0, "Play", stream.is_some()) || pressed == "play";
         let download =
-            bottom_button(ui, o, 174.0, 94.0, "Download", saves) || pressed == "download";
+            bottom_button(ui, o, h, 174.0, 94.0, "Download", saves) || pressed == "download";
         if let Some(Source::Torrent(magnet)) = stream.as_ref().map(|x| &x.source)
             && self.waiting == 0
         {
@@ -2675,12 +3586,16 @@ impl AddonsWindow {
         {
             // A double click plays, whatever the buttons say.
             let download = download && !opened;
+            if !download {
+                self.played();
+            }
             return Outcome::Done(act_on(stream, full, subtitles, download));
         }
         Outcome::Open
     }
 
     fn show_finding(&mut self, ui: &mut Ui, o: Pos2) -> Outcome<Act> {
+        let [w, h] = self.size;
         let colors = *crate::theme::colors();
         let View::Finding(f) = &mut self.view else {
             return Outcome::Open;
@@ -2690,7 +3605,7 @@ impl AddonsWindow {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned());
         let file = file.unwrap_or_default();
-        let file = winui::ellipsize(ui.painter(), &winui::tahoma(), &file, W - 24.0);
+        let file = winui::ellipsize(ui.painter(), &winui::tahoma(), &file, w - 24.0);
         winui::text(ui.painter(), o.x + 12.0, o.y + 24.0, &file, colors.muted);
         let rc = r(o, 60.0, 36.0, 300.0, 22.0);
         // i18n: Addons, Find subtitles: the film's or series' title
@@ -2713,7 +3628,7 @@ impl AddonsWindow {
         }
         let go = winui::button(
             ui,
-            r(o, W - 92.0, 36.0, 80.0, 22.0),
+            r(o, w - 92.0, 36.0, 80.0, 22.0),
             "Search",
             ButtonKind::Default,
             true,
@@ -2734,8 +3649,8 @@ impl AddonsWindow {
         };
         let look = f.look.clone();
         let look = look.filter(|(x, _)| found && Self::chosen_subtitle(f).as_ref() == Some(x));
-        let wide = if look.is_some() { LIST_W } else { W - 24.0 };
-        let area = r(o, 12.0, 68.0, wide, 18.0 * ROW_H);
+        let wide = w - if look.is_some() { BESIDE } else { 24.0 };
+        let area = r(o, 12.0, 68.0, wide, h - 140.0);
         // i18n: Addons, Find subtitles: before a search; what is sent, and to whom
         let empty = t(
             "Search sends the title to Stremio's list of titles. Your addons get its number and the file's name, size and hash.",
@@ -2747,27 +3662,27 @@ impl AddonsWindow {
         };
         let opened = rows_in(ui, area, "addons-finding", &rows, &mut f.place, empty);
         let chosen = f.place.chosen.is_some_and(|i| i < rows.len());
-        let back = bottom_button(ui, o, 12.0, 90.0, "Back", true);
+        let back = bottom_button(ui, o, h, 12.0, 90.0, "Back", true);
         let (next, langs) = if found {
             let all = languages(&f.found);
             // i18n: Addons, Find subtitles: subtitles in every language
             let mut items = vec![t("All languages")];
             items.extend(all.iter().map(String::as_str));
-            let rc = r(o, 250.0, H - 34.0, 180.0, 22.0);
+            let rc = r(o, 250.0, h - 34.0, 180.0, 22.0);
             let picked = winui::combo_light(ui, rc, &items, f.lang, true, "addons-lang");
             // i18n: Addons, Find subtitles: saves the chosen subtitle beside the video
             (
-                bottom_button(ui, o, 110.0, 120.0, "Save subtitle", chosen),
+                bottom_button(ui, o, h, 110.0, 120.0, "Save subtitle", chosen),
                 picked,
             )
         } else {
             // i18n: Addons, Find subtitles: looks for the chosen title's subtitles
             (
-                bottom_button(ui, o, 110.0, 120.0, "Find subtitles", chosen),
+                bottom_button(ui, o, h, 110.0, 120.0, "Find subtitles", chosen),
                 None,
             )
         };
-        let preview = found && bottom_button(ui, o, 440.0, 90.0, "Preview", chosen);
+        let preview = found && bottom_button(ui, o, h, 440.0, 90.0, "Preview", chosen);
         if let Some(n) = langs
             && n != f.lang
         {
@@ -2785,8 +3700,8 @@ impl AddonsWindow {
                 if let View::Finding(f) = &mut self.view {
                     f.of = None;
                     f.place = Place {
-                        first: 0,
                         chosen: Some(0),
+                        ..Place::default()
                     };
                 }
                 self.fresh();
@@ -2809,12 +3724,12 @@ impl AddonsWindow {
     /// Beside a list: the chosen one's picture, name, and what it is.
     fn panel(&mut self, ui: &Ui, o: Pos2, url: Option<&str>, name: &str, about: &str) {
         let colors = *crate::theme::colors();
-        let x = 12.0 + LIST_W + 12.0;
-        let mut room = r(o, x, 46.0, W - x - 12.0, 200.0);
+        let [w, h] = self.size;
+        let mut room = r(o, w - BESIDE + 24.0, 46.0, BESIDE - 36.0, 200.0);
         if url.is_none() {
             room.max.y = room.min.y - 8.0;
         }
-        let bottom = o.y + 46.0 + 19.0 * ROW_H;
+        let bottom = o.y + h - 74.0;
         if let Some(url) = url
             && let Some(tex) = picture(ui.ctx(), &mut self.pictures, &mut self.asks, url)
         {
@@ -2876,8 +3791,21 @@ fn picture(
     asks: &mut Vec<Ask>,
     url: &str,
 ) -> Option<egui::TextureHandle> {
+    let now = ctx.cumulative_pass_nr();
     if pictures.len() > PICTURES && !pictures.contains_key(url) {
-        pictures.clear();
+        // Those seen longest ago make room; never one that is on the screen.
+        let mut old: Vec<(u64, String)> = Vec::new();
+        for (url, p) in &*pictures {
+            match p {
+                Picture::Came(_) => old.push((0, url.clone())),
+                Picture::Shown(_, at) if at + 2 < now => old.push((*at, url.clone())),
+                _ => {}
+            }
+        }
+        old.sort_unstable();
+        for (_, url) in old.iter().take(PICTURES / 4) {
+            pictures.remove(url);
+        }
     }
     let p = pictures.entry(url.to_owned()).or_insert_with(|| {
         asks.push(Ask {
@@ -2891,10 +3819,13 @@ fn picture(
     if let Picture::Came(img) = p {
         let img = std::mem::take(img);
         let tex = ctx.load_texture("addons-picture", img, egui::TextureOptions::LINEAR);
-        *p = Picture::Shown(tex);
+        *p = Picture::Shown(tex, now);
     }
     match p {
-        Picture::Shown(tex) => Some(tex.clone()),
+        Picture::Shown(tex, at) => {
+            *at = now;
+            Some(tex.clone())
+        }
         _ => None,
     }
 }
@@ -2934,42 +3865,348 @@ fn entry_said(e: &Entry) -> String {
     all.join("  ")
 }
 
-/// An entry's row: its picture (a plain box until it comes), then its name over [`entry_lines`].
-fn draw_entry(
-    p: &egui::Painter,
-    e: &Entry,
-    row: Rect,
-    (ink, soft): (egui::Color32, egui::Color32),
-    tex: Option<egui::TextureHandle>,
-) {
-    let colors = crate::theme::colors();
-    let high = row.height() - 6.0;
-    let room = Rect::from_min_size(
-        row.min + egui::vec2(6.0, 3.0),
-        egui::vec2((high * 2.0 / 3.0).round(), high),
-    );
-    match &tex {
-        Some(tex) => draw_picture(p, tex, room),
-        None => {
-            p.rect_filled(room, 0.0, colors.window);
-            let line = Stroke::new(1.0, colors.list_frame);
-            p.rect_stroke(room, 0.0, line, egui::StrokeKind::Inside);
+/// How long the cards of `n` entries are beside one another.
+fn strip_length(n: usize) -> f32 {
+    n as f32 * (CARD_W + GAP) - GAP
+}
+
+/// How many cards are beside one another in a window `w` wide, and how far apart they start.
+fn columns(w: f32) -> (usize, f32) {
+    let room = w - 24.0 - BAR;
+    let n = ((room + GAP) / (CARD_W + GAP)).max(1.0) as usize;
+    (n, ((room + GAP) / n as f32).floor())
+}
+
+/// The genres of the catalogue shown, to tick; whether what is listed is to be asked for.
+fn genres_combo(ui: &mut Ui, rc: Rect, b: &mut Browse) -> bool {
+    // i18n: Addons: a catalogue's genres: every one of them
+    let all = t("All genres");
+    let c = b.addon.catalogs.get(b.catalog);
+    let genres: Vec<(&str, bool)> = c
+        .iter()
+        .flat_map(|c| &c.genres)
+        .map(|g| (g.as_str(), b.genres.contains(g)))
+        .collect();
+    let (face, some) = (genres_said(&b.genres, all), !genres.is_empty());
+    let row = winui::combo_checks(ui, rc, &face, all, &genres, some, "addons-genre");
+    row.is_some_and(|row| b.press_genre(row))
+}
+
+/// A bar at the right of `area`, whose content is `total` high.
+fn scroll_bar(ui: &mut Ui, area: Rect, id: &str, total: f32, scroll: &mut Glide) {
+    let page = area.height();
+    if total <= page {
+        return;
+    }
+    let left = if winui::rtl() {
+        area.left()
+    } else {
+        area.right() - BAR
+    };
+    let track = Rect::from_min_size(egui::pos2(left, area.top()), egui::vec2(BAR, page));
+    let mut at = scroll.at;
+    let id = egui::Id::unique((id, "bar"));
+    if crate::scrollbar::bar(ui, id, track, true, total, page, 60.0, &mut at) {
+        scroll.by(at - scroll.at);
+        ui.ctx().request_repaint();
+    }
+}
+
+/// Over a row of the Board, from `at`: its title (and whose it is), the arrows that move it by a
+/// screen, and See All, whether which was clicked.
+fn row_head(
+    ui: &mut Ui,
+    at: Pos2,
+    w: f32,
+    (title, by): (&str, &str),
+    scroll: &mut Glide,
+    most: f32,
+    whole: bool,
+) -> bool {
+    let colors = *crate::theme::colors();
+    let mut x = w - 12.0 - BAR;
+    let mut all = false;
+    if whole {
+        // i18n: Addons: beside the title of a row of posters: everything in it
+        let name = t("See All");
+        let wide = winui::text_width(ui.painter(), name).ceil() + 24.0;
+        x -= wide;
+        let rc = r(at, x, 4.0, wide, 24.0);
+        let resp = ui.interact(
+            rc,
+            egui::Id::unique(("addons-all", title, by)),
+            Sense::click(),
+        );
+        let said = format!("{name}: {title}");
+        winui::expose(&resp, egui::Role::Link, &said, true, None);
+        let ink = if resp.hovered() {
+            colors.text
+        } else {
+            colors.muted
+        };
+        winui::text(ui.painter(), at.x + x + 4.0, at.y + 20.0, name, ink);
+        let tip = r(at, x + wide - 16.0, 4.0, 12.0, 24.0).center();
+        chevron(ui.painter(), tip, winui::fwd(), ink);
+        winui::show_focus(ui, &resp, rc);
+        all = resp.clicked();
+        x -= 10.0;
+    }
+    if most > 0.0 {
+        let screen = ((w - 24.0 - BAR) / (CARD_W + GAP)).floor() * (CARD_W + GAP);
+        for (d, name) in [
+            // i18n: Addons: the arrow that moves a row of posters on (for screen readers)
+            (1.0, t("Next")),
+            // i18n: Addons: the arrow that moves a row of posters back (for screen readers)
+            (-1.0, t("Previous")),
+        ] {
+            x -= 26.0;
+            let rc = r(at, x, 4.0, 24.0, 24.0);
+            let on = if d > 0.0 {
+                scroll.to < most - 0.5
+            } else {
+                scroll.to > 0.5
+            };
+            let sense = if on { Sense::click() } else { Sense::hover() };
+            let id = egui::Id::unique(("addons-move", title, by, name));
+            let resp = ui.interact(rc, id, sense);
+            winui::expose(
+                &resp,
+                egui::Role::Button,
+                &format!("{name}: {title}"),
+                on,
+                None,
+            );
+            let p = ui.painter();
+            if on && resp.hovered() {
+                p.circle_filled(rc.center(), 12.0, colors.button_hot);
+            }
+            let ink = if on {
+                colors.text
+            } else {
+                colors.text_disabled
+            };
+            chevron(p, rc.center(), d * winui::fwd(), ink);
+            if resp.has_focus() {
+                winui::focus_ring_round(p, rc, 12.0);
+            }
+            if resp.clicked() {
+                scroll.to += d * screen;
+                ui.ctx().request_repaint();
+            }
         }
+        x -= 8.0;
     }
-    let x = room.right() + 10.0;
-    let [genres, end] = entry_lines(e);
-    let all = [
-        (e.name.as_str(), winui::tahoma_bold(), ink),
-        (&genres, winui::tahoma(), soft),
-        (&end, winui::tahoma(), soft),
-    ];
-    let all: Vec<_> = all.into_iter().filter(|(s, ..)| !s.is_empty()).collect();
-    let mut y = row.center().y - 9.0 * (all.len() as f32 - 1.0);
-    for (s, font, ink) in all {
-        let s = winui::ellipsize(p, &font, s, row.right() - x - 8.0);
-        p.text(egui::pos2(x, y), Align2::LEFT_CENTER, s, font, ink);
-        y += 18.0;
+    let p = ui.painter();
+    let font = winui::tahoma_title();
+    let title = winui::ellipsize(p, &font, title, x - 12.0);
+    let end = winui::text_font(p, font, at.x + 12.0, at.y + 21.0, &title, colors.text);
+    winui::readable(ui, end, ("addons-row", &title, by), &title);
+    if !by.is_empty() && 12.0 + end.width() + 10.0 < x {
+        let by = winui::ellipsize(p, &winui::tahoma(), by, x - 22.0 - end.width());
+        let at = at + egui::vec2(22.0 + end.width(), 21.0);
+        winui::text(p, at.x, at.y, &by, colors.muted);
     }
+    all
+}
+
+/// An arrow head to the right (`d` 1) or the left (-1).
+fn chevron(p: &egui::Painter, at: Pos2, d: f32, ink: egui::Color32) {
+    let of = |x: f32, y: f32| at + egui::vec2(x * d, y);
+    let line = vec![of(-2.0, -4.5), of(2.5, 0.0), of(-2.0, 4.5)];
+    p.line(line, Stroke::new(1.6, ink));
+}
+
+/// The triangle of a Play button in a circle: it points right in every language.
+fn play_mark(p: &egui::Painter, at: Pos2, size: f32, ink: egui::Color32) {
+    let of = |x: f32, y: f32| at + egui::vec2(x, y) * size;
+    let corners = vec![of(-0.35, -0.5), of(0.55, 0.0), of(-0.35, 0.5)];
+    p.add(egui::Shape::convex_polygon(corners, ink, Stroke::NONE));
+}
+
+/// A poster's place without one: a film's frame, `marked` once it is known whose it is.
+fn blank(p: &egui::Painter, rc: Rect, marked: bool) {
+    let colors = crate::theme::colors();
+    p.rect_filled(rc, 8.0, colors.field);
+    let line = Stroke::new(1.0, colors.group_line);
+    p.rect_stroke(rc, 8.0, line, egui::StrokeKind::Inside);
+    if marked {
+        let ink = colors.text_disabled;
+        let film = Rect::from_center_size(rc.center(), egui::vec2(44.0, 34.0));
+        p.rect_stroke(film, 5.0, Stroke::new(2.0, ink), egui::StrokeKind::Inside);
+        play_mark(p, film.center(), 14.0, ink);
+    }
+}
+
+/// `tex` over all of `rc`, its middle where it is of another shape, with round corners.
+fn draw_poster(p: &egui::Painter, tex: &egui::TextureHandle, rc: Rect) {
+    let size = tex.size_vec2();
+    let wide = (size.x / size.y.max(1.0)) / (rc.width() / rc.height());
+    let part = if wide > 1.0 {
+        egui::vec2(1.0 / wide, 1.0)
+    } else {
+        egui::vec2(1.0, wide)
+    };
+    let uv = Rect::from_center_size(egui::pos2(0.5, 0.5), part);
+    let shape = egui::epaint::RectShape::filled(rc, 8.0, egui::Color32::WHITE);
+    p.add(shape.with_texture(tex.id(), uv));
+}
+
+/// A few letters on the dark, in a poster's corner.
+fn badge(p: &egui::Painter, corner: Pos2, at: Align2, s: &str, ink: egui::Color32) {
+    let g = p.layout_no_wrap(s.to_owned(), winui::tahoma(), ink);
+    let rc = at.anchor_size(corner, g.size() + egui::vec2(10.0, 4.0));
+    p.rect_filled(rc, 5.0, egui::Color32::from_black_alpha(185));
+    p.galley(rc.center() - g.size() / 2.0, g, ink);
+}
+
+/// An entry as a card: its poster over its name.
+struct Card {
+    /// In a window that reads from the left.
+    at: Rect,
+    tex: Option<egui::TextureHandle>,
+    chosen: bool,
+    /// It is of what was played last, and how far it is when that is known.
+    played: Option<Option<f32>>,
+}
+
+impl Card {
+    fn show(self, ui: &mut Ui, id: egui::Id, e: &Entry) -> (egui::Response, Option<Press>) {
+        let colors = *crate::theme::colors();
+        let white = egui::Color32::WHITE;
+        let whole = winui::rect(self.at);
+        let resp = ui.interact(whole, id, Sense::click_and_drag());
+        winui::expose(
+            &resp,
+            egui::Role::ListBoxOption,
+            &entry_said(e),
+            true,
+            Some(self.chosen),
+        );
+        let over = ui.rect_contains_pointer(whole) && !resp.dragged();
+        let up = ui.ctx().animate_bool(id.with("up"), over);
+        let size = egui::vec2(CARD_W, POSTER_H);
+        let rc = winui::rect(Rect::from_min_size(self.at.min, size));
+        let rc = rc.translate(egui::vec2(0.0, -3.0 * up));
+        let p = ui.painter().clone();
+        if up > 0.0 {
+            let dark = egui::Color32::from_black_alpha((60.0 * up) as u8);
+            p.rect_filled(rc.translate(egui::vec2(0.0, 5.0)).expand(1.0), 10.0, dark);
+        }
+        match &self.tex {
+            Some(tex) => draw_poster(&p, tex, rc),
+            None => blank(&p, rc, true),
+        }
+        let mut press = None;
+        let resumed = self.played.is_some();
+        if over || resumed {
+            let dark = if over { 120 } else { 50 };
+            p.rect_filled(rc, 8.0, egui::Color32::from_black_alpha(dark));
+            // i18n: Addons: on a poster: opens what can be played of it
+            let play = quick(ui, id.with("play"), rc.center(), 21.0, (t("Play"), e), over);
+            if play {
+                press = Some(Press::Play);
+            }
+        }
+        if over && !resumed {
+            let name = t("Info");
+            let wide = winui::text_width(&p, name).ceil() + 24.0;
+            let at = egui::pos2(rc.center().x, rc.bottom() - 24.0);
+            let pill = Rect::from_center_size(at, egui::vec2(wide.min(CARD_W - 12.0), 24.0));
+            let info = ui.interact(pill, id.with("info"), Sense::click());
+            let said = format!("{name}: {}", e.name);
+            winui::expose(&info, egui::Role::Button, &said, true, None);
+            let face = if info.hovered() { 235 } else { 190 };
+            p.rect_filled(pill, 12.0, egui::Color32::from_black_alpha(face));
+            let line = Stroke::new(1.0, egui::Color32::from_white_alpha(120));
+            p.rect_stroke(pill, 12.0, line, egui::StrokeKind::Inside);
+            let middle = Align2::CENTER_CENTER;
+            p.text(pill.center(), middle, name, winui::tahoma(), white);
+            if info.clicked() {
+                press = Some(Press::Info);
+            }
+        }
+        // "7.8" of "IMDb 7.8".
+        if let Some(score) = e.rating.rsplit(' ').next().filter(|s| !s.is_empty()) {
+            let ink = egui::Color32::from_rgb(0xff, 0xd0, 0x4a);
+            let at = rc.left_top() + egui::vec2(6.0, 6.0);
+            badge(&p, at, Align2::LEFT_TOP, score, ink);
+        }
+        if let Some(year) = first_year(&e.year) {
+            let at = rc.right_top() + egui::vec2(-6.0, 6.0);
+            badge(&p, at, Align2::RIGHT_TOP, &year.to_string(), white);
+        }
+        if let Some(Some(part)) = self.played {
+            let line = Rect::from_min_max(
+                egui::pos2(rc.left() + 8.0, rc.bottom() - 10.0),
+                egui::pos2(rc.right() - 8.0, rc.bottom() - 6.0),
+            );
+            p.rect_filled(line, 2.0, egui::Color32::from_white_alpha(90));
+            let done = line.width() * part.clamp(0.0, 1.0);
+            let mut full = line;
+            if winui::rtl() {
+                full.min.x = line.max.x - done;
+            } else {
+                full.max.x = line.min.x + done;
+            }
+            p.rect_filled(full, 2.0, colors.progress_bar);
+        }
+        if over || self.chosen || resp.has_focus() {
+            let line = Stroke::new(2.0, colors.accent);
+            p.rect_stroke(rc, 8.0, line, egui::StrokeKind::Outside);
+        }
+        let font = winui::tahoma();
+        let mut lines = winui::wrap_lines_font(&p, font.clone(), &e.name, CARD_W);
+        if lines.len() > 2 {
+            let rest = lines.split_off(1).join(" ");
+            lines.push(winui::ellipsize(&p, &font, &rest, CARD_W));
+        }
+        let mut y = self.at.top() + POSTER_H + 17.0;
+        for line in lines {
+            winui::text_font(&p, font.clone(), self.at.left(), y, &line, colors.text);
+            y += 15.0;
+        }
+
+        if press.is_none() && resp.clicked() {
+            press = Some(Press::Open);
+        }
+        // As in Windows' own lists: the press chooses, and the release opens the menu wherever on
+        // the card it is. egui's click is none once the pointer moved a few pixels in between.
+        let second = egui::PointerButton::Secondary;
+        let (down, up) = ui.input(|i| {
+            let p = &i.pointer;
+            (p.button_pressed(second), p.button_released(second))
+        });
+        if (down || up) && ui.rect_contains_pointer(whole) {
+            let at = ui.ctx().pointer_interact_pos().unwrap_or(whole.center());
+            press = Some(if up { Press::Menu(at) } else { Press::Choose });
+        }
+        (resp, press)
+    }
+}
+
+/// The round Play button on a card; whether it was clicked.
+fn quick(
+    ui: &Ui,
+    id: egui::Id,
+    at: Pos2,
+    size: f32,
+    (name, e): (&str, &Entry),
+    over: bool,
+) -> bool {
+    let colors = crate::theme::colors();
+    let rc = Rect::from_center_size(at, egui::Vec2::splat(size * 2.0));
+    let resp = ui.interact(rc, id, Sense::click());
+    let said = format!("{name}: {}", e.name);
+    winui::expose(&resp, egui::Role::Button, &said, true, None);
+    let p = ui.painter();
+    let (face, ink) = match (over, resp.hovered()) {
+        (_, true) => (colors.button_accent_hot, colors.button_accent_text),
+        (true, _) => (colors.button_accent, colors.button_accent_text),
+        _ => (egui::Color32::from_black_alpha(150), egui::Color32::WHITE),
+    };
+    p.circle(at, size, face, Stroke::new(1.5, egui::Color32::WHITE));
+    play_mark(p, at, size * 0.8, ink);
+    resp.clicked()
 }
 
 /// The address of a photo of the actor of that name, once it is known; asked for the first time.
@@ -3061,14 +4298,14 @@ fn label(ui: &Ui, o: Pos2, beside: Rect, s: &'static str) {
     );
 }
 
-/// A button of the window's bottom row.
-fn bottom_button(ui: &mut Ui, o: Pos2, x: f32, w: f32, name: &str, on: bool) -> bool {
+/// A button of the bottom row of a window `h` high.
+fn bottom_button(ui: &mut Ui, o: Pos2, h: f32, x: f32, w: f32, name: &str, on: bool) -> bool {
     let kind = if on {
         ButtonKind::Normal
     } else {
         ButtonKind::Disabled
     };
-    let clicked = winui::button(ui, r(o, x, H - 34.0, w, 22.0), name, kind, false, None).clicked();
+    let clicked = winui::button(ui, r(o, x, h - 34.0, w, 22.0), name, kind, false, None).clicked();
     clicked && on
 }
 
@@ -3113,12 +4350,10 @@ fn rows_in(
             );
         },
     )
-    .0
 }
 
 /// The same of `len` rows as high as `row_h`, each said by `said` and drawn by `draw` with the
-/// inks of its text and of what is beside it. And where a row was right-clicked, which is the
-/// chosen one then.
+/// inks of its text and of what is beside it.
 #[allow(clippy::too_many_arguments)]
 fn list_in(
     ui: &mut Ui,
@@ -3129,7 +4364,7 @@ fn list_in(
     empty: &str,
     said: impl Fn(usize) -> String,
     mut draw: impl FnMut(&egui::Painter, usize, Rect, (egui::Color32, egui::Color32)),
-) -> (bool, Option<Pos2>) {
+) -> bool {
     let colors = *crate::theme::colors();
     let p = ui.painter().clone();
     p.rect_filled(area, 0.0, colors.list);
@@ -3151,7 +4386,7 @@ fn list_in(
     } else {
         0.0
     };
-    let (mut opened, mut right) = (false, None);
+    let mut opened = false;
     for i in place.first..len.min(place.first + fit) {
         let row = Rect::from_min_size(
             egui::pos2(area.left(), area.top() + (i - place.first) as f32 * row_h),
@@ -3162,19 +4397,6 @@ fn list_in(
             place.chosen = Some(i);
         }
         opened |= resp.double_clicked();
-        // As in Windows' own lists: the press chooses, and the release opens the menu wherever in
-        // the list it is. egui's click is none once the pointer moved a few pixels in between.
-        let second = egui::PointerButton::Secondary;
-        let (down, up) = ui.input(|i| {
-            let p = &i.pointer;
-            (p.button_pressed(second), p.button_released(second))
-        });
-        if (down || up) && resp.contains_pointer() {
-            place.chosen = Some(i);
-            if up {
-                right = ui.ctx().pointer_interact_pos().or(Some(row.center()));
-            }
-        }
         let chosen = place.chosen == Some(i);
         winui::expose(
             &resp,
@@ -3223,7 +4445,7 @@ fn list_in(
             ui.ctx().request_repaint();
         }
     }
-    (opened, right)
+    opened
 }
 
 #[cfg(test)]
@@ -3794,9 +5016,10 @@ mod tests {
         };
         let none = egui::Modifiers::NONE;
         frame(&mut w, None);
-        // The catalogue, then the genres.
-        frame(&mut w, Some((egui::Key::Tab, none)));
-        frame(&mut w, Some((egui::Key::Tab, none)));
+        // The search box, its button, then the genres.
+        for _ in 0..3 {
+            frame(&mut w, Some((egui::Key::Tab, none)));
+        }
         frame(&mut w, Some((egui::Key::F4, none)));
         for key in [egui::Key::ArrowDown, egui::Key::Space] {
             frame(&mut w, Some((key, none)));
@@ -3836,14 +5059,15 @@ mod tests {
         );
     }
 
-    /// The rows shown, and no others, ask for their pictures, once each; the wheel moves them.
+    /// The cards shown, and no others, ask for their pictures, once each; the wheel moves them,
+    /// and near their end the next page is asked for, once.
     #[test]
-    fn rows_shown_ask_for_their_pictures() {
+    fn cards_shown_ask_for_their_pictures() {
         let mut w = with_genres(&[r#"["War"]"#]);
         w.told("genre=War");
         w.told("search=");
         w.told("genre=War");
-        let films: Vec<String> = (0..20)
+        let films: Vec<String> = (0..40)
             .map(|n| {
                 format!(r#"{{"id":"x{n}","type":"movie","name":"{n}","poster":"https://p.example/{n}.jpg"}}"#)
             })
@@ -3873,7 +5097,8 @@ mod tests {
             0.1,
             vec![egui::Event::PointerMoved(egui::pos2(100.0, 200.0))],
         );
-        assert_eq!(asked(&w).len(), 6);
+        let (across, _) = columns(W);
+        assert_eq!(asked(&w).len(), 2 * across, "two rows of them");
         assert_eq!(asked(&w)[5], "https://p.example/5.jpg");
         let url = "https://p.example/0.jpg".to_owned();
         w.picture_came(
@@ -3881,11 +5106,11 @@ mod tests {
             Ok(egui::ColorImage::filled([2, 3], egui::Color32::RED)),
         );
         frame(&mut w, 0.15, vec![]);
-        assert!(matches!(w.pictures[&url], Picture::Shown(_)));
+        assert!(matches!(w.pictures[&url], Picture::Shown(..)));
         let wheel = egui::Event::MouseWheel {
             source: egui::MouseWheelSource::Unknown,
             unit: egui::MouseWheelUnit::Point,
-            delta: egui::vec2(0.0, -2.0 * ENTRY_H - 4.0),
+            delta: egui::vec2(0.0, -2.0 * (CARD_H + GAP)),
             phase: egui::TouchPhase::Move,
             modifiers: egui::Modifiers::NONE,
         };
@@ -3893,8 +5118,30 @@ mod tests {
         for n in 0..60 {
             frame(&mut w, 0.22 + 0.016 * f64::from(n), vec![]);
         }
-        assert_eq!(browse(&mut w).place.first, 2);
-        assert_eq!(asked(&w).len(), 8);
+        let at = browse(&mut w).place.scroll;
+        assert!((at - 2.0 * (CARD_H + GAP)).abs() < 2.0, "{at}");
+        assert_eq!(asked(&w).len(), 4 * across);
+        let wheel = |w: &mut AddonsWindow, from: f64| {
+            let wheel = egui::Event::MouseWheel {
+                source: egui::MouseWheelSource::Unknown,
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -4000.0),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::NONE,
+            };
+            frame(w, from, vec![wheel]);
+            for n in 0..60 {
+                frame(w, from + 0.02 + 0.016 * f64::from(n), vec![]);
+            }
+        };
+        wheel(&mut w, 2.0);
+        let page = |w: &AddonsWindow| asked(w).iter().filter(|u| u.contains("skip=40")).count();
+        assert_eq!(page(&w), 1);
+        // It gives the same ones: that was the end.
+        let same = format!(r#"{{"metas":[{}]}}"#, films.join(","));
+        answer(&mut w, "skip=40", Ok(&same));
+        wheel(&mut w, 4.0);
+        assert_eq!(page(&w), 0);
     }
 
     const HEAT: &str = r#"{"meta":{"id":"tt1","type":"movie","name":"Heat","releaseInfo":"1995","runtime":"170 min",
@@ -4032,16 +5279,16 @@ mod tests {
         (ctx, w)
     }
 
-    /// The middle of that row of the entries' list.
-    fn on_row(n: f32) -> Pos2 {
-        egui::pos2(100.0, 46.0 + (n + 0.5) * ENTRY_H)
+    /// On that card of the first row, off its buttons.
+    fn on_card(n: f32) -> Pos2 {
+        egui::pos2(12.0 + n * columns(W).1 + 20.0, UNDER_BAR + 40.0)
     }
 
     /// A right click chooses the row and opens its menu, whose Info is the entry's.
     #[test]
     fn a_right_click_on_an_entry_opens_its_menu() {
         let (ctx, mut w) = on_films();
-        let (pos, right) = (on_row(1.0), egui::PointerButton::Secondary);
+        let (pos, right) = (on_card(1.0), egui::PointerButton::Secondary);
         drawn(&ctx, &mut w, vec![egui::Event::PointerMoved(pos)]);
         drawn(&ctx, &mut w, vec![mouse(pos, right, true)]);
         assert_eq!(browse(&mut w).place.chosen, Some(1));
@@ -4067,7 +5314,7 @@ mod tests {
     #[test]
     fn a_right_click_that_moves_opens_the_menu() {
         let (ctx, mut w) = on_films();
-        let (pos, right) = (on_row(0.0), egui::PointerButton::Secondary);
+        let (pos, right) = (on_card(0.0), egui::PointerButton::Secondary);
         let to = pos + egui::vec2(14.0, 3.0);
         drawn(&ctx, &mut w, vec![egui::Event::PointerMoved(pos)]);
         drawn(&ctx, &mut w, vec![mouse(pos, right, true)]);
@@ -4082,7 +5329,7 @@ mod tests {
         let (ctx, mut w) = on_films();
         let right = egui::PointerButton::Secondary;
         for n in [0.0, 1.0] {
-            let pos = on_row(n);
+            let pos = on_card(n);
             let click = vec![
                 egui::Event::PointerMoved(pos),
                 mouse(pos, right, true),
@@ -4112,6 +5359,261 @@ mod tests {
         drawn(&ctx, &mut w, vec![]);
         press(&mut w);
         assert_eq!(browse(&mut w).info.as_ref().unwrap().entry.id, "x2");
+    }
+
+    fn click(ctx: &egui::Context, w: &mut AddonsWindow, at: Pos2) {
+        drawn(ctx, w, vec![egui::Event::PointerMoved(at)]);
+        drawn(ctx, w, vec![mouse(at, egui::PointerButton::Primary, true)]);
+        drawn(ctx, w, vec![mouse(at, egui::PointerButton::Primary, false)]);
+    }
+
+    /// A click on a card shows its information; one on its Play button what can be played.
+    #[test]
+    fn a_card_opens_and_its_play_button_plays() {
+        let (ctx, mut w) = on_films();
+        click(&ctx, &mut w, on_card(1.0));
+        assert_eq!(browse(&mut w).info.as_ref().unwrap().entry.id, "x2");
+        let (ctx, mut w) = on_films();
+        let middle = on_card(0.0) + egui::vec2(CARD_W / 2.0 - 20.0, POSTER_H / 2.0 - 36.0);
+        click(&ctx, &mut w, middle);
+        let b = browse(&mut w);
+        assert!(b.info.is_none() && b.open.is_some());
+    }
+
+    fn board_drawn(ctx: &egui::Context, w: &mut AddonsWindow, events: Vec<egui::Event>) {
+        let input = egui::RawInput {
+            time: Some(ctx.input(|i| i.time) + 0.05),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(W, H))),
+            events,
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            let _ = w.show_board(ui, Pos2::ZERO);
+        });
+        out.textures_delta.clear();
+    }
+
+    /// The Board has a row for each catalogue that lists something and MyAnimeList's lists, asks
+    /// for those in sight alone, and leaves out the empty ones.
+    #[test]
+    fn the_board_asks_for_the_rows_in_sight() {
+        let mut w = with_genres(&[r#"["War"]"#, r#"["War"]"#]);
+        w.addons[1].off = true;
+        w.open_board();
+        assert!(browse(&mut w).on_board() && w.asks.is_empty() && w.note.is_empty());
+        let titles: Vec<&str> = w.board.rows.iter().map(|x| x.title.as_str()).collect();
+        assert_eq!(
+            titles[..3],
+            ["New - Movie", "Top - Movie", "Top Anime - Anime"]
+        );
+        assert_eq!(titles.len(), 2 + 10);
+        let ctx = egui::Context::default();
+        board_drawn(&ctx, &mut w, vec![]);
+        board_drawn(&ctx, &mut w, vec![]);
+        let far = asked(&w).len();
+        assert!((2..=3).contains(&far), "{:?}", asked(&w));
+        assert_eq!(
+            asked(&w)[0],
+            "https://g0.example/catalog/movie/new/genre=2026.json"
+        );
+        answer(&mut w, "/new/", Ok(r#"{"metas":[]}"#));
+        assert!(w.board.rows[0].empty());
+        answer(&mut w, "/top", Ok(FILMS));
+        assert_eq!(w.board.rows[1].entries.len(), 2);
+        // Back from the addons' list: what the rows have is still there.
+        w.go(View::List);
+        w.addons[1].off = false;
+        w.open_board();
+        assert_eq!((w.board.rows.len(), w.board.rows[1].entries.len()), (14, 2));
+    }
+
+    /// A row that failed is asked for again only when the user says so.
+    #[test]
+    fn a_row_that_fails_waits_to_be_tried_again() {
+        let mut w = with_genres(&[r#"["War"]"#]);
+        w.open_board();
+        let ctx = egui::Context::default();
+        board_drawn(&ctx, &mut w, vec![]);
+        answer(&mut w, "/new/", Err("down"));
+        w.asks.clear();
+        board_drawn(&ctx, &mut w, vec![]);
+        assert!(w.board.rows[0].failed && !asked(&w).iter().any(|u| u.contains("/new/")));
+        let again = egui::pos2(60.0, UNDER_BAR + HEAD_H + 64.0);
+        let left = egui::PointerButton::Primary;
+        board_drawn(&ctx, &mut w, vec![egui::Event::PointerMoved(again)]);
+        board_drawn(&ctx, &mut w, vec![mouse(again, left, true)]);
+        board_drawn(&ctx, &mut w, vec![mouse(again, left, false)]);
+        board_drawn(&ctx, &mut w, vec![]);
+        assert!(asked(&w).iter().any(|u| u.contains("/new/")));
+    }
+
+    /// See All, a genre and a search leave the Board, and Back returns to it.
+    #[test]
+    fn back_returns_to_the_board() {
+        let mut w = with_genres(&[r#"["War"]"#]);
+        w.open_board();
+        w.see_all(1);
+        assert_eq!(asked(&w), ["https://g0.example/catalog/movie/top.json"]);
+        assert!(!browse(&mut w).on_board());
+        w.back();
+        assert!(browse(&mut w).on_board());
+        w.asks.clear();
+        // A list of MyAnimeList's.
+        w.see_all(2);
+        assert!(asked(&w)[0].contains("/topanime.php"), "{:?}", asked(&w));
+        w.back();
+        assert!(browse(&mut w).on_board());
+        w.asks.clear();
+        browse(&mut w).search = "film".into();
+        w.ask_entries(false);
+        assert!(asked(&w)[0].contains("/top/search=film"));
+        assert!(asked(&w).last().unwrap().contains("myanimelist"));
+        assert!(!browse(&mut w).on_board());
+        w.back();
+        let b = browse(&mut w);
+        assert!(b.on_board() && b.search.is_empty());
+    }
+
+    /// What is typed is searched for once the typing rests, and never a number half typed.
+    #[test]
+    fn typing_searches_by_itself() {
+        let mut w = with_genres(&[r#"["War"]"#]);
+        w.open_board();
+        let ctx = egui::Context::default();
+        for (typed, searched) in [("fi", false), ("film", true), ("tt0133093", false)] {
+            browse(&mut w).search = typed.into();
+            browse(&mut w).asked.clear();
+            w.asks.clear();
+            w.typed = Some(ctx.input(|i| i.time));
+            board_drawn(&ctx, &mut w, vec![]);
+            assert!(!asked(&w).iter().any(|u| u.contains("search=")), "too soon");
+            for _ in 0..14 {
+                board_drawn(&ctx, &mut w, vec![]);
+            }
+            let did = asked(&w).iter().any(|u| u.contains("search="));
+            assert_eq!(did, searched, "{typed}");
+        }
+    }
+
+    /// What is played leads the Board, once, with how far it is through a series, and a click
+    /// there goes straight to its streams; Back is the Board.
+    #[test]
+    fn the_board_goes_on_from_what_was_played() {
+        let mut w = with(&[r#"["stream"]"#]);
+        w.open_board();
+        let e = Entry {
+            id: "tt9".to_owned(),
+            kind: "series".to_owned(),
+            name: "Show".to_owned(),
+            ..Entry::default()
+        };
+        w.step_in(e, "");
+        let of = |n: usize| Video {
+            id: format!("tt9:1:{n}"),
+            title: format!("1x0{n}"),
+            ..Video::default()
+        };
+        let b = browse(&mut w);
+        b.open = Some(Opened {
+            entry: b.entries.first().cloned(),
+            videos: (1..5).map(of).collect(),
+            place: Place {
+                chosen: Some(1),
+                ..Place::default()
+            },
+            ..Opened::default()
+        });
+        w.played();
+        assert_eq!(w.watched[0].video, "tt9:1:2");
+        assert_eq!(w.watched[0].part, Some(0.5));
+        w.open_board();
+        w.asks.clear();
+        let ctx = egui::Context::default();
+        let at = egui::pos2(12.0 + CARD_W / 2.0, UNDER_BAR + HEAD_H + POSTER_H / 2.0);
+        let left = egui::PointerButton::Primary;
+        board_drawn(&ctx, &mut w, vec![egui::Event::PointerMoved(at)]);
+        board_drawn(&ctx, &mut w, vec![mouse(at, left, true)]);
+        board_drawn(&ctx, &mut w, vec![mouse(at, left, false)]);
+        let all = asked(&w).join(" ");
+        assert!(
+            all.contains("/stream/series/tt9%3A1%3A2") || all.contains("/stream/series/tt9:1:2"),
+            "{all}"
+        );
+        assert!(browse(&mut w).direct && browse(&mut w).streams.is_some());
+    }
+
+    /// The arrows of a row move it by a screen and back, a drag moves it under the hand, and
+    /// neither opens a card.
+    #[test]
+    fn a_row_of_the_board_moves() {
+        let mut w = with_genres(&[r#"["War"]"#]);
+        w.open_board();
+        let films: Vec<String> = (0..40)
+            .map(|n| format!(r#"{{"id":"x{n}","type":"movie","name":"{n}"}}"#))
+            .collect();
+        let films = format!(r#"{{"metas":[{}]}}"#, films.join(","));
+        w.board.rows[0].came(Ok(films.into_bytes()));
+        let ctx = egui::Context::default();
+        let rest = |w: &mut AddonsWindow| {
+            for _ in 0..60 {
+                board_drawn(&ctx, w, vec![]);
+            }
+            w.board.rows[0].scroll.at
+        };
+        rest(&mut w);
+        let left = egui::PointerButton::Primary;
+        let click = |w: &mut AddonsWindow, name: &str| {
+            let id = egui::Id::unique(("addons-move", "New - Movie", "", name));
+            let at = ctx.read_response(id).expect("the arrow").rect.center();
+            board_drawn(&ctx, w, vec![egui::Event::PointerMoved(at)]);
+            board_drawn(&ctx, w, vec![mouse(at, left, true)]);
+            board_drawn(&ctx, w, vec![mouse(at, left, false)]);
+        };
+        click(&mut w, "Next");
+        let step = CARD_W + GAP;
+        assert_eq!(rest(&mut w), 5.0 * step, "five fit");
+        click(&mut w, "Previous");
+        assert_eq!(rest(&mut w), 0.0);
+        let at = |x: f32| egui::pos2(x, UNDER_BAR + HEAD_H + 40.0);
+        board_drawn(&ctx, &mut w, vec![egui::Event::PointerMoved(at(400.0))]);
+        board_drawn(&ctx, &mut w, vec![mouse(at(400.0), left, true)]);
+        for x in [350.0, 300.0, 200.0] {
+            board_drawn(&ctx, &mut w, vec![egui::Event::PointerMoved(at(x))]);
+        }
+        board_drawn(&ctx, &mut w, vec![mouse(at(200.0), left, false)]);
+        let moved = rest(&mut w);
+        assert!((moved - 200.0).abs() < 10.0, "{moved}");
+        assert!(browse(&mut w).on_board(), "a drag is no click");
+    }
+
+    /// A right click on a card of the Board opens its menu there, whose Info is that entry's.
+    #[test]
+    fn a_card_of_the_board_has_its_menu() {
+        let mut w = with_genres(&[r#"["War"]"#]);
+        w.open_board();
+        w.board.rows[0].came(Ok(FILMS.as_bytes().to_vec()));
+        let ctx = egui::Context::default();
+        board_drawn(&ctx, &mut w, vec![]);
+        let at = egui::pos2(12.0 + CARD_W + GAP + 20.0, UNDER_BAR + HEAD_H + 40.0);
+        let right = egui::PointerButton::Secondary;
+        board_drawn(&ctx, &mut w, vec![egui::Event::PointerMoved(at)]);
+        board_drawn(&ctx, &mut w, vec![mouse(at, right, true)]);
+        board_drawn(&ctx, &mut w, vec![mouse(at, right, false)]);
+        assert_eq!(w.menu, Some(at));
+        board_drawn(&ctx, &mut w, vec![]);
+        for key in [egui::Key::ArrowDown, egui::Key::Enter] {
+            let key = egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            };
+            board_drawn(&ctx, &mut w, vec![key]);
+        }
+        let b = browse(&mut w);
+        assert_eq!(b.info.as_ref().unwrap().entry.id, "x2");
+        assert_eq!(b.addon.url, "https://g0.example");
     }
 
     /// An actor's films in every order, those that don't say it last; the genres still part them
@@ -4416,7 +5918,7 @@ mod tests {
         let View::Browse(b) = &mut w.view else {
             panic!("expected browse view")
         };
-        assert_eq!(b.addon.catalogs.len(), 3);
+        assert_eq!(b.addon.catalogs.len(), 4, "films, series, anime, all");
         b.search = "Matrix".into();
         w.ask_entries(false);
         assert_eq!(

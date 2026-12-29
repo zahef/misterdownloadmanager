@@ -865,6 +865,10 @@
 	Addons	Addons
 #. item in the Categories tree in addons.rs
 	addons	addons
+#. button in addonsdlg.rs
+#. Addons: over the rows of posters: opens the list of addons, to add or turn them off
+#. the trailing ... means it opens a window: keep it
+	Addons...	Addons...
 #. text in the Batch download window; text in batchphone.rs; text in a dialog box; label in the Options window; text in the Options window; text in phoneoptions.rs; text in a download's progress window
 #. noun: the web address (URL)
 #. column title: a paired device's network address
@@ -937,7 +941,8 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Algeria	Algeria
-#. text in phone.rs; text in remote.rs
+#. text in addonsdlg.rs; text in phone.rs; text in remote.rs
+#. Addons: films, series and everything else, not one type
 #. remote control page (on a phone): tab: every download
 	All	All
 #. item in the Categories tree in the main window
@@ -1081,6 +1086,9 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Anguilla	Anguilla
+#. text in addonsdlg.rs
+#. Addons: the type of what a list has
+	Anime	Anime
 #. text in the Options window; text in phoneoptions.rs; text in settingsnames.rs
 #. Options → Connection → DNS: a DNS server the user types in
 #. the trailing ... means it is still going on: keep it
@@ -1279,11 +1287,14 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Azerbaijan	Azerbaijan
-#. button in addonsdlg.rs; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in setup.rs
+#. text in addonsdlg.rs; button in addonsdlg.rs; text in phone.rs; text in phonebrowser.rs; text in phonekit.rs; button in setup.rs
 #. Addons: goes back to the list before
 #. the phone's browser: a button, back to the page before
 #. button of the first start's setup window: the step before
 	Back	Back
+#. text in addonsdlg.rs
+#. Addons: goes back to the rows of posters
+	Back to Board	Back to Board
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Bahamas	Bahamas
@@ -1360,6 +1371,9 @@
 #. text in settingsnames.rs
 #. Import settings: a site Click'n'Load may not send links from
 	Blocked	Blocked
+#. button in addonsdlg.rs
+#. Addons: opens the rows of posters of what every addon has, where they are searched too
+	Board	Board
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Bolivia	Bolivia
@@ -1582,7 +1596,8 @@
 #. text in the Options window
 #. Import settings: what a screen reader calls the list of the changes to check first (programs, folders, connections)
 	Changes to check first	Changes to check first
-#. text in playlistdlg.rs
+#. text in addonsdlg.rs; text in playlistdlg.rs
+#. Addons: the type of what a list has: video channels
 #. a field of a playlist's file name template: the video's channel or uploader
 	Channel	Channel
 #. text in addonsdlg.rs
@@ -1926,6 +1941,9 @@
 	Continue anyway?	Continue anyway?
 #. button in a dialog box
 	Continue once	Continue once
+#. text in addonsdlg.rs
+#. Addons: the first row of posters: what was played last, to go on with
+	Continue Watching	Continue Watching
 #. link (opens a web page) in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 	Contributors	Contributors
 #. text in the Help menu's windows (About, updates, shortcuts, Tell a friend); text in phoneoptions.rs
@@ -3505,7 +3523,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Indonesia	Indonesia
-#. button in addonsdlg.rs; text in a download's progress window
+#. button in addonsdlg.rs; text in addonsdlg.rs; text in a download's progress window
 #. Addons: the chosen film's or series' actors, director and description
 #. column title: what the connection is doing
 	Info	Info
@@ -4541,6 +4559,9 @@
 #. message or event log entry in the main window
 #. event log: an unfinished download's part file was moved to another folder; it resumes there; {folder} is that folder
 	Moved to {folder}	Moved to {folder}
+#. text in addonsdlg.rs
+#. Addons: the type of what a list has: films
+	Movie	Movie
 #. message or event log entry in the main window
 #. the trailing ... means it is still going on: keep it
 	Moving the file...	Moving the file...
@@ -4716,7 +4737,8 @@
 	New Zealand	New Zealand
 #. text in phonedl.rs
 	Newest first	Newest first
-#. text in phonebrowser.rs; text in setup.rs
+#. text in addonsdlg.rs; text in phonebrowser.rs; text in setup.rs
+#. Addons: the arrow that moves a row of posters on (for screen readers)
 #. the phone's browser: a button, the next match
 #. button of the first start's setup window: the next step
 	Next	Next
@@ -4743,9 +4765,6 @@
 #. text in the Options window; text in phoneoptions.rs
 #. Options → Accounts: the title in the empty list of debrid service accounts
 	No accounts yet	No accounts yet
-#. text in addonsdlg.rs
-#. Addons: Search all with no addon whose catalogues can be searched
-	No addon here has a catalogue that can be searched.	No addon here has a catalogue that can be searched.
 #. text in addonsdlg.rs
 #. Addons: the chosen film or episode: none of the addons added supplies streams for it
 	No addon here has streams for it. Add one that does.	No addon here has streams for it. Add one that does.
@@ -5648,8 +5667,9 @@
 #. text in phonesystem.rs
 #. the phone's first start: queues and their schedule
 	Plan with queues	Plan with queues
-#. button in addonsdlg.rs; button in the Options window
+#. button in addonsdlg.rs; text in addonsdlg.rs; button in the Options window
 #. Addons: plays the chosen video, on its page in the browser (a film: in the player)
+#. Addons: on a poster: opens what can be played of it
 #. verb: plays the sound
 	Play	Play
 #. text in addonsdlg.rs
@@ -5663,6 +5683,9 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Poland	Poland
+#. text in addonsdlg.rs
+#. Addons: the name of a list of titles: those most watched now
+	Popular	Popular
 #. label in the Options window
 	Port	Port
 #. text in the Options window
@@ -5701,7 +5724,8 @@
 #. text in settingsnames.rs
 #. Import settings: View → Preview pane, shown or not
 	Preview pane	Preview pane
-#. text in phonebrowser.rs
+#. text in addonsdlg.rs; text in phonebrowser.rs
+#. Addons: the arrow that moves a row of posters back (for screen readers)
 #. the phone's browser: a button, the match before
 	Previous	Previous
 #. text in filetreeview.rs
@@ -6279,10 +6303,6 @@
 	Search	Search
 #. text in searchdlg.rs
 	Search address:	Search address:
-#. button in addonsdlg.rs
-#. Addons: searches the catalogues of every addon at once
-#. the trailing ... means it opens a window: keep it
-	Search all...	Search all...
 #. text in phone.rs
 #. the hint in the phone's search field
 	Search downloads	Search downloads
@@ -6290,6 +6310,9 @@
 #. the phone's Settings → Browser: the site that searches what is typed in the address bar
 #. the phone's browser's settings: the search engine
 	Search engine	Search engine
+#. text in addonsdlg.rs
+#. Addons: the search box over the rows of posters, while it is empty
+	Search every addon	Search every addon
 #. text in searchdlg.rs
 	Search for:	Search for:
 #. text in searchdlg.rs
@@ -6317,6 +6340,9 @@
 #. text in a dialog box
 #. window title when a server's HTTPS certificate is refused
 	Security Alert	Security Alert
+#. text in addonsdlg.rs
+#. Addons: beside the title of a row of posters: everything in it
+	See All	See All
 #. text in crashui.rs
 #. crash report window link: back from what an automatic report sends to the whole report
 	See the report	See the report
@@ -6413,7 +6439,8 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Serbia	Serbia
-#. checkbox in addonsdlg.rs
+#. text in addonsdlg.rs; checkbox in addonsdlg.rs
+#. Addons: the type of what a list has: series of episodes
 	Series	Series
 #. text in a dialog box; text in the Options window; text in phoneoptions.rs; text in a download's progress window
 #. label before where a download's server is (its country and round trip)
@@ -8145,6 +8172,9 @@
 #. text in a dialog box
 #. asked when a pasted YouTube link names a video and the playlist it was opened from: download the one video or every video of the playlist
 	This link opens a video in a playlist. Download only this video, or every video of the playlist?	This link opens a video in a playlist. Download only this video, or every video of the playlist?
+#. text in addonsdlg.rs
+#. Addons: a row of posters: the addon's server didn't answer
+	This list couldn't be loaded.	This list couldn't be loaded.
 #. text in playlistdlg.rs
 #. in Download video, a playlist or channel that lists no video
 	This list has no videos	This list has no videos
@@ -8459,7 +8489,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Trinidad and Tobago	Trinidad and Tobago
-#. text in a dialog box; text in phonebrowser.rs; text in videophone.rs
+#. button in addonsdlg.rs; text in a dialog box; text in phonebrowser.rs; text in videophone.rs
 #. the phone's Add a link sheet: looks at the address again after it failed
 #. the phone's browser: a button, try loading the page again
 	Try again	Try again
@@ -8531,6 +8561,9 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Tuvalu	Tuvalu
+#. text in addonsdlg.rs
+#. Addons: the type of what a list has: television channels
+	TV	TV
 #. text in helpers.rs
 	Two free helpers make it work. Get them now, and saving a video is one click away when you find one.	Two free helpers make it work. Get them now, and saving a video is one click away when you find one.
 #. label in the Options window; text in the Options window; text in phoneoptions.rs
@@ -11260,6 +11293,9 @@ menu	Refresh download address	Refresh download address
 #. menu command in the main window
 #. verb: removes the download from the list
 menu	Remove	Remove
+#. menu command in addonsdlg.rs
+#. Addons: right-click menu of what was played last: takes it out of the Continue Watching row
+menu	Remove from this row	Remove from this row
 #. menu command in the main window
 #. verb: removes the selected download from the list and its file from the disk
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
