@@ -850,7 +850,7 @@ fn numbered(s: &str, prefix: &str) -> bool {
         .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
-fn is_imdb(id: &str) -> bool {
+pub fn is_imdb(id: &str) -> bool {
     numbered(id, "tt")
 }
 
@@ -864,20 +864,33 @@ fn first_web(m: &Value, keys: &[&str]) -> Option<String> {
     keys.iter().find_map(|k| web(text(m, k)))
 }
 
-/// Where Wikipedia says who `name` is.
-pub fn person_url(name: &str) -> String {
-    let name = enc(&name.trim().replace(' ', "_"));
-    format!("https://en.wikipedia.org/api/rest_v1/page/summary/{name}")
+/// Where IMDb's own search box looks for `key`: an actor's name, or a title's number.
+pub fn imdb_url(key: &str) -> String {
+    let key = enc(&key.trim().to_lowercase());
+    format!("https://v3.sg.media-imdb.com/suggestion/x/{key}.json")
 }
 
-/// The photo on a page of Wikipedia ([`person_url`]), if it is of someone who acts: another may
-/// have the name.
-pub fn photo_of(body: &str) -> Option<String> {
+/// The picture in an answer to [`imdb_url`]: that very title's poster, or the photo of the best
+/// known of that very name, as a search also finds others.
+pub fn imdb_picture(body: &str, key: &str) -> Option<String> {
     let v = json(body).ok()?;
-    if text(&v, "type") != "standard" || !acts(&v) {
-        return None;
-    }
-    web(text(v.get("thumbnail")?, "source"))
+    let name = plain(key);
+    let theirs = list(&v, "d").iter().find(|x| {
+        let id = text(x, "id");
+        id == key || (id.starts_with("nm") && plain(&text(x, "l")) == name)
+    })?;
+    let whole = web(text(theirs.get("i")?, "imageUrl"))?;
+    // As large as it is shown: the whole one may be several megabytes.
+    Some(match whole.strip_suffix("._V1_.jpg") {
+        Some(start) => format!("{start}._V1_UX300.jpg"),
+        None => whole,
+    })
+}
+
+/// A name to compare: its letters and digits.
+fn plain(s: &str) -> String {
+    let s = s.to_lowercase();
+    s.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
 /// Where Wikipedia is searched for who `name` is: their page has another title, or it is a list
@@ -896,12 +909,10 @@ pub fn photo_found(body: &str, name: &str) -> Option<String> {
     let pages = v.get("query")?.get("pages")?.as_object()?;
     let mut pages: Vec<&Value> = pages.values().collect();
     pages.sort_by_key(|p| p.get("index").and_then(Value::as_u64));
-    let plain = |s: &str| -> String {
-        let s = s.split(" (").next().unwrap_or_default().to_lowercase();
-        s.chars().filter(|c| c.is_alphanumeric()).collect()
-    };
     let name = plain(name);
-    let theirs = |p: &&Value| acts(p) && plain(&text(p, "title")) == name;
+    // "Ann Lee (actress)"
+    let titled = |p: &Value| plain(text(p, "title").split(" (").next().unwrap_or_default());
+    let theirs = |p: &&Value| acts(p) && titled(p) == name;
     let mut theirs = pages.into_iter().filter(theirs);
     theirs.find_map(|p| web(text(p.get("thumbnail")?, "source")))
 }
@@ -1223,10 +1234,6 @@ pub fn mal_find_url(name: &str) -> String {
 /// the best match.
 pub fn mal_found(body: &str, e: &Entry) -> Result<Option<u32>, String> {
     let v = json(body)?;
-    let plain = |s: &str| -> String {
-        let s = s.to_lowercase();
-        s.chars().filter(|c| c.is_alphanumeric()).collect()
-    };
     let name = plain(&e.name);
     let all = list(&v, "categories").iter();
     let all = all.filter(|c| text(c, "type") == "anime");
@@ -2030,18 +2037,16 @@ mod tests {
     }
 
     #[test]
-    fn a_photo_is_only_of_someone_who_acts() {
-        let of = |kind: &str, is: &str| {
-            photo_of(&format!(
-                r#"{{"type":"{kind}","description":"{is}","thumbnail":{{"source":"https://p.example/a.jpg"}}}}"#
-            ))
-        };
-        assert!(of("standard", "American Actress (born 1966)").is_some());
-        assert_eq!(of("standard", "American basketball player"), None);
-        assert_eq!(of("disambiguation", "Actors of that name"), None);
-        let no_picture = r#"{"type":"standard","description":"actor"}"#;
-        assert!(photo_of(no_picture).is_none() && photo_of("no").is_none());
-        assert!(person_url("Ann O'Actor").contains("/summary/Ann_O"));
+    fn imdb_gives_a_titles_poster_and_an_actors_photo() {
+        let body = r#"{"d":[{"id":"/guide/","l":"Ann Lee","i":{"imageUrl":"https://p.example/0._V1_.jpg"}},
+            {"id":"nm1","l":"Ann B. Lee","i":{"imageUrl":"https://p.example/1._V1_.jpg"}},
+            {"id":"nm2","l":"Ann Lee","i":{"imageUrl":"https://p.example/2._V1_.jpg"}},
+            {"id":"tt3","l":"Ann Lee","i":{"imageUrl":"https://p.example/3.png"}},{"id":"nm4","l":"Bob"}]}"#;
+        let of = |key: &str| imdb_picture(body, key);
+        assert_eq!(of("ann lee").unwrap(), "https://p.example/2._V1_UX300.jpg");
+        assert_eq!(of("tt3").unwrap(), "https://p.example/3.png");
+        assert_eq!((of("Bob"), of("Cy"), of("tt4")), (None, None, None));
+        assert!(imdb_url("Ann O'Lee ").ends_with("/x/ann%20o%27lee.json"));
     }
 
     #[test]

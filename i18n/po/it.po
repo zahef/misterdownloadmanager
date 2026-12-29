@@ -3636,6 +3636,10 @@ msgstr "Repubblica Ceca"
 msgid "Côte d'Ivoire"
 msgstr "Costa d'Avorio"
 
+#. item in the Categories tree in addons.rs
+msgid "d"
+msgstr ""
+
 #. text in the Scheduler window; option (radio button) in the Scheduler window
 #. adverb: every day (the other choice is once, on a date)
 msgid "Daily"

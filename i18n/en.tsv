@@ -2067,6 +2067,8 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Côte d'Ivoire	Côte d'Ivoire
+#. item in the Categories tree in addons.rs
+	d	d
 #. text in the Scheduler window; option (radio button) in the Scheduler window
 #. adverb: every day (the other choice is once, on a date)
 	Daily	Daily

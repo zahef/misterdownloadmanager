@@ -64,7 +64,8 @@ pub enum Want {
     File(u64, Subtitle),
     /// A subtitle itself, to look at.
     Look(u64, Subtitle),
-    /// Where a photo of the actor of this name is: their own page, or a search for it.
+    /// Where a photo of the actor of this name is, or the poster of the title of this number: at
+    /// IMDb, or (an actor's) by a search of Wikipedia, which refuses many requests at once.
     Photo(String, bool),
     /// Everyone who is in the title of this number.
     Cast(String),
@@ -548,7 +549,8 @@ pub struct AddonsWindow {
     failed: Vec<String>,
     note: String,
     pictures: HashMap<String, Picture>,
-    /// The photos of actors no addon gave one of, by name: each is looked for once.
+    /// The photos of actors no addon gave one of, by name, and the posters of titles that have none
+    /// that can be had, by number: each is looked for once.
     photos: HashMap<String, Option<String>>,
     /// Where the menu of the chosen entry is open.
     menu: Option<Pos2>,
@@ -1358,7 +1360,7 @@ impl AddonsWindow {
             return;
         };
         let shown = v.picture.clone().filter(|url| !failed(&self.pictures, url));
-        let shown = shown.or_else(|| poster_at(&self.pictures, &e));
+        let shown = shown.or_else(|| poster_at(&self.pictures, &self.photos, &e));
         let turn = self.fresh();
         self.note.clear();
         let mut from = Vec::new();
@@ -1610,10 +1612,10 @@ impl AddonsWindow {
                     if *searched {
                         addons::photo_found(&said, name)
                     } else {
-                        addons::photo_of(&said)
+                        addons::imdb_picture(&said, name)
                     }
                 });
-                if at.is_none() && !searched {
+                if at.is_none() && !searched && !addons::is_imdb(name) {
                     self.asks.push(Ask {
                         want: Want::Photo(name.clone(), true),
                         url: addons::person_search_url(name),
@@ -2230,6 +2232,7 @@ impl AddonsWindow {
         let left_out = b.entries.is_empty() && b.got.values().any(|g| !g.is_empty());
         let none = if left_out { t("Nothing found.") } else { "" };
         let (all, pictures, asks) = (&b.entries, &mut self.pictures, &mut self.asks);
+        let photos = &mut self.photos;
         let (opened, right) = list_in(
             ui,
             area,
@@ -2240,7 +2243,7 @@ impl AddonsWindow {
             |i| entry_said(&all[i]),
             |p, i, row, inks| {
                 let e = &all[i];
-                let url = poster_at(pictures, e);
+                let url = poster(pictures, photos, asks, e);
                 let tex = url.and_then(|url| picture(p.ctx(), pictures, asks, &url));
                 draw_entry(p, e, row, inks, tex);
             },
@@ -2250,7 +2253,7 @@ impl AddonsWindow {
         let pages = c.pages && (!b.addon.url.is_empty() || b.asked.is_empty());
         let more = pages && !b.end && b.got.values().any(|g| !g.is_empty());
         if let Some(e) = &shown {
-            let url = poster_at(&self.pictures, e);
+            let url = poster(&self.pictures, &mut self.photos, &mut self.asks, e);
             self.panel(ui, o, url.as_deref(), &e.name, &e.said());
         }
         // i18n: Addons: goes back to the list before
@@ -2368,7 +2371,7 @@ impl AddonsWindow {
         }
 
         let room = r(o, 12.0, 14.0, 200.0, 300.0);
-        let url = poster_at(&self.pictures, &e);
+        let url = poster(&self.pictures, &mut self.photos, &mut self.asks, &e);
         let tex = url.and_then(|u| picture(ui.ctx(), &mut self.pictures, &mut self.asks, &u));
         if let Some(tex) = tex {
             draw_picture(ui.painter(), &tex, room);
@@ -2452,7 +2455,7 @@ impl AddonsWindow {
             None => (None, op.about.clone()),
         };
         let picture = picture.filter(|url| !failed(&self.pictures, url));
-        let picture = picture.or_else(|| poster_at(&self.pictures, &entry));
+        let picture = picture.or_else(|| poster_at(&self.pictures, &self.photos, &entry));
         let name = chosen
             .as_ref()
             .map_or(entry.name.clone(), |v| v.title.clone());
@@ -2841,10 +2844,29 @@ fn failed(pictures: &HashMap<String, Picture>, url: &str) -> bool {
 }
 
 /// Where the entry's poster is: the titles' own catalogue may have one when its addon gave none,
-/// or one that can't be had.
-fn poster_at(pictures: &HashMap<String, Picture>, e: &Entry) -> Option<String> {
-    let own = e.picture.clone().filter(|url| !failed(pictures, url));
-    own.or_else(|| addons::poster_url(&e.id))
+/// or one that can't be had, and IMDb ([`poster`]) when neither does.
+fn poster_at(
+    pictures: &HashMap<String, Picture>,
+    photos: &HashMap<String, Option<String>>,
+    e: &Entry,
+) -> Option<String> {
+    let hub = || addons::poster_url(&e.id);
+    let mut all = e.picture.clone().into_iter().chain(hub());
+    all.find(|url| !failed(pictures, url))
+        .or_else(|| photos.get(&e.id).cloned().flatten())
+}
+
+/// [`poster_at`], which is asked of IMDb when it isn't known.
+fn poster(
+    pictures: &HashMap<String, Picture>,
+    photos: &mut HashMap<String, Option<String>>,
+    asks: &mut Vec<Ask>,
+    e: &Entry,
+) -> Option<String> {
+    poster_at(pictures, photos, e).or_else(|| {
+        let known = addons::is_imdb(&e.id);
+        known.then(|| photo(photos, asks, &e.id)).flatten()
+    })
 }
 
 /// The picture at `url`, once it is here; asked for the first time it is wanted.
@@ -2962,7 +2984,7 @@ fn photo(
     photos.insert(name.to_owned(), None);
     asks.push(Ask {
         want: Want::Photo(name.to_owned(), false),
-        url: addons::person_url(name),
+        url: addons::imdb_url(name),
         keep: Some(addonnet::META),
         file: None,
     });
@@ -4147,16 +4169,17 @@ mod tests {
         info(&mut w);
         info(&mut w);
         let looked = [
-            addons::person_url("Ann Actor"),
-            addons::person_url("Bob Player"),
+            addons::imdb_url("Ann Actor"),
+            addons::imdb_url("Bob Player"),
         ];
         assert_eq!(asked(&w), looked);
-        let ann = r#"{"type":"standard","description":"British actress","thumbnail":{"source":"https://p.example/ann.jpg"}}"#;
-        assert_eq!(answer(&mut w, "Ann_Actor", Ok(ann)), 1);
-        assert_eq!(answer(&mut w, "Bob_Player", Err("404")), 1);
+        let ann =
+            r#"{"d":[{"id":"nm1","l":"Ann Actor","i":{"imageUrl":"https://p.example/ann.jpg"}}]}"#;
+        assert_eq!(answer(&mut w, "ann%20actor", Ok(ann)), 1);
+        assert_eq!(answer(&mut w, "bob%20player", Ok(r#"{"d":[]}"#)), 1);
         info(&mut w);
         info(&mut w);
-        // Bob has no page of that name: a search may find his.
+        // IMDb has none of Bob: Wikipedia may.
         let search = addons::person_search_url("Bob Player");
         assert_eq!(asked(&w), [search.as_str(), "https://p.example/ann.jpg"]);
         assert_eq!(answer(&mut w, "w/api.php", Err("429")), 1);
@@ -4191,7 +4214,7 @@ mod tests {
             out.textures_delta.clear();
         };
         info(&mut w);
-        let bob = addons::person_url("Bob Player");
+        let bob = addons::imdb_url("Bob Player");
         let own = "https://commons.wikimedia.org/wiki/Special:FilePath/B.jpg?width=250";
         assert!(asked(&w).contains(&own) && !asked(&w).contains(&bob.as_str()));
         w.picture_came(own.to_owned(), Err("404".into()));
@@ -4219,7 +4242,18 @@ mod tests {
         drawn(&ctx, &mut w, vec![]);
         w.picture_came(hub(1), Err("404".into()));
         drawn(&ctx, &mut w, vec![]);
-        assert_eq!(asked(&w), [hub(1)], "each once");
+        drawn(&ctx, &mut w, vec![]);
+        // Neither has one: IMDb is asked, by their numbers, and Wikipedia isn't.
+        let imdb = |n: u32| addons::imdb_url(&format!("tt{n}"));
+        let mut all = asked(&w);
+        all.sort_unstable();
+        assert_eq!(all, [hub(1), imdb(1), imdb(2)], "each once");
+        let one = r#"{"d":[{"id":"tt1","l":"A","i":{"imageUrl":"https://p.example/a.jpg"}}]}"#;
+        answer(&mut w, "suggestion/x/tt1.", Ok(one));
+        answer(&mut w, "suggestion/x/tt2.", Ok(r#"{"d":[]}"#));
+        w.asks.clear();
+        drawn(&ctx, &mut w, vec![]);
+        assert_eq!(asked(&w), ["https://p.example/a.jpg"]);
         w.asks.clear();
         w.told("info=1");
         let b = r#"{"meta":{"id":"tt2","type":"movie","name":"B","poster":"https://p.example/2"}}"#;
