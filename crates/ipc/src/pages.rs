@@ -230,7 +230,8 @@ pub fn is_gallery_page(url: &Url) -> bool {
             matches!(segs.as_slice(), ["posts"]) && query("tags")
         }
         "gelbooru.com" => query("tags"),
-        h if h.ends_with(".tumblr.com") => true,
+        // A blog; its file servers (`va.media.tumblr.com`) hold files.
+        h if h.ends_with(".tumblr.com") => !h.ends_with(".media.tumblr.com"),
         "bsky.app" => matches!(segs.as_slice(), ["profile", _, ..]),
         _ => false,
     }
@@ -272,6 +273,7 @@ mod tests {
         assert!(gallery("https://www.pixiv.net/en/users/123456"));
         assert!(gallery("https://danbooru.donmai.us/posts?tags=landscape"));
         assert!(gallery("https://bsky.app/profile/nasa.gov"));
+        assert!(gallery("https://staff.tumblr.com/"));
         // A page that's no gallery, a picture's own address, a video page.
         assert!(!gallery("https://commons.wikimedia.org/wiki/Main_Page"));
         assert!(!gallery(
@@ -280,6 +282,7 @@ mod tests {
         assert!(!gallery(
             "https://www.flickr.com/photos/x/123/in/album/a.JPG"
         ));
+        assert!(!gallery("https://va.media.tumblr.com/tumblr_abc123.mp4"));
         assert!(!gallery("https://www.youtube.com/watch?v=Tg6byXUo8RU"));
         assert!(!gallery("ftp://commons.wikimedia.org/wiki/Category:Birds"));
     }

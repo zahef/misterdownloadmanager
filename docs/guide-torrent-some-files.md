@@ -20,7 +20,7 @@ Unticked files are not made in the folder at all.
 
 The search box over the files finds them by name or by pattern: `*.srt` finds every subtitle file, `*.mkv *.mp4` finds both kinds, and `*.mkv !*sample*` finds the videos but not the samples. While a search shows only some files, **Select all** and **Select none** become **Select these** and **Leave these out**.
 
-To leave the same files out of every torrent (a `.lnk` or `.exe` next to a video, for example), **Excluded names...** next to **Select none** keeps a list of names that start unticked.
+To leave the same files out of every torrent (a `.lnk` or `.exe` next to a video, for example), **Excluded names...** next to **Select none** keeps a list of names that start unticked, marked **Excluded** in the **Priority** column. Torrents added without asking, by an RSS rule for example, leave them out too.
 
 ## Put the files straight into your folder {#no-folder}
 

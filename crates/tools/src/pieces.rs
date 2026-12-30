@@ -32,7 +32,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -339,11 +339,47 @@ pub enum Target {
     Files(Vec<PathBuf>),
 }
 
+/// What the name of a pieces' folder ends with ([`folder`]).
+pub(crate) const FOLDER: &str = ".mdm.pieces";
+
 /// Where a stream's pieces wait until they are joined: `<file>.mdm.pieces`.
 pub fn folder(path: &Path) -> PathBuf {
     let mut s = path.as_os_str().to_owned();
-    s.push(".mdm.pieces");
+    s.push(FOLDER);
     PathBuf::from(s)
+}
+
+/// The pieces' folder the file at `path` is in, by its name; None: it is in no such folder.
+pub fn folder_of(path: &Path) -> Option<&Path> {
+    let name = path.parent()?.file_name()?.to_string_lossy().to_lowercase();
+    path.parent().filter(|_| name.ends_with(FOLDER))
+}
+
+/// Whether the pieces in `dir` are those of the stream yt-dlp calls `id` (letter case aside), as
+/// the run that downloaded them listed them.
+pub(crate) fn lists(dir: &Path, id: &str) -> bool {
+    let list = std::fs::read_to_string(dir.join(LIST)).unwrap_or_default();
+    (list.lines().next())
+        .and_then(|l| l.strip_prefix("stream "))
+        .is_some_and(|s| s.to_lowercase() == id.to_lowercase())
+}
+
+/// The files MDM made in the pieces' folder `dir`: its list, its journal, pieces, whole or not,
+/// and the copy of a part file a player held. Never another file somebody put there.
+pub(crate) fn files_in(dir: &Path) -> Vec<PathBuf> {
+    let ours = |name: &str| {
+        let piece = name.strip_suffix(".mdm.part").unwrap_or(name);
+        [LIST, JOINED, COPY].contains(&name)
+            || piece.len() >= 6 && piece.bytes().all(|b| b.is_ascii_digit())
+    };
+    let mut files: Vec<PathBuf> = (std::fs::read_dir(dir).into_iter().flatten())
+        .filter_map(Result::ok)
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter(|e| e.file_name().to_str().is_some_and(ours))
+        .map(|e| e.path())
+        .collect();
+    files.sort();
+    files
 }
 
 /// A piece's file in the folder: `<index>` once whole.
@@ -469,6 +505,9 @@ pub struct Growing {
 /// the part file, one a line; a piece gone for good (#3285) is joined as no bytes, its line
 /// the end before it and [`MISSING`].
 const JOINED: &str = "joined";
+
+/// The part file copied in the pieces' folder, when a player holds it ([`Joiner::finish`]).
+const COPY: &str = "copy";
 
 /// What a journal's line says after the end of a piece joined as missing (#3285).
 const MISSING: &str = " missing";
@@ -646,8 +685,8 @@ impl Joiner {
                     break;
                 }
                 // Gone for good: no bytes, its line says so.
-                let written =
-                    writeln!(journal, "{start}{MISSING}").and_then(|()| journal.sync_data());
+                let written = writeln!(journal, "{start}{MISSING}")
+                    .and_then(|()| mdm_engine::disk::flush_data(journal));
                 if let Err(e) = written {
                     match write_journal(&self.dir, &self.ends, &gone) {
                         Ok(j) => *journal = j,
@@ -666,11 +705,11 @@ impl Joiner {
             let fail = false;
             let written = out
                 .write_all(&data)
-                .and_then(|()| out.sync_data())
+                .and_then(|()| mdm_engine::disk::flush_data(out))
                 .and_then(|()| writeln!(journal, "{end}"))
                 .and_then(|()| match fail {
                     true => Err(std::io::Error::other("the journal can't be written")),
-                    false => journal.sync_data(),
+                    false => mdm_engine::disk::flush_data(journal),
                 });
             if let Err(e) = written {
                 // Back to before this piece, the part and the journal both: the journal never
@@ -712,7 +751,7 @@ impl Joiner {
         }
         // Closed before it is renamed (Windows renames no file open without sharing that).
         if let Some((out, _)) = self.out.take() {
-            out.sync_all()?;
+            mdm_engine::disk::flush(&out)?;
         }
         let size = self.bytes();
         let renamed = craft_atomic::retry_rename(craft_atomic::RenameRetry::platform(), || {
@@ -721,7 +760,7 @@ impl Joiner {
         match renamed {
             Ok(()) => Ok((size, None)),
             Err(e) if self.part.exists() && !path.exists() => {
-                let copy = self.dir.join("copy");
+                let copy = self.dir.join(COPY);
                 let copied =
                     std::fs::copy(&self.part, &copy).and_then(|_| std::fs::rename(&copy, path));
                 if copied.is_err() {
@@ -743,6 +782,39 @@ impl Run {
         } else {
             "the piece"
         }
+    }
+
+    /// The next piece to download, a given-back one first. None: no piece is left, and the
+    /// connection that asked no longer counts as going. Under `given_back`'s lock, as
+    /// [`Run::give_back`]: a piece given back always finds a connection that takes it.
+    fn take(&self) -> Option<usize> {
+        let n = self.pieces.lock().unwrap().len();
+        let mut given_back = self.given_back.lock().unwrap();
+        let next = || Some(self.next.fetch_add(1, Ordering::SeqCst)).filter(|i| *i < n);
+        let i = given_back.pop().or_else(next);
+        if i.is_none() {
+            self.going.fetch_sub(1, Ordering::SeqCst);
+        }
+        i
+    }
+
+    /// Whether [`Run::take`] would find a piece.
+    fn pieces_left(&self) -> bool {
+        let n = self.pieces.lock().unwrap().len();
+        !self.given_back.lock().unwrap().is_empty() || self.next.load(Ordering::SeqCst) < n
+    }
+
+    /// Give piece `i` back. True: more connections are going than may (`at_most`), and the one
+    /// that gave it back closes (it no longer counts as going).
+    fn give_back(&self, i: usize) -> bool {
+        let mut given_back = self.given_back.lock().unwrap();
+        given_back.push(i);
+        let most = self.at_most.load(Ordering::SeqCst);
+        self.going
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |g| {
+                (g > most).then(|| g - 1)
+            })
+            .is_ok()
     }
 
     /// Where piece `i` is saved once whole.
@@ -859,7 +931,14 @@ pub enum Ended {
 }
 
 /// Asks yt-dlp again for the stream's pieces (a refused piece: their addresses expired).
-pub type Relist = Arc<dyn Fn() -> Result<Vec<Piece>, String> + Send + Sync>;
+pub type Relist = Arc<dyn Fn() -> Result<NewList, String> + Send + Sync>;
+
+/// A stream's pieces asked for again.
+pub struct NewList {
+    pub pieces: Vec<Piece>,
+    /// What named them came over HTTPS (as [`download`]'s `secure`).
+    pub secure: bool,
+}
 
 /// A refused piece: its address is dead (401, 403), as against one to try again.
 enum PieceError {
@@ -890,23 +969,42 @@ enum PieceError {
 /// fails: a site behind Cloudflare is often back within minutes.
 const DOWN_PATIENCE: Duration = Duration::from_secs(600);
 
+/// A busy server (429, 503) leaves a stream at least this many connections: one alone fetched
+/// the last pieces one after another, which looked stuck at 99 %.
+const BUSY_AT_LEAST: usize = 2;
+
 /// What every connection shares.
 struct Run {
-    client: reqwest::Client,
+    /// MDM's own connection.
+    direct: Direct,
     /// The browser-like connection, once a piece needed it (or the playlist did): every request
     /// goes on it from then on (#1289).
     browser: Mutex<Option<Connection>>,
     /// The engine's options, the browser-like connection's (its proxy, DNS, adapter).
     opts: mdm_engine::Options,
     headers: HeaderMap,
+    /// The page or a playlist that named the pieces came over HTTPS ([`site_rules`]): from the
+    /// first list that did, for good.
+    secure: AtomicBool,
     pieces: Mutex<Vec<Piece>>,
     /// Bumped when the list is asked again: a piece of an older list asks again with the new.
     generation: AtomicU64,
     next: AtomicUsize,
-    /// Pieces a connection gave back (it closed for the server's sake): taken before `next`.
+    /// Pieces a connection gave back (the server was busy): taken before `next`.
     given_back: Mutex<Vec<usize>>,
     /// Connections still going.
     going: AtomicUsize,
+    /// How many of a stream's connections may go on: halved each time the server is busy again
+    /// after a pause, never below [`BUSY_AT_LEAST`].
+    at_most: AtomicUsize,
+    /// A connection has found no piece left: the ones waiting out a pause look again.
+    none_left: tokio::sync::Notify,
+    /// The connections a busy server turned away (429, 503) wait this long before they ask
+    /// again: the `Retry-After` it gave, or a backoff that grows with `busy_streak`.
+    busy_until: Mutex<Option<Instant>>,
+    /// Pauses since the last piece came whole: the backoff's step. One step counts for a whole
+    /// pause, however many connections the server turned away in it.
+    busy_streak: AtomicU32,
     keys: tokio::sync::Mutex<HashMap<Url, [u8; 16]>>,
     dir: PathBuf,
     /// Each piece a file of its own (`Target::Files`): one that fails is left out, not fatal.
@@ -928,7 +1026,10 @@ struct Run {
     max_retries: u32,
     retry_delay: Duration,
     relist: Relist,
-    relisted: tokio::sync::Mutex<(u32, Option<Instant>)>,
+    /// How many lists each piece was refused in, and when the last new list didn't help.
+    relisted: tokio::sync::Mutex<(HashMap<usize, u32>, Option<Instant>)>,
+    /// The lists in which skipped pieces were first gone. With five, a gone piece asks for no more.
+    in_vain: Mutex<BTreeSet<u64>>,
     /// A part was answered with the whole file (the log says so once).
     whole_for_parts: AtomicBool,
 }
@@ -937,12 +1038,14 @@ struct Run {
 /// under `limiter` (the download's own limit) and the engine's `opts` (its client, the limit for
 /// all downloads, retries); then join them in order into the `target` file, or leave each in its
 /// own (a gallery's: a file already there isn't counted as downloaded now). With `browser`, the
-/// browser-like connection the playlist needed, every piece goes on it from the start.
+/// browser-like connection the playlist needed, every piece goes on it from the start. `secure`:
+/// what named the pieces (their playlist, their page) came over HTTPS.
 #[allow(clippy::too_many_arguments)]
 pub async fn download(
     pieces: Vec<Piece>,
     target: Target,
     headers: HeaderMap,
+    secure: bool,
     opts: mdm_engine::Options,
     limiter: Arc<Limiter>,
     cancel: CancellationToken,
@@ -972,10 +1075,10 @@ pub async fn download(
     let Some(first) = pieces.first() else {
         return Ended::Failed("no pieces".into());
     };
-    let client = match mdm_engine::http_client(&opts, &first.url) {
-        Ok(c) => c,
-        Err(e) => return Ended::Failed(e.to_string()),
-    };
+    let direct = Direct::new(&opts);
+    if let Err(e) = direct.client(&first.url) {
+        return Ended::Failed(e);
+    }
     let n = pieces.len();
     // An earlier run's pieces count only for the same stream and the same pieces; so does
     // what it joined of them.
@@ -1055,15 +1158,20 @@ pub async fn download(
         shared.note("The pieces go on the way a browser connects, as the playlist did".into());
     }
     let run = Arc::new(Run {
-        client,
+        direct,
         browser: Mutex::new(browser),
         opts: opts.clone(),
         headers,
+        secure: AtomicBool::new(secure),
         pieces: Mutex::new(pieces),
         generation: AtomicU64::new(0),
         next: AtomicUsize::new(0),
         given_back: Default::default(),
         going: AtomicUsize::new(connections),
+        at_most: AtomicUsize::new(connections),
+        none_left: Default::default(),
+        busy_until: Mutex::new(None),
+        busy_streak: AtomicU32::new(0),
         keys: Default::default(),
         dir: dir.clone(),
         files,
@@ -1080,6 +1188,7 @@ pub async fn download(
         retry_delay: opts.retry_delay,
         relist,
         relisted: Default::default(),
+        in_vain: Default::default(),
         whole_for_parts: AtomicBool::new(false),
     });
     let mut set = tokio::task::JoinSet::new();
@@ -1188,20 +1297,41 @@ async fn join_whole(run: &Run) {
     }
 }
 
+/// Wait out the pause a busy server asked for (`Run::busy_until`), or until no piece is left to
+/// take: the other connections took them all meanwhile, and the download isn't held up.
+async fn wait_busy(run: &Run) -> Result<(), PieceError> {
+    loop {
+        let none_left = run.none_left.notified();
+        tokio::pin!(none_left);
+        // Counted from here on: a piece taken between the look and the wait isn't missed.
+        none_left.as_mut().enable();
+        let Some(until) = *run.busy_until.lock().unwrap() else {
+            return Ok(());
+        };
+        if until <= Instant::now() || !run.pieces_left() {
+            return Ok(());
+        }
+        tokio::select! {
+            _ = run.cancel.cancelled() => return Err(PieceError::Stopped),
+            _ = none_left => {}
+            _ = tokio::time::sleep_until(until.into()) => {}
+        }
+    }
+}
+
 /// One connection: the next piece not taken, until none is left.
 async fn connection(run: Arc<Run>, c: usize) -> Result<(), PieceError> {
-    loop {
-        let given_back = run.given_back.lock().unwrap().pop();
-        let i = given_back.unwrap_or_else(|| run.next.fetch_add(1, Ordering::SeqCst));
-        let n = run.pieces.lock().unwrap().len();
-        if i >= n {
+    // Times in a row a busy server turned this connection away.
+    let mut turned_away = 0u32;
+    'pieces: loop {
+        let Some(i) = run.take() else {
             set_conn(&run, c, |v| {
                 v.status = ConnStatus::Finished;
                 v.speed = 0;
             });
-            run.going.fetch_sub(1, Ordering::SeqCst);
+            run.none_left.notify_waiters();
             return Ok(());
-        }
+        };
         if i < run.joined_before || run.file(i).exists() {
             continue;
         }
@@ -1225,7 +1355,11 @@ async fn connection(run: Arc<Run>, c: usize) -> Result<(), PieceError> {
                 down_since.get_or_insert_with(Instant::now);
             }
             match got {
-                Ok(()) => break,
+                Ok(()) => {
+                    run.busy_streak.store(0, Ordering::SeqCst);
+                    turned_away = 0;
+                    break;
+                }
                 // The server is down for now: wait it out (up to 30 s between tries).
                 Err(PieceError::Down(e))
                     if down_since.is_some_and(|t: Instant| t.elapsed() < DOWN_PATIENCE) =>
@@ -1255,15 +1389,16 @@ async fn connection(run: Arc<Run>, c: usize) -> Result<(), PieceError> {
                         .note(format!("File {}: {e}; left for gallery-dl", i + 1));
                     break;
                 }
-                // The server wants fewer requests (Wikimedia's 429): while others go on, this
-                // connection closes and gives its piece back; the last one waits as it asks.
+                // A gallery's file (Wikimedia's 429): extra connections close and give their
+                // files back, as before (#769).
                 Err(PieceError::Busy(e, _))
-                    if run
-                        .going
-                        .try_update(Ordering::SeqCst, Ordering::SeqCst, |g| {
-                            (g > 1).then(|| g - 1)
-                        })
-                        .is_ok() =>
+                    if run.files.is_some()
+                        && run
+                            .going
+                            .try_update(Ordering::SeqCst, Ordering::SeqCst, |g| {
+                                (g > 1).then(|| g - 1)
+                            })
+                            .is_ok() =>
                 {
                     run.given_back.lock().unwrap().push(i);
                     run.shared.note(format!(
@@ -1275,6 +1410,56 @@ async fn connection(run: Arc<Run>, c: usize) -> Result<(), PieceError> {
                         v.speed = 0;
                     });
                     return Ok(());
+                }
+                // A stream's server is busy (429, 503): too many connections at once, or too
+                // many requests. The connection gives its piece back. Each time the server is
+                // busy again after a pause, half of the connections may go on, and the ones it
+                // turns away above that close; the others wait the pause out and go on in
+                // parallel. A connection it still serves isn't held up. A pause counts once,
+                // however many connections were turned away in it.
+                Err(PieceError::Busy(e, wait)) if run.files.is_none() => {
+                    turned_away += 1;
+                    let now = Instant::now();
+                    let wait = {
+                        let mut until = run.busy_until.lock().unwrap();
+                        let streak = if until.is_none_or(|u| u <= now) {
+                            let half = run.at_most.load(Ordering::SeqCst).div_ceil(2);
+                            run.at_most
+                                .fetch_min(half.max(BUSY_AT_LEAST), Ordering::SeqCst);
+                            run.busy_streak.fetch_add(1, Ordering::SeqCst) + 1
+                        } else {
+                            run.busy_streak.load(Ordering::SeqCst).max(1)
+                        };
+                        if streak > run.max_retries.saturating_mul(4).max(24) {
+                            return Err(PieceError::Again(format!("piece {}: {e}", i + 1)));
+                        }
+                        let step = streak.max(turned_away) - 1;
+                        let backoff = run.retry_delay * 2u32.saturating_pow(step.min(6));
+                        let wait = wait
+                            .unwrap_or(backoff)
+                            .max(backoff)
+                            .min(Duration::from_secs(60));
+                        *until = Some(until.map_or(now + wait, |u| u.max(now + wait)));
+                        wait
+                    };
+                    if run.give_back(i) {
+                        run.shared.note(format!(
+                            "Connection {}: {e}; the server is busy: closed, the others go on",
+                            c + 1
+                        ));
+                        set_conn(&run, c, |v| {
+                            v.status = ConnStatus::Finished;
+                            v.speed = 0;
+                        });
+                        return Ok(());
+                    }
+                    run.shared.note(format!(
+                        "Connection {}: {e}; the server is busy, waiting {} s",
+                        c + 1,
+                        wait.as_secs().max(1)
+                    ));
+                    wait_busy(&run).await?;
+                    continue 'pieces;
                 }
                 Err(PieceError::Busy(e, wait)) => {
                     failures += 1;
@@ -1313,7 +1498,7 @@ async fn connection(run: Arc<Run>, c: usize) -> Result<(), PieceError> {
                 }
                 Err(PieceError::Dead(e)) => {
                     run.shared.note(format!("Piece {}: {e}", i + 1));
-                    if !relist(&run, generation).await {
+                    if !relist(&run, i, generation).await {
                         return Err(PieceError::Dead(e));
                     }
                 }
@@ -1323,6 +1508,11 @@ async fn connection(run: Arc<Run>, c: usize) -> Result<(), PieceError> {
                 // browser connects.
                 Err(PieceError::Forbidden(e)) => {
                     run.shared.note(format!("Piece {}: {e}", i + 1));
+                    // Asked on MDM's own connection before another piece's refusal moved them all
+                    // to the browser-like one: on that one now, whatever came meanwhile.
+                    if !on_browser && run.browser().is_some() {
+                        continue;
+                    }
                     let listed_again = forbidden_in.is_some_and(|g| generation > g);
                     forbidden_in.get_or_insert(generation);
                     // Refused before any piece came, not on the browser-like connection: a bot
@@ -1336,7 +1526,7 @@ async fn connection(run: Arc<Run>, c: usize) -> Result<(), PieceError> {
                         }
                         return Err(PieceError::Refused(format!("piece {}: {e}", i + 1)));
                     }
-                    if relist(&run, generation).await {
+                    if relist(&run, i, generation).await {
                         continue;
                     }
                     if first {
@@ -1355,10 +1545,18 @@ async fn connection(run: Arc<Run>, c: usize) -> Result<(), PieceError> {
                     if !listed_again {
                         gone_in.get_or_insert(generation);
                         run.shared.note(format!("Piece {}: {e}", i + 1));
-                        if relist(&run, generation).await {
+                        // Pieces missing here and there don't cost a look-up each: five in vain
+                        // in a run.
+                        let in_vain = run.in_vain.lock().unwrap().len();
+                        if in_vain < 5 && relist(&run, i, generation).await {
                             continue;
                         }
                     }
+                    // Stopped while the list was asked for: not missing, the next run asks for it.
+                    if run.cancel.is_cancelled() {
+                        return Err(PieceError::Stopped);
+                    }
+                    run.in_vain.lock().unwrap().extend(gone_in);
                     let why = match listed_again {
                         true => "in the new list too",
                         false => "and no new list came",
@@ -1435,30 +1633,36 @@ fn numbers(pieces: &[usize]) -> String {
     n.join(", ")
 }
 
-/// The list asked of yt-dlp again after a refused piece of list `generation` (once for all
-/// connections; at most 5 times, and not within 10 s of one that didn't help). True when there
-/// is a newer list to try.
-async fn relist(run: &Run, generation: u64) -> bool {
+/// The list asked of yt-dlp again after piece `i` of list `generation` was refused (once for all
+/// connections; not once 5 new ones refused that piece too, and not within 10 s of one that
+/// didn't help). True when there is a newer list to try.
+async fn relist(run: &Run, i: usize, generation: u64) -> bool {
     let mut asked = run.relisted.lock().await;
+    // Whoever asked for the list: connections all refused end it after 5 lists, not 5 each.
+    let refused = asked.0.entry(i).or_default();
+    *refused += 1;
+    if *refused > 5 {
+        return false;
+    }
     if run.generation.load(Ordering::SeqCst) != generation {
         return true;
     }
-    if asked.0 >= 5
-        || asked
-            .1
-            .is_some_and(|t| t.elapsed() < Duration::from_secs(10))
+    if asked
+        .1
+        .is_some_and(|t| t.elapsed() < Duration::from_secs(10))
     {
         return false;
     }
-    asked.0 += 1;
     run.shared
         .note("Asking yt-dlp for the pieces' new addresses".into());
     let relist = run.relist.clone();
     let got = tokio::task::spawn_blocking(move || relist()).await;
     let n = run.pieces.lock().unwrap().len();
     match got {
-        Ok(Ok(new)) if new.len() == n => {
-            *run.pieces.lock().unwrap() = new;
+        Ok(Ok(new)) if new.pieces.len() == n => {
+            // Before its pieces can be asked for.
+            run.secure.fetch_or(new.secure, Ordering::SeqCst);
+            *run.pieces.lock().unwrap() = new.pieces;
             run.generation.fetch_add(1, Ordering::SeqCst);
             asked.1 = None;
             true
@@ -1467,7 +1671,7 @@ async fn relist(run: &Run, generation: u64) -> bool {
             asked.1 = Some(Instant::now());
             run.shared.note(format!(
                 "The new list has {} pieces instead of {n}",
-                new.len()
+                new.pieces.len()
             ));
             false
         }
@@ -1647,10 +1851,113 @@ impl Run {
     }
 }
 
+/// The site rules' headers for a request to `url` (#3285), to go on top of the stream's own: a
+/// stream's pieces often sit on another host than its page, and what yt-dlp gave the stream (the
+/// add-on's page as its Referer) can be what that host refuses. As for a file's download
+/// (#1778), a rule's header replaces the one of its name, a rule's User-Agent is the request's,
+/// and the headers MDM sets itself (a Range) are never a rule's. Asked for each address a
+/// request goes to, its redirects' too: a rule's headers are for the sites it names.
+fn site_headers(url: &Url) -> mdm_engine::ruleheaders::Ruled {
+    crate::ruleheaders::headers_of(&crate::proc::site_settings(url))
+}
+
+/// [`site_headers`] for the requests of one stream. `secure`: its page or its playlist came over
+/// HTTPS (`RuleHeaders::new`).
+pub(crate) fn site_rules(secure: bool) -> mdm_engine::ruleheaders::RuleHeaders {
+    mdm_engine::ruleheaders::RuleHeaders::new(site_headers, secure)
+}
+
+/// Why `status` refused a request that went without a site rule's sign-in (`kept_back`): the
+/// rule has a box for it. Not when the answer (`headers`) says it is a bot check's. Told only
+/// once every other way is tried: the refusal may be an address that expired.
+pub(crate) fn refused_without(
+    kept_back: bool,
+    status: reqwest::StatusCode,
+    headers: &HeaderMap,
+) -> Option<String> {
+    let sign_in =
+        matches!(status.as_u16(), 401 | 403) && !mdm_engine::is_bot_check(status, headers);
+    (kept_back && sign_in).then(|| mdm_engine::Error::RuleKeptBack(status).to_string())
+}
+
+/// Most redirects a request follows, as the engine's do.
+const REDIRECTS: usize = 20;
+
+/// MDM's own connection for a stream's playlist, its pieces and its keys (#3285): each redirect
+/// is followed here, so that every address gets the site rules' headers for it and no other's.
+/// One client for each server, kept: its connections serve the pieces after.
+pub(crate) struct Direct {
+    opts: mdm_engine::Options,
+    clients: Mutex<HashMap<url::Origin, reqwest::Client>>,
+}
+
+impl Direct {
+    pub(crate) fn new(opts: &mdm_engine::Options) -> Direct {
+        Direct {
+            opts: opts.clone(),
+            clients: Default::default(),
+        }
+    }
+
+    /// The client for `url`'s server (its proxy and network adapter are that server's).
+    fn client(&self, url: &Url) -> Result<reqwest::Client, String> {
+        let mut clients = self.clients.lock().unwrap();
+        if let Some(c) = clients.get(&url.origin()) {
+            return Ok(c.clone());
+        }
+        let c = mdm_engine::hop_client(&self.opts, url).map_err(|e| e.to_string())?;
+        clients.insert(url.origin(), c.clone());
+        Ok(c)
+    }
+
+    /// `GET url` with `headers` (the stream's own; its credentials stay on their site), and at
+    /// each address the site rules' for it in place of those of their names, as they go on that
+    /// kind of connection (`mdm_engine::ruleheaders::for_connection`; `secure`: `url` was named
+    /// over HTTPS). Also whether the request that got the answer went without some of them.
+    pub(crate) async fn get(
+        &self,
+        url: &Url,
+        headers: &HeaderMap,
+        mut secure: bool,
+    ) -> Result<(reqwest::Response, bool), String> {
+        let (mut url, mut headers) = (url.clone(), headers.clone());
+        for _ in 0..=REDIRECTS {
+            secure |= url.scheme() == "https";
+            let (ruled, kept_back) =
+                mdm_engine::ruleheaders::for_connection(site_headers(&url), &url, secure);
+            let mut sent = headers.clone();
+            // Each replaces the one of its name.
+            sent.extend(ruled);
+            let resp = self
+                .client(&url)?
+                .get(url.clone())
+                .headers(sent)
+                .send()
+                .await
+                .map_err(|e| e.to_string())?;
+            let next = matches!(resp.status().as_u16(), 301 | 302 | 303 | 307 | 308)
+                .then(|| resp.headers().get(reqwest::header::LOCATION))
+                .flatten()
+                .and_then(|to| std::str::from_utf8(to.as_bytes()).ok())
+                .and_then(|to| url.join(to).ok())
+                .filter(|to| matches!(to.scheme(), "http" | "https"));
+            // An answer that leads nowhere is the answer.
+            let Some(next) = next else {
+                return Ok((resp, kept_back));
+            };
+            headers = mdm_engine::scoped_headers(&headers, &url, &next);
+            url = next;
+        }
+        Err("too many redirects".into())
+    }
+}
+
 /// `url` (its part `range`) asked on the connection the pieces go on: MDM's own, or the
 /// browser-like one once a piece needed it. A refusal as a program's (`refuses_programs`) is
 /// asked again the way a browser connects (#1289). The answer as it came, whatever its status;
-/// a refusal of the browser-like connection too is `PieceError::Refused`.
+/// a refusal of the browser-like connection too is `PieceError::Refused`. A 401 or 403 to a
+/// request that went without a site rule's sign-in is the same refusal, its text naming the
+/// rule's box ([`refused_without`]).
 async fn ask(
     run: &Run,
     url: &Url,
@@ -1666,36 +1973,48 @@ async fn ask(
     let browser = match run.browser() {
         Some(b) => b,
         None => {
-            let req = run.client.get(url.clone()).headers(headers.clone());
             let sent = tokio::select! {
                 _ = run.cancel.cancelled() => return Err(PieceError::Stopped),
-                r = req.send() => r,
+                r = run.direct.get(url, &headers, run.secure.load(Ordering::SeqCst)) => r,
             };
-            let resp = sent.map_err(|e| PieceError::Again(e.to_string()))?;
-            if !browserlike::refuses_programs(resp.status(), resp.headers()) {
-                return Ok(Answer::Http(resp));
-            }
-            match run.browser_for(url, what, resp.status().as_u16()) {
-                Some(b) => b,
-                None => return Ok(Answer::Http(resp)),
+            let (resp, kept_back) = sent.map_err(PieceError::Again)?;
+            let status = resp.status();
+            let browser = browserlike::refuses_programs(status, resp.headers())
+                .then(|| run.browser_for(url, what, status.as_u16()))
+                .flatten();
+            match (browser, refused_without(kept_back, status, resp.headers())) {
+                (Some(b), _) => b,
+                (None, Some(why)) => return Err(PieceError::Forbidden(format!("{what}: {why}"))),
+                (None, None) => return Ok(Answer::Http(resp)),
             }
         }
     };
-    let answer = match browser.get(url.clone(), headers, &run.cancel).await {
+    let rules = site_rules(run.secure.load(Ordering::SeqCst));
+    let answer = match browser
+        .get(url.clone(), headers, rules.clone(), &run.cancel)
+        .await
+    {
         Ok(a) => a,
         Err(mdm_engine::Error::Cancelled) => return Err(PieceError::Stopped),
         Err(e) => return Err(PieceError::Again(format!("{what}: {e}"))),
     };
+    let kept_back = refused_without(rules.kept_back(), answer.status, &answer.headers);
     // Before any piece came, a 401 or 403 there too is the site refusing (#3370), not an
     // address that expired.
     let first = !run.came.load(Ordering::SeqCst) && matches!(answer.status.as_u16(), 401 | 403);
     if first || browserlike::refuses_programs(answer.status, &answer.headers) {
-        return Err(PieceError::Refused(format!(
-            "{what}: the site refused it ({}), the way a browser connects too",
-            answer.status.as_u16()
-        )));
+        return Err(PieceError::Refused(match kept_back {
+            Some(why) => format!("{what}: {why}"),
+            None => format!(
+                "{what}: the site refused it ({}), the way a browser connects too",
+                answer.status.as_u16()
+            ),
+        }));
     }
-    Ok(Answer::Browser(answer))
+    match kept_back {
+        Some(why) => Err(PieceError::Forbidden(format!("{what}: {why}"))),
+        None => Ok(Answer::Browser(answer)),
+    }
 }
 
 /// A PNG's signature, and its end: the IEND chunk, whose CRC is a fixed constant.
@@ -2236,6 +2555,7 @@ mod tests {
             pieces,
             Target::Files(paths.clone()),
             HeaderMap::new(),
+            false,
             opts,
             Arc::new(Limiter::new(None)),
             CancellationToken::new(),
@@ -2254,6 +2574,115 @@ mod tests {
             notes.iter().any(|n| n.contains("closed, the others go on")),
             "{notes:?}"
         );
+    }
+
+    /// A stream of `n` pieces with `faults`, downloaded over `connections`: how it ended, its
+    /// notes, whether the file is whole, the requests the server turned away (503), and how
+    /// long it took.
+    fn busy_stream(
+        n: u64,
+        faults: &str,
+        connections: u32,
+        retry_delay: Duration,
+    ) -> (Ended, Vec<String>, bool, usize, Duration) {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let lab = rt
+            .block_on(mdm_labserver::LabServer::start(Default::default()))
+            .unwrap();
+        let (list, whole) = lab_playlist(&lab, n, faults);
+        let dir = tempfile::tempdir().unwrap();
+        let shared = Arc::new(Shared::default());
+        let opts = mdm_engine::Options {
+            max_connections: connections,
+            retry_delay,
+            ..Default::default()
+        };
+        let began = Instant::now();
+        let ended = rt.block_on(download(
+            list,
+            Target::Join(dir.path().join("v.ts"), "test".into()),
+            HeaderMap::new(),
+            false,
+            opts,
+            Arc::new(Limiter::new(None)),
+            CancellationToken::new(),
+            shared.clone(),
+            Arc::new(|| Err("listed once".into())),
+            None,
+        ));
+        let took = began.elapsed();
+        rt.block_on(lab.settled());
+        let refused = lab.log().iter().filter(|e| e.status == 503).count();
+        let same = std::fs::read(dir.path().join("v.ts")).is_ok_and(|got| got == whole);
+        (ended, shared.take_notes(), same, refused, took)
+    }
+
+    /// A stream's busy moment counts as one pause, not one step per connection: more refusals
+    /// at once than the pause limit (24) don't end the download.
+    #[test]
+    fn a_busy_moment_counts_once_for_every_connection() {
+        let (ended, notes, whole, refused, _) =
+            busy_stream(40, "fail_first=30", 30, Duration::from_millis(200));
+        assert!(matches!(ended, Ended::Done(_)), "{ended:?} {notes:?}");
+        assert!(whole);
+        assert_eq!(refused, 30, "{notes:?}");
+    }
+
+    /// A server that takes two connections at a time is asked by fewer after each pause, down to
+    /// the two it takes: eight that all came back after every pause were turned away again and
+    /// again.
+    #[test]
+    fn a_busy_server_is_asked_by_half_after_each_pause() {
+        let (ended, notes, whole, refused, took) = busy_stream(
+            60,
+            "max_conns=2&latency_ms=60&retry_after=1",
+            8,
+            Duration::from_millis(50),
+        );
+        println!("{refused} refused, {took:?}");
+        assert!(matches!(ended, Ended::Done(_)), "{ended:?} {notes:?}");
+        assert!(whole);
+        // Six at once, then the two that waited, once more or twice.
+        assert!(refused <= 12, "{refused} refused: {notes:?}");
+        let closed = notes.iter().filter(|n| n.contains("busy: closed")).count();
+        assert!(closed <= 6, "two go on: {notes:?}");
+    }
+
+    /// What a busy server costs a stream, for a pull request's table: `cargo test -p mdm-tools
+    /// busy_servers_measured -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn busy_servers_measured() {
+        for (what, faults) in [
+            (
+                "two at a time",
+                "max_conns=2&latency_ms=100&retry_after=1&rate=1M",
+            ),
+            (
+                "one at a time",
+                "max_conns=1&latency_ms=100&retry_after=1&rate=1M",
+            ),
+            (
+                "busy for a moment",
+                "fail_first=8&latency_ms=100&retry_after=2&rate=1M",
+            ),
+            (
+                "two at a time, no Retry-After",
+                "max_conns=2&latency_ms=100&rate=1M",
+            ),
+        ] {
+            let (ended, _, whole, refused, took) =
+                busy_stream(80, faults, 8, Duration::from_secs(1));
+            println!(
+                "MEASURED {what}: {:.1} s, {refused} refused, {}",
+                took.as_secs_f64(),
+                if matches!(ended, Ended::Done(_)) && whole {
+                    "whole".to_owned()
+                } else {
+                    format!("{ended:?}")
+                }
+            );
+        }
     }
 
     /// An HLS playlist's pieces from the lab server, each 96 KiB with the seed 100 + its index
@@ -2393,14 +2822,44 @@ mod tests {
         connections: u32,
         relisted: Option<Vec<Piece>>,
     ) -> (Ended, Vec<String>, usize) {
+        pieces_with(
+            list,
+            dir,
+            connections,
+            relisted.map(|l| (l, false)),
+            HeaderMap::new(),
+        )
+    }
+
+    /// [`pieces_of`], each piece asked with `headers` (the stream's, as yt-dlp gave them).
+    fn pieces_with(
+        list: Vec<Piece>,
+        dir: &Path,
+        connections: u32,
+        relisted: Option<(Vec<Piece>, bool)>,
+        headers: HeaderMap,
+    ) -> (Ended, Vec<String>, usize) {
+        let stop = CancellationToken::new();
+        pieces_listed(list, dir, connections, headers, stop, move |_| {
+            let (pieces, secure) = relisted.clone().ok_or_else(|| "listed once".to_owned())?;
+            Ok(NewList { pieces, secure })
+        })
+    }
+
+    /// [`pieces_with`], the `k`-th new list (from 1) being `relist(k)`.
+    fn pieces_listed(
+        list: Vec<Piece>,
+        dir: &Path,
+        connections: u32,
+        headers: HeaderMap,
+        stop: CancellationToken,
+        relist: impl Fn(usize) -> Result<NewList, String> + Send + Sync + 'static,
+    ) -> (Ended, Vec<String>, usize) {
         let rt = tokio::runtime::Runtime::new().unwrap();
         let asked = Arc::new(AtomicUsize::new(0));
         let relist: Relist = {
             let asked = asked.clone();
-            Arc::new(move || {
-                asked.fetch_add(1, Ordering::SeqCst);
-                relisted.clone().ok_or_else(|| "listed once".to_owned())
-            })
+            Arc::new(move || relist(asked.fetch_add(1, Ordering::SeqCst) + 1))
         };
         let shared = Arc::new(Shared::default());
         let opts = mdm_engine::Options {
@@ -2411,15 +2870,263 @@ mod tests {
         let ended = rt.block_on(download(
             list,
             Target::Join(dir.join("v.ts"), "test".into()),
-            HeaderMap::new(),
+            headers,
+            false,
             opts,
             Arc::new(Limiter::new(None)),
-            CancellationToken::new(),
+            stop,
             shared.clone(),
             relist,
             None,
         ));
         (ended, shared.take_notes(), asked.load(Ordering::SeqCst))
+    }
+
+    /// #3285: a site rule's headers reach the pieces on the host it names, each replacing the
+    /// stream's of its name. Here the pieces' host refuses the page's Referer (hotlink
+    /// protection, the lab's `require_referer`), which yt-dlp gave the stream as the add-on's
+    /// page; a rule for that host sets the Referer it takes. (The pieces went out with the
+    /// stream's headers only, whatever the rules said, and the first one answered 403.)
+    #[test]
+    fn a_site_rules_headers_reach_the_pieces_of_its_host() {
+        use mdm_ipc::siterules::SiteRule;
+        let _rules = crate::proc::GLOBAL_PROXY
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let lab = rt
+            .block_on(mdm_labserver::LabServer::start(Default::default()))
+            .unwrap();
+        let (list, whole) = lab_playlist(
+            &lab,
+            4,
+            "rate=4M&require_referer=https%3A%2F%2Fallowed.test%2F",
+        );
+        let port = list[0].url.port().expect("the lab's port");
+        // This lab's host only: the other tests' labs listen on other ports.
+        crate::proc::set_site_rules(&[SiteRule {
+            site: format!("127.0.0.1:{port}"),
+            headers: vec![("Referer".into(), "https://allowed.test/".into())],
+            ..SiteRule::default()
+        }]);
+        let mut page = HeaderMap::new();
+        page.insert(
+            reqwest::header::REFERER,
+            HeaderValue::from_static("https://page.test/watch"),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let (ended, notes, _) = pieces_with(list, dir.path(), 2, None, page);
+        crate::proc::set_site_rules(&[]);
+        assert!(matches!(ended, Ended::Done(_)), "{ended:?} {notes:?}");
+        let got = std::fs::read(dir.path().join("v.ts")).unwrap();
+        assert!(got == whole, "{} bytes {notes:?}", got.len());
+    }
+
+    /// A list asked for again that came over HTTPS, where the first one didn't: its pieces are asked
+    /// for without the rule's sign-in, which the first list's got.
+    #[test]
+    fn a_new_list_over_https_keeps_a_rules_sign_in_from_its_http_pieces() {
+        use mdm_ipc::siterules::SiteRule;
+        let _rules = crate::proc::GLOBAL_PROXY
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let lab = rt
+            .block_on(mdm_labserver::LabServer::start(Default::default()))
+            .unwrap();
+        let (expired, _) = lab_playlist(&lab, 4, "refuse=403");
+        let (fresh, whole) = lab_playlist(&lab, 4, "rate=4M");
+        let port = fresh[0].url.port().expect("the lab's port");
+        crate::proc::set_site_rules(&[SiteRule {
+            site: format!("127.0.0.1:{port}"),
+            headers: vec![("Cookie".into(), "rule=1".into())],
+            ..SiteRule::default()
+        }]);
+        let dir = tempfile::tempdir().unwrap();
+        let (ended, notes, _) = pieces_with(
+            expired,
+            dir.path(),
+            2,
+            Some((fresh, true)),
+            HeaderMap::new(),
+        );
+        crate::proc::set_site_rules(&[]);
+        assert!(matches!(ended, Ended::Done(_)), "{ended:?} {notes:?}");
+        assert!(std::fs::read(dir.path().join("v.ts")).unwrap() == whole);
+        rt.block_on(lab.settled());
+        let log = lab.log();
+        let (old, new): (Vec<_>, Vec<_>) =
+            log.iter().partition(|e| e.outcome.starts_with("fault:"));
+        assert!(!old.is_empty() && old.iter().all(|e| e.cookie.is_some()));
+        assert!(new.len() >= 4 && new.iter().all(|e| e.cookie.is_none()));
+    }
+
+    /// #3285: a rule's User-Agent (its own, above a `User-Agent:` line among its headers) is
+    /// the one its host's pieces are asked with, in place of the stream's; a header MDM sets
+    /// itself (the piece's Range) is never a rule's; and a rule for another host changes
+    /// nothing: the stream's Referer, which this host wants, still reaches it.
+    #[test]
+    fn a_site_rules_user_agent_reaches_its_host_and_no_other() {
+        use mdm_ipc::siterules::SiteRule;
+        let _rules = crate::proc::GLOBAL_PROXY
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let lab = rt
+            .block_on(mdm_labserver::LabServer::start(Default::default()))
+            .unwrap();
+        let (list, whole) = lab_playlist(
+            &lab,
+            3,
+            "rate=4M&require_referer=https%3A%2F%2Fpage.test%2F",
+        );
+        let port = list[0].url.port().expect("the lab's port");
+        crate::proc::set_site_rules(&[
+            SiteRule {
+                site: "elsewhere.test".into(),
+                headers: vec![("Referer".into(), "https://elsewhere.test/".into())],
+                ..SiteRule::default()
+            },
+            SiteRule {
+                site: format!("127.0.0.1:{port}"),
+                user_agent: "Rule/1".into(),
+                headers: vec![
+                    ("User-Agent".into(), "Line/1".into()),
+                    ("Range".into(), "bytes=0-0".into()),
+                ],
+                ..SiteRule::default()
+            },
+        ]);
+        let mut stream = HeaderMap::new();
+        stream.insert(
+            reqwest::header::REFERER,
+            HeaderValue::from_static("https://page.test/watch"),
+        );
+        stream.insert(
+            reqwest::header::USER_AGENT,
+            HeaderValue::from_static("Stream/1"),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let (ended, notes, _) = pieces_with(list, dir.path(), 1, None, stream);
+        crate::proc::set_site_rules(&[]);
+        assert!(matches!(ended, Ended::Done(_)), "{ended:?} {notes:?}");
+        let got = std::fs::read(dir.path().join("v.ts")).unwrap();
+        assert!(got == whole, "{} bytes {notes:?}", got.len());
+        let asked: Vec<_> = lab
+            .log()
+            .into_iter()
+            .filter(|e| e.path.starts_with("/gen/"))
+            .collect();
+        assert_eq!(asked.len(), 3, "{asked:?}");
+        for e in &asked {
+            assert_eq!(e.user_agent.as_deref(), Some("Rule/1"), "{e:?}");
+            assert_eq!(e.range, None, "{e:?}");
+        }
+    }
+
+    /// A site rule's headers and User-Agent are for the host it names: a piece whose address
+    /// redirects to another host is asked there with the stream's own, and with that host's
+    /// rule's when it has one. So on MDM's own connection, and on the browser-like one where the
+    /// build has it.
+    #[test]
+    fn a_site_rules_headers_stay_on_its_host_through_a_redirect() {
+        use mdm_ipc::siterules::SiteRule;
+        let _rules = crate::proc::GLOBAL_PROXY
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let ways: &[&str] = if browserlike::AVAILABLE {
+            &["rate=4M", "rate=4M&browser_only=1"]
+        } else {
+            &["rate=4M"]
+        };
+        for faults in ways {
+            let start = || {
+                rt.block_on(mdm_labserver::LabServer::start(Default::default()))
+                    .unwrap()
+            };
+            // The pieces are on `to`; the list names them on `from`, which redirects there.
+            let (from, to) = (start(), start());
+            let (mut list, whole) = lab_playlist(&to, 3, faults);
+            let to_port = list[0].url.port().expect("the lab's port");
+            for p in &mut list {
+                p.url =
+                    Url::parse_with_params(&from.url("/jump"), [("to", p.url.as_str())]).unwrap();
+            }
+            let from_port = list[0].url.port().expect("the lab's port");
+            crate::proc::set_site_rules(&[
+                SiteRule {
+                    site: format!("127.0.0.1:{from_port}"),
+                    user_agent: "Rule/1".into(),
+                    headers: vec![
+                        ("Referer".into(), "https://rule.test/".into()),
+                        ("X-From".into(), "1".into()),
+                    ],
+                    ..SiteRule::default()
+                },
+                SiteRule {
+                    site: format!("127.0.0.1:{to_port}"),
+                    headers: vec![("X-To".into(), "1".into())],
+                    ..SiteRule::default()
+                },
+            ]);
+            let mut stream = HeaderMap::new();
+            stream.insert(
+                reqwest::header::REFERER,
+                HeaderValue::from_static("https://page.test/watch"),
+            );
+            stream.insert(
+                reqwest::header::USER_AGENT,
+                HeaderValue::from_static("Stream/1"),
+            );
+            let dir = tempfile::tempdir().unwrap();
+            let (ended, notes, _) = pieces_with(list, dir.path(), 1, None, stream);
+            crate::proc::set_site_rules(&[]);
+            assert!(
+                matches!(ended, Ended::Done(_)),
+                "{faults}: {ended:?} {notes:?}"
+            );
+            let got = std::fs::read(dir.path().join("v.ts")).unwrap();
+            assert!(got == whole, "{faults}: {} bytes {notes:?}", got.len());
+            rt.block_on(from.settled());
+            rt.block_on(to.settled());
+            // Each request's User-Agent, Referer and X- headers, at each host.
+            let sent = |lab: &mdm_labserver::LabServer, path: &str| -> Vec<_> {
+                lab.log()
+                    .into_iter()
+                    .filter(|e| e.path.starts_with(path))
+                    .map(|e| {
+                        let x: Vec<_> = e.x_headers.into_iter().map(|(n, _)| n).collect();
+                        (
+                            e.user_agent.unwrap_or_default(),
+                            e.referer.unwrap_or_default(),
+                            x.join(","),
+                        )
+                    })
+                    .collect()
+            };
+            let as_sent = |agent: &str, referer: &str, x: &str| {
+                (agent.to_owned(), referer.to_owned(), x.to_owned())
+            };
+            let first = sent(&from, "/jump");
+            assert!(first.len() >= 3, "{faults}: {first:?}");
+            for e in first {
+                assert_eq!(
+                    e,
+                    as_sent("Rule/1", "https://rule.test/", "x-from"),
+                    "{faults}"
+                );
+            }
+            let then = sent(&to, "/gen/");
+            assert!(then.len() >= 3, "{faults}: {then:?}");
+            for e in then {
+                assert_eq!(
+                    e,
+                    as_sent("Stream/1", "https://page.test/watch", "x-to"),
+                    "{faults}"
+                );
+            }
+        }
     }
 
     /// #1289: a stream whose pieces sit behind a bot check that lets only browsers through (the
@@ -3004,6 +3711,7 @@ mod tests {
             list,
             Target::Join(path.clone(), "test".into()),
             HeaderMap::new(),
+            false,
             opts,
             Arc::new(Limiter::new(None)),
             CancellationToken::new(),
@@ -3071,6 +3779,132 @@ mod tests {
         assert!(lab.log().iter().all(|e| e.sec_fetch_mode.is_none()));
     }
 
+    /// `n` pieces, `connections` at a time: piece `i` of new list `k` (0: the first list) has the
+    /// lab's `fault(i, k)`. How it ended, its notes, whether the file has all the pieces that come
+    /// from some list, and how many new lists were asked for.
+    fn expiring_pieces(
+        n: u64,
+        connections: u32,
+        fault: impl Fn(usize, usize) -> Option<(&'static str, &'static str)> + Send + Sync + 'static,
+    ) -> (Ended, Vec<String>, bool, usize) {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let lab = rt
+            .block_on(mdm_labserver::LabServer::start(Default::default()))
+            .unwrap();
+        let (served, whole) = lab_playlist(&lab, n, "");
+        let never: Vec<usize> = (0..served.len())
+            .filter(|i| fault(*i, 30).is_some())
+            .collect();
+        let list = move |k| -> Vec<Piece> {
+            let mut list = served.clone();
+            for (i, piece) in list.iter_mut().enumerate() {
+                piece.url.query_pairs_mut().extend_pairs(fault(i, k));
+            }
+            list
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let (ended, notes, relisted) = pieces_listed(
+            list(0),
+            dir.path(),
+            connections,
+            HeaderMap::new(),
+            CancellationToken::new(),
+            move |k| match k {
+                ..30 => Ok(NewList {
+                    pieces: list(k),
+                    secure: false,
+                }),
+                _ => Err("asked without end".into()),
+            },
+        );
+        let whole =
+            std::fs::read(dir.path().join("v.ts")).is_ok_and(|got| got == without(&whole, &never));
+        (ended, notes, whole, relisted)
+    }
+
+    /// #2731: a long video on a slow line, whose addresses expire more than five times: each new
+    /// list brings a piece, so the next one is asked for too.
+    #[test]
+    fn addresses_that_expire_again_and_again_are_listed_again() {
+        for status in ["403", "404"] {
+            let (ended, notes, whole, relisted) =
+                expiring_pieces(16, 1, move |i, k| (i > k).then_some(("refuse", status)));
+            assert!(matches!(ended, Ended::Done(_)), "{ended:?} {notes:?}");
+            assert!(whole, "{notes:?}");
+            assert_eq!(relisted, 15, "{notes:?}");
+        }
+    }
+
+    /// A piece refused in every list fails the stream after five new ones, however many brought
+    /// other pieces before; pieces missing here and there don't cost a look-up each.
+    #[test]
+    fn a_piece_that_never_comes_is_listed_again_five_times() {
+        // Piece 8, after six lists that brought a piece each.
+        let (ended, notes, _, relisted) =
+            expiring_pieces(16, 1, |i, k| (i > k || i == 7).then_some(("refuse", "403")));
+        assert!(
+            matches!(&ended, Ended::Failed(e) if e.contains("403")),
+            "{ended:?} {notes:?}"
+        );
+        assert_eq!(relisted, 6 + 5, "{notes:?}");
+
+        // Every second piece is gone for good.
+        let (ended, notes, whole, relisted) =
+            expiring_pieces(16, 1, |i, _| (i % 2 == 1).then_some(("refuse", "404")));
+        assert!(matches!(ended, Ended::Done(_)), "{ended:?} {notes:?}");
+        assert!(whole, "{notes:?}");
+        assert_eq!(relisted, 5, "{notes:?}");
+
+        // Five that hold no media asked for no list: the addresses that expire then get theirs.
+        let (ended, notes, whole, relisted) = expiring_pieces(16, 1, |i, k| match i {
+            2 | 4 | 6 | 8 | 10 => Some(("picture", "1")),
+            12.. if k == 0 => Some(("refuse", "404")),
+            _ => None,
+        });
+        assert!(matches!(ended, Ended::Done(_)), "{ended:?} {notes:?}");
+        assert!(whole, "{notes:?}");
+        assert_eq!(relisted, 1, "{notes:?}");
+
+        // Five gone for good, met at once in one list, are one list in vain, not five: the
+        // addresses that expire later still get theirs.
+        let (ended, notes, whole, _) = expiring_pieces(40, 16, |i, k| {
+            (matches!(i, 1 | 3 | 5 | 7 | 9) || (i >= 32 && k <= 1)).then_some(("refuse", "404"))
+        });
+        assert!(matches!(ended, Ended::Done(_)), "{ended:?} {notes:?}");
+        assert!(whole, "{notes:?}");
+    }
+
+    /// Stopped while a new list is asked for: the piece that expired isn't missing, and the
+    /// video that goes on later has it.
+    #[test]
+    fn a_stop_during_a_look_up_loses_no_piece() {
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let lab = rt
+            .block_on(mdm_labserver::LabServer::start(Default::default()))
+            .unwrap();
+        let (list, whole) = lab_playlist(&lab, 4, "");
+        let mut expired = list.clone();
+        expired[2]
+            .url
+            .query_pairs_mut()
+            .append_pair("refuse", "404");
+        let dir = tempfile::tempdir().unwrap();
+        let stop = CancellationToken::new();
+        let stopped = stop.clone();
+        let (ended, notes, _) =
+            pieces_listed(expired, dir.path(), 1, HeaderMap::new(), stop, move |_| {
+                stopped.cancel();
+                Err("stopped".into())
+            });
+        assert!(matches!(ended, Ended::Stopped), "{ended:?} {notes:?}");
+        let (ended, notes, _) = pieces_of(list, dir.path(), 1, None);
+        assert!(matches!(ended, Ended::Done(_)), "{ended:?} {notes:?}");
+        assert!(
+            std::fs::read(dir.path().join("v.ts")).unwrap() == whole,
+            "{notes:?}"
+        );
+    }
+
     /// #3370: the first pieces refused to MDM's own connection with a plain 403 (no Cloudflare
     /// header to tell a bot check by: the lab's `refuse_programs=403`), in a new list too or with
     /// no new list to be had, come the way a browser connects; refused that way too (`refuse`),
@@ -3131,6 +3965,74 @@ mod tests {
             other => panic!("{other:?} {notes:?}"),
         }
         assert_eq!(left(dir.path()), Vec::<String>::new(), "{notes:?}");
+    }
+
+    /// A piece refused to MDM's own connection whose answer comes only once another connection
+    /// went the way a browser connects and got pieces: it goes that way too, not taken for an
+    /// address that expired. The server answers it when piece 3 is asked for, so after piece 1
+    /// was saved.
+    #[test]
+    fn a_refusal_that_comes_late_goes_the_way_a_browser_connects_too() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        if !browserlike::AVAILABLE {
+            return;
+        }
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let listener = rt
+            .block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))
+            .unwrap();
+        let addr = listener.local_addr().unwrap();
+        let piece = [0x47u8; 188 * 10];
+        let (second_asked, third_asked) = (CancellationToken::new(), CancellationToken::new());
+        rt.spawn(async move {
+            while let Ok((mut s, _)) = listener.accept().await {
+                let (second_asked, third_asked) = (second_asked.clone(), third_asked.clone());
+                tokio::spawn(async move {
+                    let mut req = Vec::new();
+                    while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                        match s.read_buf(&mut req).await {
+                            Ok(n) if n > 0 => {}
+                            _ => return,
+                        }
+                    }
+                    let req = String::from_utf8_lossy(&req).to_ascii_lowercase();
+                    let browser = req.contains("sec-fetch-mode:");
+                    if req.starts_with("get /s2.ts") {
+                        third_asked.cancel();
+                    }
+                    match (browser, req.starts_with("get /s1.ts")) {
+                        (false, true) => {
+                            second_asked.cancel();
+                            third_asked.cancelled().await;
+                        }
+                        (false, false) => second_asked.cancelled().await,
+                        _ => {}
+                    }
+                    let (status, body) = match browser {
+                        true => ("200 OK", &piece[..]),
+                        false => ("403 Forbidden", &[][..]),
+                    };
+                    let head = format!(
+                        "HTTP/1.1 {status}\r\nContent-Type: video/mp2t\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = s.write_all(head.as_bytes()).await;
+                    let _ = s.write_all(body).await;
+                    let _ = s.shutdown().await;
+                });
+            }
+        });
+        let list = (0..3)
+            .map(|i| Piece {
+                url: Url::parse(&format!("http://{addr}/s{i}.ts")).unwrap(),
+                range: None,
+                key: None,
+            })
+            .collect();
+        let dir = tempfile::tempdir().unwrap();
+        let (ended, notes, _) = pieces_of(list, dir.path(), 2, None);
+        assert!(matches!(ended, Ended::Done(_)), "{ended:?} {notes:?}");
+        assert!(std::fs::read(dir.path().join("v.ts")).unwrap() == piece.repeat(3));
     }
 
     /// `list`'s piece `i` (of [`lab_playlist`]) gone for good: the lab answers it with `status`.

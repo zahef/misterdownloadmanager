@@ -20,6 +20,7 @@
 //!   look-up's addresses expire together, however late the download starts)
 //! - `GET /hop?to=URL&how=meta|header[&wait=S][&cookie=N=V]` — a page that sends the browser on to
 //!   `URL` itself (`<meta http-equiv="refresh">` or a `Refresh` header), as download sites' waiting pages do
+//! - `GET /logged/redirect`, `/logged/hop` — the two above, logged with the headers they were sent
 //! - `GET /dl/{token}?to=URL[&spent=STATUS]` — a one-time download link (an ebook site's, #2358): its
 //!   first request is a redirect (302) to `URL`, every later one a small page with `STATUS`
 //!   (410 unless it says; that site's is 517); logged
@@ -35,6 +36,8 @@
 //!   repair page
 //! - Rapidgator's on its own (`rapidgator`): a premium account's file pages, file hosts whose
 //!   links answer 404 once they expire
+//! - itch.io's on its own (`itch`): games' pages, their button, storage addresses that answer 403
+//!   once they expire
 //! - WeTransfer's on its own (`wetransfer`): short links, transfer pages, its API, a file host
 //!   whose signed addresses answer 403 once they expire
 //! - `GET /_log` — the request log as JSON; `DELETE /_log` clears it
@@ -66,7 +69,7 @@ use tokio::task::JoinHandle;
 
 use crate::content;
 use crate::faults::{CLEARANCE, Faults, challenge_page, every, has_cookie, parse_flag};
-use crate::{debrid, drive, lulustream, mediafire, pages, rapidgator, streams, wetransfer};
+use crate::{debrid, drive, itch, lulustream, mediafire, pages, rapidgator, streams, wetransfer};
 
 const CHUNK: u64 = 64 * 1024;
 
@@ -464,11 +467,16 @@ impl LabServer {
             .route("/feed", get(pages::feed))
             .route("/feed/post/{n}", get(pages::feed_post))
             .route("/ytmini", get(pages::ytmini))
+            .route("/pictured", get(pages::pictured))
             .route("/leadon", get(pages::leadon))
             .route("/declared", get(pages::declared))
             .route("/formpage", get(pages::formpage))
+            .route("/clicknload", get(pages::click_n_load))
             .route("/cookie", get(pages::cookie))
             .route("/jump", get(jump))
+            // `/redirect` and `/hop` for tests of what each address on the way was sent.
+            .route("/logged/redirect", get(redirect))
+            .route("/logged/hop", get(hop))
             .route("/dl/{token}", get(spent_once))
             .route("/assets/{file}", get(pages::asset))
             .route("/hls/master.m3u8", get(streams::hls_master))
@@ -772,8 +780,8 @@ impl Drop for LabServer {
 /// Every address the routes don't have, by its Host header: MediaFire's host names go to the fake
 /// MediaFire (`mediafire`), Rapidgator's to the fake Rapidgator (`rapidgator`), the rest to the
 /// fake Google Drive (`drive`, which answers 404 for any host but Google's). LuluStream's go to
-/// the fake LuluStream (`lulustream`), with the request's body (its form's POST), and
-/// WeTransfer's to the fake WeTransfer (`wetransfer`), with its API's JSON.
+/// the fake LuluStream (`lulustream`), with the request's body (its form's POST), itch.io's to the
+/// fake itch.io (`itch`), with its button's, and WeTransfer's to the fake WeTransfer (`wetransfer`), with its API's JSON.
 async fn by_host(
     State(shared): State<Arc<Shared>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -793,6 +801,10 @@ async fn by_host(
     if rapidgator::HOSTS.contains(&name) {
         let (name, port) = (name.to_owned(), port.to_owned());
         return rapidgator::handle(shared, peer, method, uri, headers, &name, &port).await;
+    }
+    if itch::HOSTS.contains(&name) {
+        let (name, port) = (name.to_owned(), port.to_owned());
+        return itch::handle(shared, peer, method, uri, headers, &body, &name, &port).await;
     }
     if lulustream::HOSTS.contains(&name) {
         let (name, port) = (name.to_owned(), port.to_owned());
@@ -913,6 +925,9 @@ GET|HEAD /gen/{size}[/{name}]?seed=N&<file params>&<faults>   size: 12345, 64K, 
     refuse_browsers=1  a bot check that refuses whatever claims to be a browser (a User-Agent with
                    Mozilla/) on any connection, the browser-like one too, and lets programs that
                    say what they are through: 403 with cf-mitigated: challenge (SourceForge's, #1422)
+    drop_browsers=1    the connection of a request whose User-Agent has Mozilla/ closes before any
+                   answer (Hetzner's speed test files, #3470)
+    drop_agent=TEXT    the same when the User-Agent contains TEXT
     js_challenge=MS  a bot check passed by running its script (Cloudflare's "Just a moment...",
                    #1494): 403 with cf-mitigated: challenge and a page whose script, after MS ms,
                    sets the cookie mdm_lab_clearance=1 and loads the address again; with that
@@ -953,7 +968,8 @@ GET /jump?to=URL&set=SET-COOKIE   (set repeatable, %-encoded) 302 to URL with ea
 /tb/v1/api/{user/me,user/auth/device/{start,token},webdl/hosters,webdl/createwebdownload,torrents/createtorrent,*/mylist,*/requestdl,*/control*}
                                               a fake TorBox: the same tokens and links (ready after 2 polls), and torrents
 POST /md/api.php?action={connectUser,getUserHistory,getHostersList,getLink}   a fake Mega-Debrid: the same keys and links, the form's token; users labuser (premium) and freeuser, password labpass
-GET /hop?to=URL&how=meta|header[&wait=S][&cookie=N=V]   a page that sends the browser on to URL (meta refresh or Refresh header)
+GET /hop?to=URL&how=meta|header[&wait=S][&cookie=N=V]   a page that sends the browser on to URL (meta refresh or Refresh header; not logged)
+GET /logged/redirect, /logged/hop   the same as /redirect and /hop, logged
 
 RSS    made-up feeds for the RSS feeds window (#39); never real ones
 GET /rss/shows.xml?upto=N&atom=1&torrent=URL   "Open Show" S01E01..N (default 3) in 1080p and 720p, and
@@ -1040,7 +1056,10 @@ GET /declared?film=PATH&hidden=PATH&name=TEXT&title=TEXT&how=jsonld|og|twitter|n
     /gen/1M/welcome.mp4?seed=2&inline=1) in a <video> inside <div hidden>; film (default
     /gen/2M/film.mp4?seed=3&inline=1) named name (default "The Film") in its JSON-LD VideoObject
     (contentUrl), og:video (og:title), twitter:player (twitter:title), or nowhere (none)
-GET /assets/page.css  /assets/stream.js  /assets/feed.js
+GET /pictured?pic=no   a video's page (#3524): its video and its picture named by og:video and
+    og:image (/assets/picture.webp, 1280x720), its player on a MediaSource (blob:), so it is
+    looked up by its page; pic=no: no picture named
+GET /assets/page.css  /assets/stream.js  /assets/feed.js  /assets/picture.webp
 
 STREAMS  3 segments of 4 s per track. HLS: real MPEG-TS, a grey H.264 picture (25 fps) on the
     video tracks, AAC silence on the audio track (ffmpeg remuxes and merges them); DASH: fake bytes
@@ -1124,6 +1143,15 @@ LULUSTREAM  a fake one for the engine's tests, on LuluStream's host names (resol
                             /d/CODE_h on lulustream.com; /d/CODE_MODE: a form (op, id, mode, hash)
                             which, posted back, answers with the file's link lasting TTL s
   s1.lulu-files.test        /v/01/CODE_MODE/NAME?t=<expiry unix ms>: the file until then, 403 after
+
+ITCH.IO  a fake one for the engine's tests, on itch.io's host names (resolve lab-maker.itch.io and
+    itchio-mirror.lab.r2.cloudflarestorage.com to this server); hand-made pages (src/itch.rs)
+  games: free<USES>, bought<USES>; a file's number is its size in bytes
+  lab-maker.itch.io         /GAME, /GAME/download/ANY: a page with a token and its cookie (and, on
+                            a bought game's download page, the key); POST /GAME/file/SIZE with them:
+                            {"url": the file's address, good for USES requests} or
+                            {"errors": [...]}
+  itchio-mirror.lab...      /upload2/game/7/SIZE?...: the file so many times, 403 after
 
 WETRANSFER  a fake one for the engine's tests, on WeTransfer's host names (resolve wetransfer.com,
     we.tl and download.wetransfer.com to this server); hand-made answers (src/wetransfer.rs)
@@ -1293,7 +1321,7 @@ async fn hop(RawQuery(q): RawQuery) -> Response {
     let content = format!("{wait}; url={to}");
     let mut resp = match m.get("how").map(String::as_str) {
         Some("header") => (
-            [(header::REFRESH, content)],
+            [(header::REFRESH, content.into_bytes())],
             Html("<p>Your download starts in a moment.</p>".to_owned()),
         )
             .into_response(),
@@ -1304,7 +1332,9 @@ async fn hop(RawQuery(q): RawQuery) -> Response {
         ))
         .into_response(),
     };
-    if let Some(cookie) = m.get("cookie").and_then(|c| c.parse().ok()) {
+    // Its bytes: a cookie can have letters beyond ASCII.
+    if let Some(cookie) = (m.get("cookie")).and_then(|c| HeaderValue::from_bytes(c.as_bytes()).ok())
+    {
         resp.headers_mut().insert(header::SET_COOKIE, cookie);
     }
     resp
@@ -2060,13 +2090,26 @@ pub(crate) async fn serve(
         shared.record(entry, 403, "fault:browser_only");
         return challenge();
     }
+    let a_browsers_name = entry
+        .user_agent
+        .as_deref()
+        .is_some_and(|ua| ua.contains("Mozilla/"));
+    let drop_agent = f.drop_agent.as_deref().is_some_and(|text| {
+        let agent = entry.user_agent.as_deref();
+        agent.is_some_and(|ua| ua.contains(text))
+    });
+    let dropped = match f.drop_browsers == Some(true) && a_browsers_name {
+        true => Some("fault:drop_browsers"),
+        false => drop_agent.then_some("fault:drop_agent"),
+    };
+    if let Some(fault) = dropped {
+        shared.record(entry, 0, fault);
+        // A body that fails at once: hyper closes the connection before it sends the headers.
+        let cut = Err::<Bytes, _>(io::Error::other(fault));
+        return Response::new(Body::from_stream(futures::stream::iter([cut])));
+    }
     // SourceForge's (#1422): a browser's name on whatever connection, refused.
-    if f.refuse_browsers == Some(true)
-        && entry
-            .user_agent
-            .as_deref()
-            .is_some_and(|ua| ua.contains("Mozilla/"))
-    {
+    if f.refuse_browsers == Some(true) && a_browsers_name {
         shared.record(entry, 403, "fault:refuse_browsers");
         return challenge();
     }
@@ -2355,7 +2398,8 @@ pub(crate) async fn serve(
         );
     }
     if let Some(cd) = content_disposition(&q, name) {
-        builder = builder.header(header::CONTENT_DISPOSITION, cd);
+        // Its bytes: a raw name can have letters beyond ASCII.
+        builder = builder.header(header::CONTENT_DISPOSITION, cd.into_bytes());
     }
 
     if method == Method::HEAD {
@@ -2471,8 +2515,6 @@ fn retry_after_value(v: &str) -> Option<HeaderValue> {
     HeaderValue::from_str(&text).ok()
 }
 
-/// `html=1`'s page: a sign-in wall, or (with `html_type` or `html_cd`) a file host's waiting page
-/// as it comes, its blank lines first (#701).
 /// A 1x1 PNG (#3146): the picture a server answered a stream piece with, on its own.
 fn picture() -> Response {
     const PNG: &[u8] = &[
@@ -2483,6 +2525,8 @@ fn picture() -> Response {
     ([(header::CONTENT_TYPE, "image/png")], PNG).into_response()
 }
 
+/// `html=1`'s page: a sign-in wall, or (with `html_type` or `html_cd`) a file host's waiting page
+/// as it comes, its blank lines first (#701).
 fn web_page(f: &Faults, name: Option<&str>, size: u64) -> Response {
     // #1460: a one-time link's host's answer to a second request, instead of a page.
     let other = match f.html_body.as_deref() {
@@ -2520,7 +2564,7 @@ fn web_page(f: &Faults, name: Option<&str>, size: u64) -> Response {
         let name = name.unwrap_or("file.zip").replace(['"', '\\'], "_");
         builder = builder.header(
             header::CONTENT_DISPOSITION,
-            format!("attachment; filename=\"{name}\""),
+            format!("attachment; filename=\"{name}\"").into_bytes(),
         );
     }
     if let Some((_, body)) = other {

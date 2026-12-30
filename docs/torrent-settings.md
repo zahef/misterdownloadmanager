@@ -116,7 +116,26 @@ uTP is on the **Connection** tab, the other two on the **Peers** tab.
 
 ## Add torrents saved in a folder automatically {#watch-folder}
 
-**Add the .torrent files saved in this folder**, on the **General** tab, is empty by default. Choose a folder with **...** and MDM looks in it every 5 seconds: each `.torrent` file saved there opens **Add torrent**, as if you had opened it. With **Add them without asking (every file, to the Torrents folder)** ticked, it is added and started straight away, every file, to your **Torrents** category's folder. MDM never moves, renames or deletes the files there. Handy for a browser or a script that saves `.torrent` files.
+**Add the .torrent files saved in this folder**, on the **General** tab, is empty by default. Choose a folder with **...** and MDM adds each `.torrent` file saved there, once, also while its window is hidden or minimized. Handy for a browser, a script or another computer that saves `.torrent` files.
+
+1. Choose **Tasks → Torrent settings...** and, on the **General** tab, the folder.
+2. Leave **Add them without asking** off to have **Add torrent** open for each file, one after the other, as if you had opened it. Tick it to have them added and started straight away: every file of the torrent, except your [excluded names](torrents.md#excluded-file-names).
+3. Click **Watched folder...** for the rest, then **OK** in both windows.
+
+**Watched folder...** has:
+
+- **Save to**: where the torrents go. Empty, it is your **Torrents** category's folder.
+- **Add them without starting them**: the torrents wait in the main queue. It goes with **Add them without asking**; without it, **Add torrent** has **Download Later**.
+- **Once added, the .torrent file**: **Stays where it is** (the default), **Is renamed to end in .torrent.added**, or **Goes to the Recycle Bin** (the Trash on macOS and Linux). MDM never deletes it for good: where the folder has no bin, as on a network drive, the file stays, and the window says so. A `.torrent` file you don't add stays as it is.
+
+What to expect:
+
+- A file still being copied waits until it is whole. One that stays unreadable for half a minute is said not to be a torrent.
+- A file is offered once, also after MDM starts again. It is offered again when it changes, or when it comes back after it was gone. Files already there when you choose the folder count as new.
+- MDM [without a window](server.md) (`--headless`) has nobody to ask: it adds and starts the files without asking, also with **Add them without asking** off. With **Add them without starting them** ticked, they wait in the main queue.
+- A torrent already in your list isn't added twice. When files of its names are already in **Save to**, a torrent isn't added without asking, and MDM says so.
+- The system tells MDM when the folder changes, so MDM doesn't keep reading the disk. On a network folder or a removable drive it looks every 15 seconds instead.
+- A folder that isn't there (a drive taken out, a server that is off) is looked for again by itself, and its old files aren't offered again when it is back.
 
 ## Next
 

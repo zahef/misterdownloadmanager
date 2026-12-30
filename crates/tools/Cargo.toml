@@ -17,6 +17,10 @@ craft-atomic.workspace = true
 encoding_rs.workspace = true
 futures.workspace = true
 hex.workspace = true
+# A server's `Retry-After` as a date (src/subs.rs).
+httpdate.workspace = true
+# Whether a site's picture has anything see-through (cover.rs, #3524): a WebP's or a PNG's pixels.
+image = { workspace = true, features = ["webp"] }
 mdm-engine.workspace = true
 mdm-ipc.workspace = true
 reqwest.workspace = true

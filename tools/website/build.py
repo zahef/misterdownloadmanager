@@ -850,11 +850,10 @@ def star_band() -> str:
     </section>"""
 
 
-# Google Play: the app's listing, once it is public. Until then "", and every Google Play badge on
-# the site (home, Android page, download page, the download menu) leads to the Android page's
-# "stay tuned" section with "Coming soon" beside it. The day the listing is public, this one line
-# sends them all to it and the "Coming soon" tags go.
-PLAY_LISTING = ""
+# Google Play: the app's listing, public since 2026-12-25. While it was "", every Google Play badge on
+# the site (home, Android page, download page, the download menu) led to the Android page's
+# section with "Coming soon" beside it.
+PLAY_LISTING = "https://play.google.com/store/apps/details?id=com.misterdownloadmanager.android"
 PLAY_HREF = PLAY_LISTING or "/android.html#get-it"
 
 # Google's own badge per site language (website/assets/play/, SOURCES.txt), unchanged. Google

@@ -344,6 +344,13 @@ impl TorrentDialog {
         self
     }
 
+    /// Saved to `dir` whatever its category (the watched folder's own Save to, #2738).
+    pub fn with_save_to(mut self, dir: &str) -> Self {
+        self.folder = dir.to_owned();
+        self.folder_edited = true;
+        self
+    }
+
     /// The folder a torrent of `cat` goes to (its category's, or General's with one folder).
     fn folder_of(&self, cat: Category) -> PathBuf {
         crate::model::save_folder(cat, self.one_folder, &self.downloads, &self.category_dirs)
@@ -417,11 +424,17 @@ impl TorrentDialog {
     /// The clipboard's magnet link in the box, when it holds one and the box is still empty
     /// (nothing typed meanwhile); whether it was put there (and is to be looked up).
     fn fill_from_clipboard(&mut self, clip: &str) -> bool {
-        let fill = self.source.is_empty() && Source::magnet(clip).is_some();
-        if fill {
-            clip.trim().clone_into(&mut self.source);
+        if !self.source.is_empty() {
+            return false;
         }
-        fill
+        // Looked up at once, so not a bare hash, which may be a Git commit's id (#2738).
+        let magnet = match crate::infohash::named(clip) {
+            Some(magnet) => magnet,
+            None if Source::magnet(clip).is_some() => clip.trim().to_owned(),
+            None => return false,
+        };
+        self.source = magnet;
+        true
     }
 
     /// Add trackers answered yes (#2738): the list's torrent (its info hash) and the trackers to
@@ -481,8 +494,8 @@ impl TorrentDialog {
             crate::i18n::t("Excluded file names"),
             // i18n: Excluded names: above the multi-line box; keep *.lnk and *.exe as they are
             crate::i18n::t("Files named like these start unticked (*.lnk, *.exe), one a line:"),
-            // i18n: Excluded names: under the box; they apply to every torrent added from now on, RSS rules included
-            crate::i18n::t("For every torrent added from now on; RSS rules leave these files out."),
+            // i18n: Excluded names: under the box; they apply to every torrent added from now on, also those added without the Add torrent window (RSS rules, the watched folder, magnet links from Link grabber or a phone)
+            crate::i18n::t("For every torrent added from now on, also those added without asking."),
             "torrent-excluded-names",
             true,
         ) {
@@ -496,6 +509,10 @@ impl TorrentDialog {
     }
 
     fn look_up(&mut self, rt: &tokio::runtime::Handle, ctx: &egui::Context) {
+        // A bare info hash (#2738) shows as the magnet link it is looked up as.
+        if let Some(magnet) = crate::infohash::typed(&self.source) {
+            self.source = magnet;
+        }
         let text = self.source.trim().to_owned();
         let magnet = Source::magnet(&text);
         self.from_magnet = magnet.is_some();
@@ -802,7 +819,8 @@ impl TorrentDialog {
             self.files = None;
             return;
         };
-        let tree = file_tree(meta, self.create_subfolder, &self.chosen, &self.levels);
+        let mut tree = file_tree(meta, self.create_subfolder, &self.chosen, &self.levels);
+        mark_excluded(&mut tree, meta, &self.excluded);
         match &mut self.files {
             Some(view) => view.replace(tree),
             None => {
@@ -1396,6 +1414,8 @@ pub struct TorrentSettings {
     own_trackers: Option<TrackerBox>,
     /// Banned peers… (#2738): the addresses torrents never connect to, one a line.
     banned_box: Option<TrackerBox>,
+    /// Watched folder… (#2738), when its button opened it.
+    watch_box: Option<crate::watchdlg::WatchBox>,
     /// A phone's page (phone.rs): the dialog or form over it, and the settings it changed
     /// (applied at once).
     phone_dialog: Option<(PhoneEdit, crate::phonekit::Dialog)>,
@@ -1410,8 +1430,10 @@ pub struct TorrentSettings {
 enum PhoneEdit {
     Blocklist,
     PublicList,
-    /// The watched folder for .torrent files (#2738).
+    /// The watched folder for .torrent files (#2738), and Watched folder...'s own.
     WatchDir,
+    WatchSave,
+    WatchAfter,
 }
 
 /// Torrent settings' guard rails for sharing (#2577) as OK gives them
@@ -1491,6 +1513,11 @@ pub struct Net {
     /// added without asking.
     pub watch_dir: String,
     pub watch_quiet: bool,
+    /// Watched folder...: where their torrents are saved (empty: the Torrents category's
+    /// folder), added without starting them, and what becomes of the .torrent files.
+    pub watch_save: String,
+    pub watch_later: bool,
+    pub watch_after: crate::torrentwatch::After,
     /// Peers banned by hand (#2738), by address.
     pub banned: Vec<String>,
 }
@@ -1513,6 +1540,9 @@ impl Net {
             extra_trackers: s.torrent_extra_trackers.clone(),
             watch_dir: s.torrent_watch_dir.clone(),
             watch_quiet: s.torrent_watch_quiet,
+            watch_save: s.torrent_watch_save.clone(),
+            watch_later: s.torrent_watch_later,
+            watch_after: s.torrent_watch_after,
             banned: s.torrent_banned.clone(),
         }
     }
@@ -1539,6 +1569,9 @@ impl Net {
         s.torrent_extra_trackers = self.extra_trackers;
         s.torrent_watch_dir = self.watch_dir.trim().to_owned();
         s.torrent_watch_quiet = self.watch_quiet;
+        s.torrent_watch_save = self.watch_save.trim().to_owned();
+        s.torrent_watch_later = self.watch_later;
+        s.torrent_watch_after = self.watch_after;
         s.torrent_banned = self.banned;
     }
 }
@@ -1696,6 +1729,7 @@ impl TorrentSettings {
             },
             own_trackers: None,
             banned_box: None,
+            watch_box: None,
             phone_dialog: None,
             phone_form: None,
             applied: None,
@@ -1768,6 +1802,15 @@ impl TorrentSettings {
         self.tab = TAB_TRACKERS;
         if self.own_trackers.is_none() {
             self.own_trackers = Some(TrackerBox::new(self.net.extra_trackers.join("\n")));
+        }
+    }
+
+    /// Watched folder… (`/show torrent-settings:watched`), over the General tab, which has its
+    /// button.
+    pub fn open_watched(&mut self) {
+        self.tab = TAB_GENERAL;
+        if self.watch_box.is_none() {
+            self.watch_box = Some(crate::watchdlg::WatchBox::new(&self.net));
         }
     }
 
@@ -1851,7 +1894,8 @@ impl TorrentSettings {
             return self.phone_show(ctx);
         }
         let mut ask = PageAsk::default();
-        let modal = self.own_trackers.is_some() || self.banned_box.is_some();
+        let modal =
+            self.own_trackers.is_some() || self.banned_box.is_some() || self.watch_box.is_some();
         // #1663: Windows Firewall read once the window opens (off this thread).
         if cfg!(windows) && !std::mem::replace(&mut self.firewall_read, true) {
             self.firewall.check(ctx);
@@ -1905,6 +1949,19 @@ impl TorrentSettings {
         }
         if ask.banned && !modal {
             self.open_banned();
+        }
+        if ask.watched && !modal {
+            self.open_watched();
+        }
+        if let Some(box_) = &mut self.watch_box {
+            match box_.show(ctx) {
+                Outcome::Open => {}
+                Outcome::Closed => self.watch_box = None,
+                Outcome::Done(()) => {
+                    box_.apply(&mut self.net);
+                    self.watch_box = None;
+                }
+            }
         }
         self.banned_window(ctx);
         if let Some(box_) = &mut self.own_trackers {
@@ -1971,15 +2028,12 @@ impl TorrentSettings {
             }
             TAB_PEERS => self.peers_page(ui, o, modal),
             TAB_TRACKERS => self.trackers_page(ui, o, modal),
-            _ => {
-                self.general_page(ui, o);
-                PageAsk::default()
-            }
+            _ => self.general_page(ui, o, modal),
         }
     }
 
     /// General: what opens magnet links and .torrent files, and the watched folder.
-    fn general_page(&mut self, ui: &mut egui::Ui, o: egui::Pos2) {
+    fn general_page(&mut self, ui: &mut egui::Ui, o: egui::Pos2, modal: bool) -> PageAsk {
         let p = ui.painter().clone();
         let until = Some(o.x + PAGE_RIGHT);
         winui::checkbox_until(
@@ -2060,15 +2114,36 @@ impl TorrentSettings {
             // i18n: Torrent settings: the watched folder's box when it is empty
             Some(crate::i18n::t("None")),
         );
+        let watched = !n.watch_dir.trim().is_empty();
         winui::checkbox_until(
             ui,
-            pos2(o.x + 32.0, o.y + 164.0),
+            pos2(o.x + 14.0, o.y + 164.0),
             &mut n.watch_quiet,
-            // i18n: Torrent settings, under the watched folder: add its .torrent files straight away (every file, to the Torrents folder, started) instead of opening Add torrent for each
-            "Add them without asking (every file, to the Torrents folder)",
-            !n.watch_dir.trim().is_empty(),
+            // i18n: Torrent settings, under the watched folder: add its .torrent files straight away instead of opening Add torrent for each
+            "Add them without asking",
+            watched,
             until,
         );
+        let w = winui::button_fit_width(&p, "Watched folder...", 105.0, 442.0);
+        let kind = if watched {
+            ButtonKind::Normal
+        } else {
+            ButtonKind::Disabled
+        };
+        let open = winui::button(
+            ui,
+            r(o, 14.0, 188.0, w, 21.0),
+            // i18n: Torrent settings: button opening the Watched folder window (where its torrents are saved, whether they start, what becomes of the .torrent files)
+            "Watched folder...",
+            kind,
+            modal,
+            None,
+        )
+        .clicked();
+        PageAsk {
+            watched: open && watched,
+            ..PageAsk::default()
+        }
     }
 
     /// Sharing: keep sharing finished torrents, where it stops, and the upload speed.
@@ -2524,6 +2599,7 @@ impl TorrentSettings {
 struct PageAsk {
     own_trackers: bool,
     banned: bool,
+    watched: bool,
 }
 
 impl TorrentSettings {
@@ -2549,6 +2625,7 @@ impl TorrentSettings {
             Public,
             Tracker(Option<usize>),
             WatchQuiet,
+            WatchLater,
             Banned,
         }
         let (tap, back) = kit::page_plain(
@@ -2575,13 +2652,37 @@ impl TorrentSettings {
                 if kit::row(ui, rid("watch-dir".into()), &r).clicked() {
                     tap = Tap::Edit(PhoneEdit::WatchDir);
                 }
-                let r = Row::new(crate::i18n::t(
-                    "Add them without asking (every file, to the Torrents folder)",
-                ))
-                .trailing(Trailing::Switch(n.watch_quiet))
-                .enabled(!n.watch_dir.trim().is_empty());
+                let on = !n.watch_dir.trim().is_empty();
+                let r = Row::new(crate::i18n::t("Add them without asking"))
+                    .trailing(Trailing::Switch(n.watch_quiet))
+                    .enabled(on);
                 if kit::row(ui, rid("watch-quiet".into()), &r).clicked() {
                     tap = Tap::WatchQuiet;
+                }
+                let r = Row::new(crate::i18n::t("Add them without starting them"))
+                    .trailing(Trailing::Switch(n.watch_later))
+                    .enabled(on && n.watch_quiet);
+                if kit::row(ui, rid("watch-later".into()), &r).clicked() {
+                    tap = Tap::WatchLater;
+                }
+                let save = if n.watch_save.trim().is_empty() {
+                    crate::i18n::t("(the Torrents category's folder)").to_owned()
+                } else {
+                    crate::i18n::ltr(n.watch_save.trim())
+                };
+                let r = Row::new(no_colon(crate::i18n::t("Save to:")))
+                    .summary(&save)
+                    .icon(Ico::Folder)
+                    .enabled(on);
+                if kit::row(ui, rid("watch-save".into()), &r).clicked() {
+                    tap = Tap::Edit(PhoneEdit::WatchSave);
+                }
+                let after = crate::watchdlg::after_index(n.watch_after);
+                let r = Row::new(no_colon(crate::i18n::t(crate::watchdlg::AFTER_CAPTION)))
+                    .summary(crate::i18n::t(crate::torrentwatch::AFTER[after].1))
+                    .enabled(on);
+                if kit::row(ui, rid("watch-after".into()), &r).clicked() {
+                    tap = Tap::Edit(PhoneEdit::WatchAfter);
                 }
                 kit::section_header(ui, crate::i18n::t(TABS[TAB_PEERS].1));
                 let note = crate::i18n::t(
@@ -2669,6 +2770,18 @@ impl TorrentSettings {
         );
         match tap {
             Tap::None => {}
+            Tap::Edit(PhoneEdit::WatchAfter) => {
+                let options = crate::torrentwatch::AFTER
+                    .iter()
+                    .map(|(_, l)| crate::i18n::t(l).to_owned())
+                    .collect();
+                let d = Dialog::choice(
+                    no_colon(crate::i18n::t(crate::watchdlg::AFTER_CAPTION)),
+                    options,
+                    Some(crate::watchdlg::after_index(self.net.watch_after)),
+                );
+                self.phone_dialog = Some((PhoneEdit::WatchAfter, d));
+            }
             Tap::Edit(e) => {
                 let (title, text) = match e {
                     PhoneEdit::Blocklist => (
@@ -2687,12 +2800,21 @@ impl TorrentSettings {
                         )),
                         self.net.watch_dir.clone(),
                     ),
+                    PhoneEdit::WatchSave | PhoneEdit::WatchAfter => (
+                        no_colon(crate::i18n::t("Save to:")),
+                        self.net.watch_save.clone(),
+                    ),
                 };
                 self.phone_dialog = Some((e, Dialog::text(title, title, &text, false, None)));
             }
             Tap::WatchQuiet => {
                 kit::haptic();
                 self.net.watch_quiet = !self.net.watch_quiet;
+                self.applied = Some(self.choice());
+            }
+            Tap::WatchLater => {
+                kit::haptic();
+                self.net.watch_later = !self.net.watch_later;
                 self.applied = Some(self.choice());
             }
             Tap::Banned => self.open_banned(),
@@ -2722,23 +2844,28 @@ impl TorrentSettings {
         }
         if let Some((e, d)) = &mut self.phone_dialog {
             let e = *e;
-            let mut out = kit::dialog(
-                ctx,
-                kit::on_top(ctx, egui::Id::unique("phone-torrent-settings-dialog")),
-                d,
-            );
-            if out == DialogOut::Open && kit::back_pressed(ctx) {
-                out = DialogOut::Cancelled;
-            }
+            let out = kit::dialog(ctx, egui::Id::unique("phone-torrent-settings-dialog"), d);
             match out {
                 DialogOut::Text(s) => {
                     match e {
                         PhoneEdit::Blocklist => self.net.blocklist = s.trim().to_owned(),
                         PhoneEdit::PublicList => self.net.public_list = s.trim().to_owned(),
                         PhoneEdit::WatchDir => self.net.watch_dir = s.trim().to_owned(),
+                        PhoneEdit::WatchSave => self.net.watch_save = s.trim().to_owned(),
+                        // A choice, not a text.
+                        PhoneEdit::WatchAfter => {}
                     }
                     self.phone_dialog = None;
                     self.applied = Some(self.choice());
+                }
+                DialogOut::Chose(i) => {
+                    if e == PhoneEdit::WatchAfter
+                        && let Some((after, _)) = crate::torrentwatch::AFTER.get(i)
+                    {
+                        self.net.watch_after = *after;
+                        self.applied = Some(self.choice());
+                    }
+                    self.phone_dialog = None;
                 }
                 DialogOut::Cancelled => self.phone_dialog = None,
                 _ => {}
@@ -2746,11 +2873,7 @@ impl TorrentSettings {
         }
         if let Some((at, f)) = &mut self.phone_form {
             let at = *at;
-            match kit::form_sheet(
-                ctx,
-                kit::on_top(ctx, egui::Id::unique("phone-torrent-settings-form")),
-                f,
-            ) {
+            match kit::form_sheet(ctx, egui::Id::unique("phone-torrent-settings-form"), f) {
                 FormOut::Open => {}
                 FormOut::Cancelled => self.phone_form = None,
                 FormOut::Delete => {
@@ -3252,6 +3375,19 @@ impl AddPeers {
             false,
         )
     }
+}
+
+/// Marks the files the excluded names `names` leave out, by their path inside the torrent (the
+/// tree's own may start with the torrent's name).
+fn mark_excluded(tree: &mut crate::phonefiletree::FileTree, meta: &Meta, names: &[String]) {
+    let ex = crate::filematch::Excluded::new(names);
+    tree.mark_excluded(
+        meta.files
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| ex.excludes(&f.path))
+            .map(|(i, _)| i),
+    );
 }
 
 /// The torrent's files as the shared tree (phonefiletree.rs): folders first, then files, each
@@ -4096,6 +4232,9 @@ mod tests {
                     extra_trackers: _,
                     watch_dir: _,
                     watch_quiet: _,
+                    watch_save: _,
+                    watch_later: _,
+                    watch_after: _,
                     banned: _,
                 },
             upload: _,
@@ -4144,7 +4283,13 @@ mod tests {
             (
                 "net.watch_quiet",
                 CheckBox,
-                "Add them without asking (every file, to the Torrents folder)",
+                "Add them without asking",
+                TAB_GENERAL,
+            ),
+            (
+                "net.watch_save, watch_later, watch_after",
+                Button,
+                "Watched folder...",
                 TAB_GENERAL,
             ),
             (
@@ -4334,5 +4479,7 @@ mod tests {
         dlg.banned_box = None;
         dlg.open_own_trackers();
         assert_eq!(dlg.tab, TAB_TRACKERS);
+        dlg.open_watched();
+        assert_eq!(dlg.tab, TAB_GENERAL);
     }
 }
