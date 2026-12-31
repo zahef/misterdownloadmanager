@@ -3286,7 +3286,7 @@ impl AddonsWindow {
         ui.set_clip_rect(window);
         // i18n: Addons: back to the rows of posters, as they were arranged
         let done = bottom_button(ui, o, h, 12.0, 80.0, "Done", true);
-        self.board.edit = Some(edit).filter(|_| !done);
+        self.board.edit = (!done).then_some(edit);
         if let Some((name, genre)) = add {
             self.add_row(name, &genre);
             if let Some(edit) = &mut self.board.edit {
