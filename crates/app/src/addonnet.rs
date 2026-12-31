@@ -12,8 +12,6 @@ use std::time::{Duration, SystemTime};
 
 /// How long one addon is waited for.
 pub const WAIT: Duration = Duration::from_secs(8);
-/// How many subtitles are tried for one that was chosen.
-const SUBTITLES: usize = 5;
 /// How long a kept answer is given without asking again.
 pub const MANIFEST: Duration = Duration::from_secs(24 * 3600);
 pub const CATALOG: Duration = Duration::from_secs(3600);
@@ -137,7 +135,7 @@ pub async fn get(url: &str, keep: Option<Duration>) -> Result<Vec<u8>, String> {
 /// A subtitle's file: its own, or that of the next of its language when its own can't be had.
 pub async fn subtitle(sub: &crate::addons::Subtitle) -> Result<Vec<u8>, String> {
     let mut why = None;
-    for url in std::iter::once(&sub.url).chain(&sub.others).take(SUBTITLES) {
+    for url in std::iter::once(&sub.url).chain(&sub.others) {
         let got = get(url, None).await;
         match got.and_then(|b| crate::addons::read_subtitle(sub, &b).map(|_| b)) {
             Ok(body) => return Ok(body),

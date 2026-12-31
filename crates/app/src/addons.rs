@@ -1470,7 +1470,7 @@ pub fn with_others(sub: &Subtitle, all: &[(Subtitle, String)], chosen: &[Subtitl
     let own = crate::addonnet::host(&sub.url);
     others.sort_by_key(|s| crate::addonnet::host(&s.url) == own);
     Subtitle {
-        others: others.into_iter().map(|s| s.url.clone()).collect(),
+        others: others.into_iter().take(4).map(|s| s.url.clone()).collect(),
         ..sub.clone()
     }
 }

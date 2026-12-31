@@ -401,6 +401,9 @@ pub struct VideoLookup {
 #[serde(default)]
 pub struct ExternalSub {
     pub url: String,
+    /// Others of its language, tried in turn when that one can't be had.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lang: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

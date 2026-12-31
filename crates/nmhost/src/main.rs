@@ -268,6 +268,7 @@ fn clean_subs(subs: &[SubIn], page: &str) -> Vec<mdm_ipc::ExternalSub> {
                 ext: field(&s.ext, 12).map(|e| e.to_ascii_lowercase()),
                 referer: web_header(s.referer.as_deref()).map(str::to_owned),
                 origin: web_header(s.origin.as_deref()).map(str::to_owned),
+                others: Vec::new(),
             })
         })
         .take(32)

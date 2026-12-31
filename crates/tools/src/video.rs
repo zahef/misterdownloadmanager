@@ -716,14 +716,31 @@ fn sub_url_allowed(sub_url: &str, page: &str) -> Option<reqwest::Url> {
     mdm_ipc::capture::local_allowed(&url, page_url.as_ref()).then_some(url)
 }
 
+/// `sub`'s file, or the first of its others that can be had.
 async fn fetch_external_sub_bytes(
     sub: &mdm_ipc::ExternalSub,
     page: &str,
     browser: &proc::FromBrowser,
     opts: &mdm_engine::Options,
 ) -> Option<Vec<u8>> {
+    for url in std::iter::once(&sub.url).chain(&sub.others) {
+        let got = fetch_sub_at(url, sub, page, browser, opts).await;
+        if got.is_some() {
+            return got;
+        }
+    }
+    None
+}
+
+async fn fetch_sub_at(
+    url: &str,
+    sub: &mdm_ipc::ExternalSub,
+    page: &str,
+    browser: &proc::FromBrowser,
+    opts: &mdm_engine::Options,
+) -> Option<Vec<u8>> {
     use reqwest::header::{COOKIE, ORIGIN, REFERER};
-    let url = sub_url_allowed(&sub.url, page)?;
+    let url = sub_url_allowed(url, page)?;
     let mut o = opts.clone();
     if let Some(ua) = browser
         .user_agent
@@ -6945,6 +6962,40 @@ mod tests {
             std::fs::set_permissions(&p, perms).unwrap();
             p
         }
+    }
+
+    /// A subtitle its own server refuses: the next of its language is taken.
+    #[test]
+    fn a_subtitle_refused_gives_way_to_the_next() {
+        use std::io::{Read, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = format!("http://{}", server.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for mut s in server.incoming().flatten() {
+                let mut asked = [0; 4096];
+                let n = s.read(&mut asked).unwrap_or(0);
+                let (said, body) = if asked[..n].starts_with(b"GET /good") {
+                    ("200 OK", "1\n00:00:01,000 --> 00:00:02,000\nHi\n")
+                } else {
+                    ("401 Unauthorized", "")
+                };
+                let len = body.len();
+                let head = format!("HTTP/1.1 {said}\r\nConnection: close");
+                let _ = write!(s, "{head}\r\nContent-Length: {len}\r\n\r\n{body}");
+            }
+        });
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let got = |others: &[&str]| {
+            let sub = mdm_ipc::ExternalSub {
+                url: format!("{at}/refused"),
+                others: others.iter().map(|o| format!("{at}/{o}")).collect(),
+                ..Default::default()
+            };
+            let (browser, opts) = (Default::default(), Default::default());
+            rt.block_on(fetch_external_sub_bytes(&sub, &at, &browser, &opts))
+        };
+        assert!(got(&["refused-too", "good"]).is_some_and(|b| b.ends_with(b"Hi\n")));
+        assert!(got(&["refused-too"]).is_none());
     }
 
     #[test]

@@ -1048,6 +1048,7 @@ fn part_subtitles(
 fn with_subtitles(chosen: Vec<crate::addons::Subtitle>) -> ipc::Command {
     let sub = |s: crate::addons::Subtitle| ipc::ExternalSub {
         url: s.url,
+        others: s.others,
         lang: Some(s.lang).filter(|l| !l.is_empty()),
         name: Some(s.name).filter(|n| !n.is_empty()),
         ..Default::default()
@@ -13286,7 +13287,7 @@ impl App {
                     url: s.url,
                     lang: s.lang.unwrap_or_default(),
                     name: s.name.unwrap_or_default(),
-                    ..Default::default()
+                    others: s.others,
                 };
                 due.push((i.id, i.dest.clone(), sub));
             }
@@ -36130,8 +36131,11 @@ mod torrent_save_file_tests {
             },
             &dir,
         );
-        let cmd = stream_command(chosen("http://127.0.0.1:9/f.mp4")).unwrap();
-        app.handle_command(cmd, &ctx);
+        let mut saved = chosen("http://127.0.0.1:9/f.mp4");
+        // Its own server doesn't give it: the next of its language is taken.
+        saved.subtitles[2].url = "http://127.0.0.1:9/none".into();
+        saved.subtitles[2].others = vec![at.clone()];
+        app.handle_command(stream_command(saved).unwrap(), &ctx);
         let item = &mut app.items[0];
         assert_eq!(item.file_name, "Film (2020).mp4");
         assert_eq!(item.own.headers.len(), 1, "{:?}", item.own.headers);

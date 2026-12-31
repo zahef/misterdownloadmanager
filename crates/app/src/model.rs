@@ -3841,6 +3841,7 @@ mod tests {
         let mut item = super::Item::new(1, url, "C:/dl/a.mp4".into(), super::Category::Video);
         let sub = |lang: &str| mdm_ipc::ExternalSub {
             url: "https://s.example/1".into(),
+            others: vec!["https://s.example/2".into()],
             lang: Some(lang.into()),
             ..Default::default()
         };
