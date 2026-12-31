@@ -190,7 +190,7 @@ fn kind_of(url: &str, file: &str) -> Kind {
 
 /// The headers to send, without those a download sets itself or that aren't headers at all.
 fn headers(hints: &Value) -> Vec<(String, String)> {
-    use reqwest::header::{HeaderName, HeaderValue};
+    use reqwest::header::HeaderName;
     let given = hints
         .pointer("/proxyHeaders/request")
         .and_then(Value::as_object);
@@ -204,7 +204,7 @@ fn headers(hints: &Value) -> Vec<(String, String)> {
                 .any(|r| r.eq_ignore_ascii_case(name));
             !own && !v.is_empty()
                 && HeaderName::from_bytes(name.as_bytes()).is_ok()
-                && HeaderValue::from_str(v).is_ok()
+                && mdm_engine::header_value(v).is_ok()
         })
         .collect();
     out.sort();
@@ -556,13 +556,15 @@ mod tests {
     #[test]
     fn only_headers_that_can_be_sent_are() {
         let s = read_one(
-            r#"{"url":"https://f.example/a.mp4","behaviorHints":{"notWebReady":true,"proxyHeaders":{"request":{"Referer":"https://s.example/","User-Agent":"X/1","Host":"evil","Range":"bytes=0-","Bad Name":"x","X-A":"a\r\nX-B: b","N":5}}}}"#,
+            r#"{"url":"https://f.example/a.mp4","behaviorHints":{"notWebReady":true,"proxyHeaders":{"request":{"Referer":"https://s.example/","User-Agent":"X/1","Host":"evil","Range":"bytes=0-","Bad Name":"x","X-A":"a\r\nX-B: b","X-Name":"café","N":5}}}}"#,
         );
         assert_eq!(
             s.headers,
             [
                 ("Referer".to_owned(), "https://s.example/".to_owned()),
-                ("User-Agent".to_owned(), "X/1".to_owned())
+                ("User-Agent".to_owned(), "X/1".to_owned()),
+                // Letters beyond ASCII are sent as they came.
+                ("X-Name".to_owned(), "café".to_owned())
             ]
         );
     }
