@@ -36109,7 +36109,7 @@ mod torrent_save_file_tests {
                 app.run(cmd, None, ui.ctx());
                 ui.ctx().show_viewport_deferred(
                     dialogs::dialog_viewport(id),
-                    egui::ViewportBuilder::default(),
+                    crate::window_builder(),
                     |_, _| {},
                 );
             });
