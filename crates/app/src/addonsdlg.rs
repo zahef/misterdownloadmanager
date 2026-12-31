@@ -1392,6 +1392,25 @@ impl AddonsWindow {
         }
         self.note.clear();
         self.lay_rows();
+        self.ask_watched();
+    }
+
+    /// The pictures of what was played that weren't had then.
+    fn ask_watched(&mut self) {
+        let bare = self.watched.iter().map(|w| &w.entry);
+        let bare = bare.filter(|e| e.picture.is_none() && !addons::is_imdb(&e.id));
+        let asks: Vec<Ask> = bare
+            .filter_map(|e| {
+                let (_, url) = self.having("meta", &e.kind, &e.id, "").into_iter().next()?;
+                Some(Ask {
+                    want: Want::About(e.id.clone()),
+                    url,
+                    keep: Some(addonnet::META),
+                    file: None,
+                })
+            })
+            .collect();
+        self.asks.extend(asks);
     }
 
     /// The Board's rows by the addons there are now; those that were there keep what they have.
@@ -2021,7 +2040,16 @@ impl AddonsWindow {
             (None, None, Some(i)) => Some(i.entry.clone()),
             _ => None,
         };
-        let Some(e) = e.filter(|e| !b.mal_asked && addons::is_anime(e)) else {
+        // Its types say that what the addon has is drawn: MyAnimeList knows who speaks in it.
+        let drawn = |e: &Entry| {
+            let mut all = self.addons.iter();
+            all.any(|a| a.types.iter().any(|t| t == "hentai") && a.has("meta", &e.kind, &e.id))
+        };
+        let known = |e: &Entry| {
+            let drawn = || b.open.is_none() && !addons::is_imdb(&e.id) && drawn(e);
+            addons::is_anime(e) || drawn()
+        };
+        let Some(e) = e.filter(|e| !b.mal_asked && known(e)) else {
             return false;
         };
         b.mal_asked = true;
@@ -2386,6 +2414,15 @@ impl AddonsWindow {
             // Of the same title whatever is shown now; without an answer its row says less.
             Want::About(id) => {
                 let said = res.map(|b| addons::entry_of(&String::from_utf8_lossy(&b)));
+                if let Ok(Ok(more)) = &said
+                    && more.picture.is_some()
+                    && let Some(w) = self.watched.iter_mut().find(|w| w.entry.id == *id)
+                    && w.entry.picture.is_none()
+                {
+                    w.entry.picture.clone_from(&more.picture);
+                    addons::save_watched(&self.watched);
+                    self.lay_rows();
+                }
                 if let (View::Browse(b), Ok(Ok(more))) = (&mut self.view, said) {
                     let all = b.got.values_mut().flatten();
                     for e in all.filter(|e| e.id == *id) {
@@ -6988,5 +7025,72 @@ mod tests {
             w.photos["Ann Lee"].as_deref(),
             Some("https://p.example/a.jpg")
         );
+    }
+
+    fn drawn_addon() -> AddonsWindow {
+        let mut w = empty();
+        let m =
+            r#"{"name":"D","resources":["meta"],"types":["hentai","series"],"idPrefixes":["d-"]}"#;
+        w.addons = vec![addons::read("https://d.example", m).unwrap()];
+        w
+    }
+
+    /// What was played without its picture has it once the Board is opened again.
+    #[test]
+    fn a_watched_title_s_picture_is_asked_for_again() {
+        let mut w = drawn_addon();
+        for id in ["d-1", "x-1"] {
+            let entry = Entry {
+                id: id.into(),
+                kind: "series".into(),
+                name: "N".into(),
+                ..Entry::default()
+            };
+            w.watched.push(addons::Watched {
+                entry,
+                ..addons::Watched::default()
+            });
+        }
+        w.open_board();
+        let about = |a: &&Ask| matches!(a.want, Want::About(_));
+        let asked: Vec<&str> = w
+            .asks
+            .iter()
+            .filter(about)
+            .map(|a| a.url.as_str())
+            .collect();
+        assert_eq!(asked, ["https://d.example/meta/series/d-1.json"]);
+        let body = br#"{"meta":{"id":"d-1","poster":"https://p.example/1.jpg"}}"#;
+        w.came(Want::About("d-1".into()), Ok(body.to_vec()));
+        let row = w.board.rows.iter().find(|r| r.is_watched()).unwrap();
+        let got = |n: usize| row.entries[n].picture.as_deref();
+        assert_eq!((got(0), got(1)), (Some("https://p.example/1.jpg"), None));
+    }
+
+    /// Who speaks in a drawn title is asked of MyAnimeList, once its addon has answered.
+    #[test]
+    fn a_drawn_title_s_voices_are_asked_for() {
+        for (id, asked) in [("d-1", true), ("x-1", false)] {
+            let mut w = drawn_addon();
+            let entry = Entry {
+                id: id.into(),
+                kind: "series".into(),
+                name: "N".into(),
+                ..Entry::default()
+            };
+            w.view = View::Browse(Box::new(Browse {
+                info: Some(Info {
+                    entry,
+                    meta: None,
+                    place: Place::default(),
+                }),
+                ..Browse::default()
+            }));
+            w.asks.clear();
+            assert_eq!(w.ask_mal(), asked, "{id}");
+            let found = w.asks.iter().any(|a| matches!(a.want, Want::MalFind(_)));
+            assert_eq!(found, asked, "{id}");
+            assert!(!w.ask_mal());
+        }
     }
 }

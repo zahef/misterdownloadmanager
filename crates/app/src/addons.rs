@@ -1280,7 +1280,7 @@ pub fn mal_find_url(name: &str) -> String {
 }
 
 /// The number of `e` in an answer to [`mal_find_url`]: of that very name, then of its year, then
-/// the best match.
+/// the best match. One that isn't said to be an anime has to have that very name.
 pub fn mal_found(body: &str, e: &Entry) -> Result<Option<u32>, String> {
     let v = json(body)?;
     let name = plain(&e.name);
@@ -1292,7 +1292,9 @@ pub fn mal_found(body: &str, e: &Entry) -> Result<Option<u32>, String> {
         // The least is the best, and the first of those.
         (plain(&text(x, "name")) != name, !same_year)
     };
-    let best = all.flat_map(|c| list(c, "items")).min_by_key(like);
+    let all = all.flat_map(|c| list(c, "items"));
+    let all = all.filter(|x| is_anime(e) || plain(&text(x, "name")) == name);
+    let best = all.min_by_key(like);
     Ok(best.and_then(|x| text(x, "id").parse().ok()))
 }
 
@@ -1759,8 +1761,6 @@ const WATCHED: usize = 30;
 pub fn watch(all: &mut Vec<Watched>, mut now: Watched) {
     now.entry.cast.clear();
     now.entry.about.clear();
-    // The address may hold what a private addon was configured with.
-    now.entry.picture = now.entry.picture.filter(|url| !looks_private(url));
     if let Some(at) = all.iter().position(|w| w.entry.id == now.entry.id) {
         let was = all.remove(at);
         now.part = now.part.or(was.part);
@@ -1806,8 +1806,28 @@ pub fn load_watched() -> Vec<Watched> {
     kept(WATCHED_FILE)
 }
 
-pub fn save_watched(all: &Vec<Watched>) {
-    keep(WATCHED_FILE, all);
+pub fn save_watched(all: &[Watched]) {
+    keep(WATCHED_FILE, &without_secrets(all));
+}
+
+/// A picture's address may hold what a private addon was configured with: it is asked for again.
+fn without_secrets(all: &[Watched]) -> Vec<Watched> {
+    let mut all = all.to_vec();
+    for w in &mut all {
+        w.entry.picture = w.entry.picture.take().filter(|url| !is_secret(url));
+    }
+    all
+}
+
+/// [`looks_private`] of a picture's address, whose file may have a long name.
+fn is_secret(url: &str) -> bool {
+    let named = |file: &str| {
+        let end = file.rsplit('.').next().unwrap_or_default();
+        let picture = ["jpg", "jpeg", "png", "webp", "gif", "avif"];
+        !file.contains(['?', '=', '|', ':', '%']) && picture.contains(&&*end.to_ascii_lowercase())
+    };
+    let folder = url.rsplit_once('/').filter(|(_, file)| named(file));
+    looks_private(folder.map_or(url, |(folder, _)| folder))
 }
 
 /// How the user laid out the Board's rows, by their names.
@@ -2718,5 +2738,52 @@ mod tests {
         assert!(is(r#""behaviorHints":{"adult":true}"#));
         assert!(is(r#""types":["porn"]"#));
         assert!(!is(r#""types":["movie"],"behaviorHints":{"adult":false}"#));
+    }
+
+    /// A picture's long file name is no secret; a private addon's settings aren't kept.
+    #[test]
+    fn a_watched_picture_is_kept_unless_it_holds_a_secret() {
+        let kept = |url: &str| {
+            let mut all = Vec::new();
+            let entry = Entry {
+                picture: Some(url.to_owned()),
+                ..Entry::default()
+            };
+            watch(
+                &mut all,
+                Watched {
+                    entry,
+                    ..Watched::default()
+                },
+            );
+            assert_eq!(all[0].entry.picture.as_deref(), Some(url));
+            without_secrets(&all)[0].entry.picture.is_some()
+        };
+        assert!(kept(
+            "https://p.example/2021/12/a-very-long-name-of-a-title-1.jpg"
+        ));
+        assert!(kept("https://p.example/1.jpg"));
+        assert!(!kept("https://p.example/1.jpg?token=SECRET"));
+        assert!(!kept("https://p.example/key=SECRET/1.jpg"));
+        assert!(!kept(
+            "https://p.example/eyJhbGciOiJIUzI1NiIsInR5cCI6/1.jpg"
+        ));
+        assert!(!kept("https://p.example/eyJhbGciOiJIUzI1NiIsInR5cCI6"));
+    }
+
+    #[test]
+    fn one_not_said_to_be_an_anime_is_found_by_its_very_name() {
+        let body = r#"{"categories":[{"type":"anime","items":[{"id":1,"name":"Some Title 2"},{"id":2,"name":"Some Title"}]}]}"#;
+        let found = |kind: &str, name: &str| {
+            let e = Entry {
+                kind: kind.into(),
+                name: name.into(),
+                ..Entry::default()
+            };
+            mal_found(body, &e).unwrap()
+        };
+        assert_eq!(found("series", "Some title!"), Some(2));
+        assert_eq!(found("series", "Some"), None);
+        assert_eq!(found("anime", "Some"), Some(1));
     }
 }
