@@ -16389,12 +16389,17 @@ impl App {
                     self.search_dlg = Some(crate::searchdlg::SearchWindow::new(
                         crate::search::providers(),
                     ));
+                } else {
+                    dialogs::raise(ctx, dialogs::dialog_viewport("torrent-search"));
                 }
             }
             Cmd::Addons if phone::active(ctx) => {}
             Cmd::Addons => {
-                self.addons_dlg
-                    .get_or_insert_with(crate::addonsdlg::AddonsWindow::on_board);
+                if self.addons_dlg.is_none() {
+                    self.addons_dlg = Some(crate::addonsdlg::AddonsWindow::on_board());
+                } else {
+                    dialogs::raise(ctx, dialogs::dialog_viewport("addons"));
+                }
             }
             Cmd::FindSubtitles if phone::active(ctx) => {}
             Cmd::FindSubtitles => {
@@ -16403,6 +16408,9 @@ impl App {
                     .filter(|i| subtitled(i))
                     .map(|i| i.dest.clone());
                 if let Some(video) = video {
+                    if self.addons_dlg.is_some() {
+                        dialogs::raise(ctx, dialogs::dialog_viewport("addons"));
+                    }
                     self.addons_dlg
                         .get_or_insert_with(crate::addonsdlg::AddonsWindow::new)
                         .find_subtitles(video);
@@ -36079,6 +36087,37 @@ mod torrent_save_file_tests {
         app.remote_torrents.clear();
         app.poll_films(&ctx);
         assert!(app.films.is_empty() && app.items.is_empty());
+    }
+
+    /// Tasks → Addons and Torrent search with their window open already, minimized or behind the
+    /// main one: it comes back, as Find's does.
+    #[test]
+    fn addons_and_torrent_search_come_back_when_asked_for_again() {
+        let _ = super::tracker_remove_tests::data_dir();
+        let ctx = egui::Context::default();
+        ctx.set_embed_viewports(false);
+        let mut app = app();
+        app.addons_dlg = Some(crate::addonsdlg::AddonsWindow::new());
+        app.search_dlg = Some(crate::searchdlg::SearchWindow::new(Vec::new()));
+        for (cmd, id) in [
+            (Cmd::Addons, "addons"),
+            (Cmd::TorrentSearch, "torrent-search"),
+        ] {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                app.run(cmd, None, ui.ctx());
+                ui.ctx().show_viewport_deferred(
+                    dialogs::dialog_viewport(id),
+                    egui::ViewportBuilder::default(),
+                    |_, _| {},
+                );
+            });
+            out.textures_delta.clear();
+            let back = &out.viewport_output[&dialogs::dialog_viewport(id)].commands;
+            assert!(
+                back.contains(&egui::ViewportCommand::Minimized(false)),
+                "{id}"
+            );
+        }
     }
 
     /// Addons → Download on a stream: a file is added with what its server wants (the cookie
