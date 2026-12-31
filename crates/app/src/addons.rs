@@ -1770,6 +1770,21 @@ pub struct Rows {
     /// Those not in it come after it.
     pub order: Vec<String>,
     pub hidden: Vec<String>,
+    pub added: Vec<Added>,
+}
+
+/// A row the user added: one genre of the list of the row of that name.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Added {
+    pub row: String,
+    pub genre: String,
+}
+
+impl Added {
+    pub fn name(&self) -> String {
+        format!("{}|{}", self.row, self.genre)
+    }
 }
 
 impl Rows {

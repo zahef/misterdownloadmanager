@@ -775,6 +775,9 @@
 #. text in the Add torrent window
 #. Add peers window title
 	Add peers	Add peers
+#. button in addonsdlg.rs
+#. Addons: makes the list chosen beside it a row of posters
+	Add row	Add row
 #. text in the Add torrent window
 #. Torrent settings: a folder MDM watches; each .torrent file saved in it is added (empty: none)
 	Add the .torrent files saved in this folder:	Add the .torrent files saved in this folder:
@@ -847,6 +850,9 @@
 #. button: add a debrid service account (opens the sign-in)
 #. the trailing ... means it opens a window: keep it
 	Add...	Add...
+#. text in addonsdlg.rs
+#. Addons: the label of the list of what can be made a row of posters
+	Add:	Add:
 #. text in searchdlg.rs
 #. torrent search: a source was added ("Example: added")
 	added	added
@@ -1203,7 +1209,7 @@
 #. a country's name (where a download's server is)
 	Armenia	Armenia
 #. text in addonsdlg.rs
-#. Addons: the "..." button of a row of posters: moves or hides it (for screen readers)
+#. Addons: the "..." button of a row of posters: moves or removes it (for screen readers)
 	Arrange	Arrange
 #. text in rssdlg.rs
 	Articles	Articles
@@ -1988,7 +1994,7 @@
 #. button in a dialog box
 	Continue once	Continue once
 #. text in addonsdlg.rs
-#. Addons: the first row of posters: what was played last, to go on with
+#. Addons: a row of posters: what was played last, to go on with
 	Continue Watching	Continue Watching
 #. link (opens a web page) in the Help menu's windows (About, updates, shortcuts, Tell a friend)
 	Contributors	Contributors
@@ -2363,7 +2369,8 @@
 	Don't start downloading automatically from the following sites:	Don't start downloading automatically from the following sites:
 #. text in the Options window
 	Don't take files smaller than (KB, 0 = any size):	Don't take files smaller than (KB, 0 = any size):
-#. text in the Options window; text in phonesystem.rs; text in torrentfiles.rs
+#. button in addonsdlg.rs; text in the Options window; text in phonesystem.rs; text in torrentfiles.rs
+#. Addons: back to the rows of posters, as they were arranged
 #. button: close the window (the device is paired)
 #. the phone's queue page: a download of the queue that is done
 #. column title in a torrent's files: how much of each file is downloaded
@@ -2612,6 +2619,9 @@
 #. text in droptarget.rs
 #. the drop target's tooltip on macOS and Linux (they hand over files only)
 	Drag .torrent files or lists of addresses here	Drag .torrent files or lists of addresses here
+#. text in addonsdlg.rs
+#. Addons: over the list of the rows of posters
+	Drag a row up or down to move it.	Drag a row up or down to move it.
 #. text in droptarget.rs
 	Drag links here to download them	Drag links here to download them
 #. text in a dialog box
@@ -2654,6 +2664,10 @@
 #. button in the Options window
 #. verb: edit the item
 	Edit	Edit
+#. button in addonsdlg.rs
+#. Addons: under the rows of posters: opens the page that moves, adds and removes them
+#. the trailing ... means it opens a window: keep it
+	Edit Board...	Edit Board...
 #. text in the Options window
 	Edit exception	Edit exception
 #. button in the Options window
@@ -3425,10 +3439,6 @@
 #. text in the queues
 #. what the computer does when the queue is done (verb: hibernate it)
 	Hibernate	Hibernate
-#. button in addonsdlg.rs
-#. Addons: under the rows of posters: lists those the user hid, to show one again
-#. the trailing ... means it opens a window: keep it
-	Hidden rows...	Hidden rows...
 #. message or event log entry in the main window
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 	Hide &categories	Hide &categories
@@ -6155,7 +6165,7 @@
 #. text in settingsnames.rs
 #. Import settings: Options → Remote: the remote control's port
 	Remote control port	Remote control port
-#. button in addonsdlg.rs; text in a dialog box; button in the Options window; text in phoneoptions.rs; text in remote.rs; button in rssdlg.rs; button in searchdlg.rs; text in the Customize toolbar window
+#. button in addonsdlg.rs; text in addonsdlg.rs; text in a dialog box; button in the Options window; text in phoneoptions.rs; text in remote.rs; button in rssdlg.rs; button in searchdlg.rs; text in the Customize toolbar window
 #. verb: remove the item
 #. remote control page (on a phone): button: remove a download from the list
 #. RSS feeds window: unsubscribe from the selected feed
@@ -11500,9 +11510,6 @@ menu	From &text file...	From &text file...
 menu	H&elp contents	H&elp contents
 #. menu command in the main window
 menu	Hide drop target	Hide drop target
-#. menu command in addonsdlg.rs
-#. Addons: menu of a row of posters: takes the row off the page, until it is chosen in "Hidden rows..."
-menu	Hide this row	Hide this row
 #. menu command in the main window
 #. View → Theme: black and white with strong edges, for low vision
 menu	High contrast	High contrast
@@ -11651,6 +11658,9 @@ menu	Remove	Remove
 #. menu command in addonsdlg.rs
 #. Addons: right-click menu of what was played last: takes it out of the Continue Watching row
 menu	Remove from this row	Remove from this row
+#. menu command in addonsdlg.rs
+#. Addons: menu of a row of posters: takes the row off the page; "Edit Board..." can add it again
+menu	Remove this row	Remove this row
 #. menu command in the main window
 #. verb: removes the selected download from the list and its file from the disk
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
