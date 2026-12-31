@@ -15,6 +15,7 @@ pub const WAIT: Duration = Duration::from_secs(8);
 /// How long a kept answer is given without asking again.
 pub const MANIFEST: Duration = Duration::from_secs(24 * 3600);
 pub const CATALOG: Duration = Duration::from_secs(3600);
+const DAY: Duration = Duration::from_secs(24 * 3600);
 pub const META: Duration = Duration::from_secs(6 * 3600);
 /// How old a kept answer may be when the addon doesn't answer; older ones are removed.
 const OLDEST: Duration = Duration::from_secs(30 * 24 * 3600);
@@ -67,6 +68,13 @@ impl Kept {
         }
         self.remember(url, at, &body);
         Some(body)
+    }
+
+    /// The list kept for `url`, no older than a day, and whether it needn't be asked for again.
+    fn at_once(&self, url: &str) -> Option<(Vec<u8>, bool)> {
+        let young = self.get(url, CATALOG);
+        let is = young.is_some();
+        young.or_else(|| self.get(url, DAY)).map(|b| (b, is))
     }
 
     fn put(&self, url: &str, body: &[u8]) {
@@ -129,7 +137,60 @@ pub fn host(url: &str) -> String {
 /// What `url` answers. An answer that keeps (`keep`) is JSON, given from the kept
 /// one while that is younger, and from an older one when the addon fails.
 pub async fn get(url: &str, keep: Option<Duration>) -> Result<Vec<u8>, String> {
+    // A list of a day is shown at once, and is the new one the next time.
+    if keep == Some(CATALOG)
+        && let Some((old, young)) = kept().at_once(url)
+    {
+        if !young {
+            let url = url.to_owned();
+            tokio::spawn(async move { get_with(&url, Some((CATALOG, kept())), WAIT).await });
+        }
+        return Ok(old);
+    }
     get_with(url, keep.map(|k| (k, kept())), WAIT).await
+}
+
+/// Leaves in `c` a stream whose server gives it: the one chosen, or the first of the others that
+/// does. Why the chosen one isn't given, when none is. A server slow to say is taken at its word:
+/// the player waits for it.
+pub async fn playable(c: &mut crate::addonsdlg::Chosen) -> Result<(), String> {
+    let mut why = None;
+    for s in std::iter::once(c.stream.clone()).chain(std::mem::take(&mut c.others)) {
+        match given(&s).await {
+            Ok(()) => {
+                c.stream = s;
+                return Ok(());
+            }
+            Err(e) => {
+                tracing::warn!("addons: a stream can't be played: {e}");
+                why.get_or_insert(e);
+            }
+        }
+    }
+    Err(why.unwrap_or_default())
+}
+
+/// Whether the stream's server gives it to a player: only the head of its answer is read.
+async fn given(s: &crate::addonstreams::Stream) -> Result<(), String> {
+    let crate::addonstreams::Source::Web(url, _) = &s.source else {
+        return Ok(());
+    };
+    let mut ask = crate::pictures::client(url)?.get(url);
+    for (name, value) in &s.headers {
+        ask = ask.header(name, value);
+    }
+    let said = |what: String| format!("{} {what}", host(url));
+    match tokio::time::timeout(WAIT, ask.send()).await {
+        Ok(Ok(got)) if got.status().is_success() => Ok(()),
+        // i18n: Addons: after a server's name: what it answered, such as "404 Not Found"
+        Ok(Ok(got)) => Err(said(crate::i18n::fmt(
+            crate::i18n::t("answered {status}"),
+            &[("status", &got.status().to_string())],
+        ))),
+        // i18n: Addons: after a server's name
+        Ok(Err(e)) if e.is_connect() => Err(said(crate::i18n::t("can't be reached").to_owned())),
+        _ => Ok(()),
+    }
 }
 
 /// A subtitle's file: its own, or that of the next of its language when its own can't be had.
@@ -221,6 +282,63 @@ mod tests {
     use super::*;
     use std::io::{Read, Write};
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// A list some hours old is given at once and asked for again; one of days isn't given.
+    #[test]
+    fn an_old_list_is_given_at_once() {
+        let k = Kept::new(None);
+        let url = "https://a.example/catalog";
+        assert_eq!(k.at_once(url), None);
+        for (hours, given) in [(0, Some(true)), (5, Some(false)), (50, None)] {
+            let at = SystemTime::now() - Duration::from_secs(hours * 3600);
+            k.remember(url, at, b"{}");
+            assert_eq!(k.at_once(url).map(|x| x.1), given, "{hours}");
+        }
+    }
+
+    /// Play gives the player a stream its server gives: the next one when the one chosen is
+    /// refused, and none when all are.
+    #[test]
+    fn a_stream_refused_gives_way_to_the_next() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = server.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for mut s in server.incoming().flatten() {
+                let mut ask = [0; 4096];
+                let n = s.read(&mut ask).unwrap_or(0);
+                let ask = String::from_utf8_lossy(&ask[..n]).to_lowercase();
+                let good = ask.starts_with("get /good") && ask.contains("x-key: a");
+                let said = if good { "200 OK" } else { "404 Not Found" };
+                let _ = write!(
+                    s,
+                    "HTTP/1.1 {said}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
+            }
+        });
+        let stream = |path: &str| {
+            let body = format!(
+                r#"{{"streams":[{{"url":"http://{at}/{path}","behaviorHints":{{"proxyHeaders":{{"request":{{"X-Key":"a"}}}}}}}}]}}"#
+            );
+            let read = crate::addonstreams::read(&body, "http://127.0.0.1:9", "A", "movie", "F");
+            read.unwrap().streams.remove(0)
+        };
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        for (others, given) in [(vec!["bad2", "good"], true), (vec!["bad2"], false)] {
+            let mut c = crate::addonsdlg::Chosen {
+                stream: stream("bad"),
+                title: "Film".into(),
+                subtitles: Vec::new(),
+                play: true,
+                others: others.into_iter().map(stream).collect(),
+            };
+            let got = rt.block_on(playable(&mut c));
+            assert_eq!(got.is_ok(), given);
+            match got {
+                Ok(()) => assert_eq!(c.stream.source, stream("good").source),
+                Err(e) => assert_eq!(e, "127.0.0.1 answered 404 Not Found"),
+            }
+        }
+    }
 
     #[test]
     fn an_answer_is_kept_in_memory_and_on_the_disk() {

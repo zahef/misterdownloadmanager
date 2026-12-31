@@ -238,11 +238,22 @@ fn host_of(u: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The picture at `u`, by a client its caller keeps.
+pub async fn fetch_by(client: &reqwest::Client, u: &str) -> Result<Vec<u8>, String> {
+    let got = tokio::time::timeout(FETCH_TIMEOUT, fetch_with(client, u, MAX_PICTURE));
+    let late = |_| Err(format!("{} took too long", host_of(u)));
+    got.await.unwrap_or_else(late)
+}
+
 async fn fetch_one(u: &str, opts: &mdm_engine::Options, most: usize) -> Result<Vec<u8>, String> {
     let url = url::Url::parse(u).map_err(|e| e.to_string())?;
     let client = mdm_engine::http_client(opts, &url).map_err(|e| e.to_string())?;
+    fetch_with(&client, u, most).await
+}
+
+async fn fetch_with(client: &reqwest::Client, u: &str, most: usize) -> Result<Vec<u8>, String> {
     let mut resp = client
-        .get(url.clone())
+        .get(u)
         .send()
         .await
         .map_err(|e| format!("{}: {e}", host_of(u)))?;

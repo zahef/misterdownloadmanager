@@ -36,6 +36,8 @@ pub struct Chosen {
     pub subtitles: Vec<Subtitle>,
     /// Played, not downloaded.
     pub play: bool,
+    /// The other streams listed, played when its own can't be.
+    pub others: Vec<Stream>,
 }
 
 /// What an answer is for. The first number is the view's it was asked by: an answer that comes
@@ -319,6 +321,14 @@ struct Streams {
 impl Streams {
     fn stream(&self) -> Option<&Stream> {
         self.list.get(self.place.chosen?)
+    }
+
+    /// The other streams on the web, as they are listed.
+    fn others(&self) -> Vec<Stream> {
+        let web = |s: &&Stream| matches!(s.source, Source::Web(..));
+        let all = self.list.iter().enumerate();
+        let all = all.filter(|(n, _)| Some(*n) != self.place.chosen);
+        all.map(|(_, s)| s).filter(web).take(4).cloned().collect()
     }
 
     /// The list again: an addon answered, or it is sorted or filtered otherwise. The row chosen
@@ -3004,7 +3014,7 @@ impl AddonsWindow {
         let mut done: Option<(Press, Entry, String, bool)> = None;
         let mut whole = None;
         let mut y = UNDER_BAR - at;
-        let near = |y: f32| y < h + 200.0 && y + BOARD_ROW_H > UNDER_BAR;
+        let near = |y: f32| y < h + BOARD_ROW_H && y + BOARD_ROW_H > UNDER_BAR;
 
         let titles: Vec<String> = board.rows.iter().map(|x| x.title.clone()).collect();
         for (n, row) in board.rows.iter_mut().enumerate() {
@@ -3864,6 +3874,7 @@ impl AddonsWindow {
         // The second click of a card's double click falls on whatever came under it.
         let opened = opened && ui.input(|i| i.time) - self.card_at >= DOUBLE;
         let stream = s.stream().cloned();
+        let others = s.others();
         let changed = stream.as_ref().map(|x| &x.source) != s.of.as_ref();
 
         // Under the list: a language's subtitles, to look at and add; beside the buttons, those
@@ -4002,7 +4013,7 @@ impl AddonsWindow {
             if !download {
                 self.played();
             }
-            return Outcome::Done(act_on(stream, full, subtitles, download));
+            return Outcome::Done(act_on(stream, full, subtitles, download, others));
         }
         Outcome::Open
     }
@@ -4730,13 +4741,20 @@ fn draw_actor(
 }
 
 /// What Play, or Download, does with a stream.
-fn act_on(stream: Stream, title: String, subtitles: Vec<Subtitle>, download: bool) -> Act {
+fn act_on(
+    stream: Stream,
+    title: String,
+    subtitles: Vec<Subtitle>,
+    download: bool,
+    others: Vec<Stream>,
+) -> Act {
     match &stream.source {
         Source::Web(..) => Act::Stream(Box::new(Chosen {
             stream,
             title,
             subtitles,
             play: !download,
+            others,
         })),
         Source::Video(at) | Source::Torrent(at) if download => Act::Download(at.clone(), subtitles),
         Source::Video(at) | Source::Torrent(at) | Source::Page(at) => {
@@ -6559,7 +6577,13 @@ mod tests {
         for (name, download) in [("360p web", false), ("720p", true), ("720p", false)] {
             let list = &streams(&w).list;
             let x = list.iter().find(|x| x.name == name).unwrap().clone();
-            let given = match act_on(x, "Film".into(), streams(&w).chosen.clone(), download) {
+            let given = match act_on(
+                x,
+                "Film".into(),
+                streams(&w).chosen.clone(),
+                download,
+                vec![],
+            ) {
                 Act::Stream(c) => c.subtitles,
                 Act::Download(_, s) | Act::Play(_, s) => s,
             };

@@ -1143,6 +1143,8 @@
 #. text in the Options window
 #. Options → DNS settings: the test's answer; {ms} milliseconds, {ip} the address found
 	Answered in {ms} ms: {ip}	Answered in {ms} ms: {ip}
+#. text in addonnet.rs
+	answered {status}	answered {status}
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Antarctica	Antarctica
@@ -1513,6 +1515,9 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Cameroon	Cameroon
+#. text in addonnet.rs
+#. Addons: after a server's name
+	can't be reached	can't be reached
 #. text in settingsio.rs
 #. Import settings: a setting whose new value this version can't read; the setting stays as it is
 	Can't be read here: left as it is	Can't be read here: left as it is
@@ -8504,6 +8509,9 @@
 #. text in a dialog box
 #. button: download only the video the pasted link opens, not its playlist
 	This video	This video
+#. message or event log entry in the main window
+#. Addons: Play on a stream whose server refuses it, and so do the others listed; {why} = what the server answered
+	This video can't be played: {why}. Choose another stream, or one of another addon.	This video can't be played: {why}. Choose another stream, or one of another addon.
 #. text in videophone.rs
 #. the phone's Download video page: why Subtitles can't be chosen: the video has none
 	This video has no subtitles	This video has no subtitles

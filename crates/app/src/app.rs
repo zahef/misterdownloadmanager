@@ -928,23 +928,6 @@ async fn search_page_text(url: url::Url) -> Result<String, String> {
     }
 }
 
-/// A picture an address gives, fetched through MDM's own network settings and made small.
-async fn small_picture(url: &str) -> Result<egui::ColorImage, String> {
-    let net = crate::settings::own_net();
-    let bytes = mdm_tools::cover::fetch(&[url.to_owned()], &net).await?;
-    tokio::task::spawn_blocking(move || {
-        let img = image::load_from_memory(&bytes).map_err(|e| e.to_string())?;
-        let small = img.thumbnail(300, 450).to_rgba8();
-        let size = [small.width() as usize, small.height() as usize];
-        Ok(egui::ColorImage::from_rgba_unmultiplied(
-            size,
-            small.as_raw(),
-        ))
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
 /// Addons → Download on a stream, as the browser's button over that video would ask it: a plain
 /// file goes as any file does, a stream in pieces (or one whose address doesn't say) through
 /// Download video.
@@ -13158,7 +13141,7 @@ impl App {
         let out = self.search_events.clone();
         let ctx = self.ui_ctx.clone();
         self.rt.spawn(async move {
-            let res = small_picture(&url).await;
+            let res = crate::pictures::small(&url).await;
             out.lock().unwrap().push(SearchEvent::Cover(url, res));
             ctx.request_repaint();
         });
@@ -13171,11 +13154,8 @@ impl App {
         let (out, ctx) = (self.addon_events.clone(), self.ui_ctx.clone());
         self.rt.spawn(async move {
             let ev = if let Want::Picture = ask.want {
-                // A Board scrolled fast wants hundreds: a few at a time.
-                static FEW: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(12);
-                let _one = FEW.acquire().await;
                 let url = ask.address();
-                let res = small_picture(&url).await;
+                let res = crate::pictures::small(&url).await;
                 AddonEvent::Picture(url, res)
             } else {
                 // It may read a video here for its hash, from a disk slow to answer.
@@ -13252,9 +13232,19 @@ impl App {
         }
     }
 
-    /// Addons → Play on a stream: a player here opens its address, with the subtitles chosen.
-    fn play_stream(&self, c: crate::addonsdlg::Chosen) {
+    /// Addons → Play on a stream: a player here opens its address, with the subtitles chosen; or
+    /// that of the next one listed, when its server refuses it.
+    fn play_stream(&self, mut c: crate::addonsdlg::Chosen) {
         self.rt.spawn(async move {
+            if let Err(e) = crate::addonnet::playable(&mut c).await {
+                // i18n: Addons: Play on a stream whose server refuses it, and so do the others listed; {why} = what the server answered
+                let said = crate::i18n::t(
+                    "This video can't be played: {why}. Choose another stream, or one of another addon.",
+                );
+                let said = crate::i18n::fmt(said, &[("why", &e)]);
+                crate::dialogs::tell(crate::i18n::mark("Addons"), said);
+                return;
+            }
             let Some((play, failed)) = to_play(c).await else {
                 return;
             };
@@ -36158,6 +36148,7 @@ mod torrent_save_file_tests {
                     })
                     .into(),
                 play: false,
+                others: Vec::new(),
             }
         };
         let rt = &runtime();
