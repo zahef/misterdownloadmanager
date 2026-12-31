@@ -93,6 +93,9 @@ pub struct Addon {
     /// Private/configured addon: its address is sealed on disk and masked in the UI and logs.
     #[serde(default)]
     pub private: bool,
+    /// What it has is for adults: it says so, or its types do.
+    #[serde(default)]
+    pub adult: bool,
 }
 
 impl std::fmt::Debug for Addon {
@@ -567,6 +570,7 @@ pub fn read(base: &str, body: &str) -> Result<Addon, String> {
         prefixes: strings(list(&v, "idPrefixes")),
         off: false,
         private: looks_private(base),
+        adult: is_adult(&v),
     };
     if addon.name.is_empty() {
         // i18n: Addons: the address given answers, but not as an addon
@@ -583,6 +587,13 @@ pub fn read(base: &str, body: &str) -> Result<Addon, String> {
         .to_owned());
     }
     Ok(addon)
+}
+
+fn is_adult(manifest: &Value) -> bool {
+    let hint = manifest.pointer("/behaviorHints/adult") == Some(&Value::Bool(true));
+    let types = strings(list(manifest, "types"));
+    let named = |t: &String| matches!(t.as_str(), "porn" | "hentai" | "adult" | "xxx");
+    hint || types.iter().any(named)
 }
 
 fn strings(a: &[Value]) -> Vec<String> {
@@ -922,6 +933,31 @@ pub fn photo_found(body: &str, name: &str) -> Option<String> {
     let theirs = |p: &&Value| acts(p) && titled(p) == name;
     let mut theirs = pages.into_iter().filter(theirs);
     theirs.find_map(|p| web(text(p.get("thumbnail")?, "source")))
+}
+
+/// Where ThePornDB is searched for performers: it answers those who have a key of their own.
+pub const PERFORMERS: &str = "https://api.theporndb.net/performers?q=";
+
+pub fn performer_url(name: &str) -> String {
+    format!("{PERFORMERS}{}", enc(name.trim()))
+}
+
+/// The photo in an answer to [`performer_url`]: of the first of that very name, or known by it.
+pub fn performer_photo(body: &str, name: &str) -> Option<String> {
+    let v = json(body).ok()?;
+    let name = plain(name);
+    let photo = |p: &Value| {
+        let poster = || web(text(list(p, "posters").first()?, "url"));
+        first_web(p, &["face", "image", "thumbnail"]).or_else(poster)
+    };
+    let named = |p: &&Value| plain(&text(p, "name")) == name;
+    let known = |p: &&Value| {
+        let also = strings(list(p, "aliases"));
+        also.iter().any(|a| plain(a) == name)
+    };
+    let all = list(&v, "data");
+    let mut theirs = all.iter().filter(named).chain(all.iter().filter(known));
+    theirs.find_map(photo)
 }
 
 /// Whether a page of Wikipedia is of someone who acts.
@@ -1754,6 +1790,17 @@ fn keep(name: &str, what: &impl Serialize) {
 
 const WATCHED_FILE: &str = "addons-watched.json";
 const ROWS_FILE: &str = "addons-board.json";
+
+/// The user's key of ThePornDB, sealed as a private addon's address is.
+const KEY_FILE: &str = "addons-performers-key.json";
+
+pub fn load_key() -> String {
+    crate::settings::sealed::open(&kept::<String>(KEY_FILE))
+}
+
+pub fn save_key(key: &str) {
+    keep(KEY_FILE, &crate::settings::sealed::seal(key));
+}
 
 pub fn load_watched() -> Vec<Watched> {
     kept(WATCHED_FILE)
@@ -2645,5 +2692,31 @@ mod tests {
         }
         assert_eq!(mal_id("mal:52991:1"), Some(52991));
         assert_eq!(mal_id("kitsu:1"), None);
+    }
+
+    #[test]
+    fn a_performer_s_photo_is_of_that_very_name() {
+        let body = r#"{"data":[{"name":"Ann Leeson","image":"https://p.example/x.jpg"},
+            {"name":"Other","aliases":["ann lee"],"image":"https://p.example/b.jpg"},
+            {"name":"Ann Lee","face":null,"image":"https://p.example/a.jpg"},
+            {"name":"C","posters":[{"url":"https://p.example/c.jpg"}]}]}"#;
+        let of = |name| performer_photo(body, name);
+        assert_eq!(of("ann  lee").as_deref(), Some("https://p.example/a.jpg"));
+        assert_eq!(of("Other").as_deref(), Some("https://p.example/b.jpg"));
+        assert_eq!(of("C").as_deref(), Some("https://p.example/c.jpg"));
+        assert_eq!(of("Ann"), None);
+        assert_eq!(performer_photo("no", "Ann"), None);
+        assert!(performer_url("A & B").ends_with("?q=A%20%26%20B"));
+    }
+
+    #[test]
+    fn an_addon_for_adults_is_known() {
+        let is = |more: &str| {
+            let m = format!(r#"{{"name":"A","resources":["stream"],{more}}}"#);
+            read("https://a.example", &m).unwrap().adult
+        };
+        assert!(is(r#""behaviorHints":{"adult":true}"#));
+        assert!(is(r#""types":["porn"]"#));
+        assert!(!is(r#""types":["movie"],"behaviorHints":{"adult":false}"#));
     }
 }

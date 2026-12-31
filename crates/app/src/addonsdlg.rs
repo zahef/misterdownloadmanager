@@ -42,7 +42,7 @@ pub struct Chosen {
 
 /// What an answer is for. The first number is the view's it was asked by: an answer that comes
 /// after the user moved on is dropped. The second is the addon's place in the list.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Want {
     /// An addon's page on a list of addons.
     Page,
@@ -69,6 +69,10 @@ pub enum Want {
     /// Where a photo of the actor of this name is, or the poster of the title of this number: at
     /// IMDb, or (an actor's) by a search of Wikipedia, which refuses many requests at once.
     Photo(String, bool),
+    /// The same of who an addon for adults names, at ThePornDB, asked first with the user's key.
+    Performer(String),
+    /// Whether ThePornDB takes the key just given.
+    Key,
     /// Everyone who is in the title of this number.
     Cast(String),
     /// Which anime MyAnimeList knows the open entry as, its page, and its voices there.
@@ -859,6 +863,11 @@ pub struct AddonsWindow {
     /// The photos of actors no addon gave one of, by name, and the posters of titles that have none
     /// that can be had, by number: each is looked for once.
     photos: HashMap<String, Option<String>>,
+    /// Who the addons for adults named: only they are looked for at ThePornDB.
+    performers: HashSet<String>,
+    /// The user's key of ThePornDB, and what is typed in its box.
+    key: String,
+    key_typed: String,
     /// When one of those looked for had no answer.
     unanswered: Option<Instant>,
     /// Where the menu of the chosen entry is open.
@@ -999,6 +1008,7 @@ fn full_title(e: &Entry, v: &Video) -> String {
 impl AddonsWindow {
     pub fn new() -> Self {
         let addons = addons::load();
+        let key = addons::load_key();
         let refresh = addons.iter().map(|a| Ask {
             want: Want::Refresh(a.url.clone()),
             url: addons::manifest_url(&a.url),
@@ -1021,6 +1031,9 @@ impl AddonsWindow {
             note: String::new(),
             pictures: HashMap::new(),
             photos: HashMap::new(),
+            performers: HashSet::new(),
+            key_typed: key.clone(),
+            key,
             unanswered: None,
             menu: None,
             size: [W, H],
@@ -2303,6 +2316,29 @@ impl AddonsWindow {
     /// An answer the app fetched, or why it couldn't.
     pub fn came(&mut self, want: Want, res: Result<Vec<u8>, String>) {
         let (turn, from) = match &want {
+            Want::Performer(name) => {
+                let at = res.ok().and_then(|b| {
+                    let said = String::from_utf8_lossy(&b);
+                    addons::performer_photo(&said, name)
+                });
+                match at {
+                    Some(at) => _ = self.photos.insert(name.clone(), Some(at)),
+                    None => self.asks.push(imdb_ask(name)),
+                }
+                return;
+            }
+            Want::Key => {
+                self.note = match res {
+                    // i18n: Addons: ThePornDB (a site) accepted the user's key
+                    Ok(_) => t("ThePornDB takes this key.").to_owned(),
+                    // i18n: Addons: ThePornDB (a site) didn't accept the user's key, or didn't answer
+                    Err(e) => crate::i18n::fmt(
+                        t("This key can't be used. ThePornDB: {why}"),
+                        &[("why", &e)],
+                    ),
+                };
+                return;
+            }
             Want::Photo(name, searched) => {
                 if res.is_err() {
                     self.unanswered.get_or_insert_with(Instant::now);
@@ -2425,6 +2461,8 @@ impl AddonsWindow {
         match want {
             Want::Picture
             | Want::Photo(..)
+            | Want::Performer(_)
+            | Want::Key
             | Want::Cast(_)
             | Want::Refresh(_)
             | Want::About(_)
@@ -2469,10 +2507,16 @@ impl AddonsWindow {
                 let Some((url, name)) = source(&self.addons, n) else {
                     return Ok(());
                 };
+                let adult = self.addons.get(n).is_some_and(|a| a.adult);
                 if let View::Browse(b) = &mut self.view
                     && let Some(i) = &mut b.info
                 {
                     let got = addons::meta(said, url, name, &i.entry)?;
+                    // One of a film's number is an ordinary film, whoever else lists it.
+                    if adult && !addons::is_imdb(&i.entry.id) {
+                        let named = got.cast.iter().map(|c| c.name.clone());
+                        self.performers.extend(named);
+                    }
                     let more = addons::entry_of(said)?;
                     i.add(&more, got);
                     let id = i.entry.id.clone();
@@ -2727,6 +2771,49 @@ impl AddonsWindow {
         }
     }
 
+    /// Under the list, with an addon for adults in it: the key their performers' photos need.
+    fn show_key(&mut self, ui: &mut Ui, o: Pos2) {
+        let [w, h] = self.size;
+        let y = h - 98.0;
+        let rc = r(o, 130.0, y, 260.0, 22.0);
+        // i18n: Addons: the label of the box for the user's own key of the site ThePornDB
+        label(ui, o, rc, "ThePornDB key:");
+        let edit = winui::edit(ui, rc, &mut self.key_typed, true, true);
+        let typed = self.key_typed.trim().to_owned();
+        let changed = typed != self.key;
+        let kind = if changed {
+            ButtonKind::Normal
+        } else {
+            ButtonKind::Disabled
+        };
+        let save = winui::button(ui, r(o, 398.0, y, 70.0, 22.0), "Save", kind, false, None);
+        let enter = edit.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let said = winui::ellipsize(
+            ui.painter(),
+            &winui::tahoma(),
+            // i18n: Addons: beside the box for the user's own key of the site ThePornDB
+            t("For photos of adult addons' actors"),
+            w - 490.0,
+        );
+        let muted = crate::theme::colors().muted;
+        winui::text(ui.painter(), o.x + 478.0, o.y + y + 12.0, &said, muted);
+        if changed && (save.clicked() || enter) {
+            addons::save_key(&typed);
+            self.key = typed;
+            self.note.clear();
+            // Those not found without it are looked for again.
+            self.photos.retain(|_, at| at.is_some());
+            if !self.key.is_empty() {
+                self.asks.push(Ask {
+                    want: Want::Key,
+                    url: addons::performer_url("a"),
+                    keep: None,
+                    file: None,
+                });
+            }
+        }
+    }
+
     fn show_list(&mut self, ui: &mut Ui, o: Pos2) -> Outcome<Act> {
         let colors = *crate::theme::colors();
         let [w, h] = self.size;
@@ -2770,8 +2857,13 @@ impl AddonsWindow {
         if (add || enter) && !self.link.trim().is_empty() {
             self.add_typed();
         }
-        let area = r(o, 12.0, 66.0, w - 24.0, h - 140.0);
         let offering = !self.offered.is_empty();
+        let keyed = !offering && self.addons.iter().any(|a| a.adult && !a.off);
+        let low = if keyed { 30.0 } else { 0.0 };
+        let area = r(o, 12.0, 66.0, w - 24.0, h - 140.0 - low);
+        if keyed {
+            self.show_key(ui, o);
+        }
         let shown = if offering {
             &self.offered
         } else {
@@ -3665,6 +3757,7 @@ impl AddonsWindow {
         };
         let (pictures, asks) = (&mut self.pictures, &mut self.asks);
         let photos = &mut self.photos;
+        let performers = (!self.key.is_empty()).then_some(&self.performers);
         // Seven in the least window.
         let row_h = (H - 120.0) / 7.0;
         list_in(
@@ -3678,7 +3771,10 @@ impl AddonsWindow {
             |p, n, row, (ink, _)| {
                 let c = &m.cast[n];
                 let own = c.photo.clone().filter(|url| hoped(pictures, asks, url));
-                let url = own.or_else(|| photo(photos, asks, &c.name));
+                let url = own.or_else(|| {
+                    let performer = performers.is_some_and(|all| all.contains(&c.name));
+                    photo(photos, asks, &c.name, performer)
+                });
                 let tex = url.and_then(|url| picture(p.ctx(), pictures, asks, &url));
                 draw_actor(p, &c.name, row, ink, tex);
             },
@@ -4230,7 +4326,7 @@ fn poster(
     let _ = all.find(|url| hoped(pictures, asks, url));
     poster_at(pictures, photos, e).or_else(|| {
         let known = addons::is_imdb(&e.id);
-        known.then(|| photo(photos, asks, &e.id)).flatten()
+        known.then(|| photo(photos, asks, &e.id, false)).flatten()
     })
 }
 
@@ -4683,18 +4779,32 @@ fn photo(
     photos: &mut HashMap<String, Option<String>>,
     asks: &mut Vec<Ask>,
     name: &str,
+    performer: bool,
 ) -> Option<String> {
     if let Some(at) = photos.get(name) {
         return at.clone();
     }
     photos.insert(name.to_owned(), None);
-    asks.push(Ask {
+    asks.push(if performer {
+        Ask {
+            want: Want::Performer(name.to_owned()),
+            url: addons::performer_url(name),
+            keep: Some(addonnet::META),
+            file: None,
+        }
+    } else {
+        imdb_ask(name)
+    });
+    None
+}
+
+fn imdb_ask(name: &str) -> Ask {
+    Ask {
         want: Want::Photo(name.to_owned(), false),
         url: addons::imdb_url(name),
         keep: Some(addonnet::META),
         file: None,
-    });
-    None
+    }
 }
 
 /// "AL" of "Ann van Lee".
@@ -6819,5 +6929,64 @@ mod tests {
                 Act::Download(..) => panic!("{name} is downloaded, not played"),
             }
         }
+    }
+
+    /// Only who an addon for adults names, of a title that isn't a film's, is looked for at
+    /// ThePornDB, and only with a key; who isn't there is looked for as the others are.
+    #[test]
+    fn performers_are_looked_for_with_a_key() {
+        let asked = |key: &str, adult: bool, id: &str| {
+            let mut w = empty();
+            let m = format!(
+                r#"{{"name":"A","resources":["meta"],"types":["movie"],"behaviorHints":{{"adult":{adult}}}}}"#
+            );
+            w.addons = vec![addons::read("https://a.example", &m).unwrap()];
+            w.key = key.into();
+            w.view = View::Browse(Box::new(Browse {
+                info: Some(Info {
+                    entry: Entry {
+                        id: id.into(),
+                        kind: "movie".into(),
+                        ..Entry::default()
+                    },
+                    meta: None,
+                    place: Place::default(),
+                }),
+                ..Browse::default()
+            }));
+            w.waiting = 1;
+            w.came(
+                Want::Info(w.turn, 0),
+                Ok(br#"{"meta":{"name":"N","cast":["Ann Lee"]}}"#.to_vec()),
+            );
+            w.asks.clear();
+            let ctx = egui::Context::default();
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let _ = w.show_info(ui, Pos2::ZERO);
+            });
+            out.textures_delta.clear();
+            w
+        };
+        let first = |w: &AddonsWindow| {
+            let mut all = w.asks.iter().map(|a| &a.want);
+            all.find(|w| matches!(w, Want::Photo(..) | Want::Performer(_)))
+                .cloned()
+        };
+        let imdb = Some(Want::Photo("Ann Lee".into(), false));
+        assert_eq!(first(&asked("", true, "x1")), imdb);
+        assert_eq!(first(&asked("k", false, "x1")), imdb);
+        assert_eq!(first(&asked("k", true, "tt0111161")), imdb);
+        let mut w = asked("k", true, "x1");
+        let performer = Want::Performer("Ann Lee".into());
+        assert_eq!(first(&w), Some(performer.clone()));
+        w.asks.clear();
+        w.came(performer.clone(), Ok(br#"{"data":[]}"#.to_vec()));
+        assert_eq!(first(&w), imdb);
+        let body = br#"{"data":[{"name":"Ann Lee","face":"https://p.example/a.jpg"}]}"#;
+        w.came(performer, Ok(body.to_vec()));
+        assert_eq!(
+            w.photos["Ann Lee"].as_deref(),
+            Some("https://p.example/a.jpg")
+        );
     }
 }

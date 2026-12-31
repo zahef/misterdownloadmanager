@@ -242,7 +242,32 @@ async fn get_with(
     res
 }
 
+/// [`ask`] of ThePornDB, with the user's key: it goes to no other server.
+async fn ask_performers(url: &str, wait: Duration) -> Result<Vec<u8>, String> {
+    let key = format!("Bearer {}", crate::addons::load_key());
+    let mut key = mdm_engine::header_value(&key).map_err(|e| e.to_string())?;
+    key.set_sensitive(true);
+    let ask = crate::pictures::client(url)?
+        .get(url)
+        .header("Authorization", key)
+        .header("Accept", "application/json");
+    let got = async { ask.send().await?.error_for_status()?.bytes().await };
+    match tokio::time::timeout(wait, got).await {
+        Ok(got) => got.map(|b| b.to_vec()).map_err(|e| match e.status() {
+            Some(status) => crate::i18n::fmt(
+                crate::i18n::t("answered {status}"),
+                &[("status", &status.to_string())],
+            ),
+            None => e.without_url().to_string(),
+        }),
+        Err(_) => Err(crate::i18n::t("no answer in time").to_owned()),
+    }
+}
+
 async fn ask(url: &str, wait: Duration) -> Result<Vec<u8>, String> {
+    if url.starts_with(crate::addons::PERFORMERS) {
+        return ask_performers(url, wait).await;
+    }
     let parsed = url::Url::parse(url).map_err(|_| "invalid addon URL".to_owned())?;
     let mut opts = crate::settings::own_net();
     // Someone waits: a server that errs is asked once more, not until the time is up.

@@ -959,6 +959,8 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Algeria	Algeria
+#. item in the Categories tree in addons.rs
+	aliases	aliases
 #. text in addonsdlg.rs; text in phone.rs; text in remote.rs
 #. Addons: films, series and everything else, not one type
 #. remote control page (on a phone): tab: every download
@@ -2179,6 +2181,8 @@
 	Dark	Dark
 #. text in settingsnames.rs
 	Dark Mode support	Dark Mode support
+#. item in the Categories tree in addons.rs
+	data	data
 #. text in statswin.rs
 #. Statistics window, Summary: the data in the downloads finished in the period
 	Data downloaded:	Data downloaded:
@@ -3144,6 +3148,9 @@
 #. text in the Batch download window
 #. {address} = an example web address with a * in the file name
 	For example:  {address}	For example:  {address}
+#. text in addonsdlg.rs
+#. Addons: beside the box for the user's own key of the site ThePornDB
+	For photos of adult addons' actors	For photos of adult addons' actors
 #. text in the Options window
 #. Options → Regional → Videos' sound: a note under the language list
 	For videos whose sound comes in several languages (dubbed ones), and playlists. A video without it keeps its original sound.	For videos whose sound comes in several languages (dubbed ones), and playlists. A video without it keeps its original sound.
@@ -4930,7 +4937,7 @@
 	No addons yet. Paste an addon's link above and press Add.	No addons yet. Paste an addon's link above and press Add.
 #. text in a dialog box
 	No addresses yet	No addresses yet
-#. text in torrent downloads
+#. text in addonnet.rs; text in torrent downloads
 #. a web service (an addon's server) was given up: it took too long
 	no answer in time	no answer in time
 #. text in the Options window
@@ -5877,6 +5884,8 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Portugal	Portugal
+#. item in the Categories tree in addons.rs
+	posters	posters
 #. text in the Add torrent window
 #. Torrent settings → Encryption: encrypt connections to peers, but connect to peers without encryption too
 	Prefer encrypted connections	Prefer encrypted connections
@@ -6401,7 +6410,7 @@
 #. text in countries.rs
 #. a country's name (where a download's server is)
 	Saudi Arabia	Saudi Arabia
-#. text in categories.rs; text in phoneoptions.rs; text in a download's Properties window; button in searchdlg.rs; text in the Add torrent window
+#. button in addonsdlg.rs; text in categories.rs; text in phoneoptions.rs; text in a download's Properties window; button in searchdlg.rs; text in the Add torrent window
 #. verb: a phone's form's main button: keep what was typed
 #. torrent search, adding a source: saves it
 	Save	Save
@@ -8213,6 +8222,12 @@
 #. text in netcheck.rs
 #. the network notice's last line (#2545): the downloads that failed can be resumed once the cause is fixed
 	Then resume the downloads that failed.	Then resume the downloads that failed.
+#. text in addonsdlg.rs
+#. Addons: the label of the box for the user's own key of the site ThePornDB
+	ThePornDB key:	ThePornDB key:
+#. text in addonsdlg.rs
+#. Addons: ThePornDB (a site) accepted the user's key
+	ThePornDB takes this key.	ThePornDB takes this key.
 #. text in addons.rs
 #. Addons: a hundred subtitles of that name are beside the video already
 	There are too many subtitles beside that video already.	There are too many subtitles beside that video already.
@@ -8399,6 +8414,8 @@
 #. text in settingsio.rs
 #. Options → Export / Import settings: what was pasted or picked is something else than settings copied or exported from Mister Download Manager
 	This isn't Mister Download Manager settings. Copy them with Copy as text, or save them with Export to a file, in the other MDM.	This isn't Mister Download Manager settings. Copy them with Copy as text, or save them with Export to a file, in the other MDM.
+#. text in addonsdlg.rs
+	This key can't be used. ThePornDB: {why}	This key can't be used. ThePornDB: {why}
 #. text in a dialog box
 #. asked when a pasted YouTube link names a video and the playlist it was opened from: download the one video or every video of the playlist
 	This link opens a video in a playlist. Download only this video, or every video of the playlist?	This link opens a video in a playlist. Download only this video, or every video of the playlist?
