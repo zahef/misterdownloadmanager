@@ -1364,7 +1364,17 @@ impl AddonsWindow {
         for row in &mut rows {
             row.hidden = self.laid.hidden.contains(&row.name());
         }
-        rows.sort_by_key(|row| self.laid.place(&row.name()));
+        // As the user put them; else the anime first, what airs now leading and the best of all
+        // time last of them.
+        rows.sort_by_key(|row| {
+            let of = match row.catalog.id.as_str() {
+                "Top Airing" if row.url.is_empty() => 0,
+                "Top Anime" if row.url.is_empty() => 2,
+                _ if row.catalog.kind == "anime" => 1,
+                _ => 3,
+            };
+            (self.laid.place(&row.name()), of)
+        });
         self.board.rows = rows;
     }
 
@@ -4825,6 +4835,9 @@ mod tests {
             );
             let a = addons::read(&format!("https://g{n}.example"), &m).unwrap();
             w.addons.push(a);
+            // Put before the anime by the user.
+            let rows = ["new", "top"].map(|id| format!("G{n}|movie|{id}"));
+            w.laid.order.extend(rows);
         }
         w
     }
@@ -5612,7 +5625,7 @@ mod tests {
         let titles: Vec<&str> = w.board.rows.iter().map(|x| x.title.as_str()).collect();
         assert_eq!(
             titles[..3],
-            ["New - Movie", "Top - Movie", "Top Anime - Anime"]
+            ["New - Movie", "Top - Movie", "Top Airing - Anime"]
         );
         assert_eq!(titles.len(), 2 + 10);
         let ctx = egui::Context::default();
@@ -5633,6 +5646,18 @@ mod tests {
         w.addons[1].off = false;
         w.open_board();
         assert_eq!((w.board.rows.len(), w.board.rows[1].entries.len()), (14, 2));
+    }
+
+    /// Not moved by the user, the anime come before the addons' rows: what airs now first, the
+    /// best of all time last of them.
+    #[test]
+    fn the_anime_lead_the_board() {
+        let mut w = with_genres(&[r#"["War"]"#]);
+        w.laid.order.clear();
+        w.open_board();
+        let ids: Vec<&str> = w.board.rows.iter().map(|x| x.catalog.id.as_str()).collect();
+        assert_eq!(ids[..2], ["Top Airing", "Upcoming"]);
+        assert_eq!(ids[9..], ["Top Anime", "new", "top"]);
     }
 
     /// A row that failed is asked for again only when the user says so.
@@ -5804,7 +5829,7 @@ mod tests {
             let on = w.board.rows.iter().filter(|x| x.on(""));
             on.map(|x| x.title.clone()).take(3).collect()
         };
-        assert_eq!(on(&w), ["New - Movie", "Top - Movie", "Top Anime - Anime"]);
+        assert_eq!(on(&w), ["New - Movie", "Top - Movie", "Top Airing - Anime"]);
         let ctx = egui::Context::default();
         board_drawn(&ctx, &mut w, vec![]);
         // The second row's: a right click on its heading.
@@ -5835,7 +5860,7 @@ mod tests {
         assert_eq!(on(&w)[..2], ["New - Movie", "Top - Movie"]);
         w.arrange(&name, Arrange::Hide, "");
         w.open_board();
-        assert_eq!(on(&w)[..2], ["New - Movie", "Top Anime - Anime"]);
+        assert_eq!(on(&w)[..2], ["New - Movie", "Top Airing - Anime"]);
         w.asks.clear();
         for _ in 0..3 {
             board_drawn(&ctx, &mut w, vec![]);

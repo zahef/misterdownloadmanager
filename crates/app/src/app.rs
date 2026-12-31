@@ -36096,7 +36096,9 @@ mod torrent_save_file_tests {
         let _ = super::tracker_remove_tests::data_dir();
         let ctx = egui::Context::default();
         ctx.set_embed_viewports(false);
-        let mut app = app();
+        let dir = tempfile::tempdir().unwrap();
+        let rt = runtime();
+        let mut app = test_app(&rt, Settings::default(), &dir);
         app.addons_dlg = Some(crate::addonsdlg::AddonsWindow::new());
         app.search_dlg = Some(crate::searchdlg::SearchWindow::new(Vec::new()));
         for (cmd, id) in [
