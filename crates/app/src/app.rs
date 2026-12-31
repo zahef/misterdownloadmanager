@@ -979,8 +979,8 @@ async fn to_play(c: crate::addonsdlg::Chosen) -> Option<(crate::player::Play, Ve
     };
     // Asked at once: they hold up the film no longer than the slowest does.
     let fetch = |s: &crate::addons::Subtitle| {
-        let url = s.url.clone();
-        tokio::spawn(async move { crate::addonnet::get(&url, None).await })
+        let s = s.clone();
+        tokio::spawn(async move { crate::addonnet::subtitle(&s).await })
     };
     let asked: Vec<_> = c.subtitles.iter().map(fetch).collect();
     let mut all = Vec::new();
@@ -2917,6 +2917,8 @@ pub struct App {
     /// ([`Self::fetch_subtitles`]).
     /// shortcut: forgotten when MDM closes first, if someone misses one after a restart.
     film_subs: HashMap<String, Vec<crate::addons::Subtitle>>,
+    /// The downloads whose subtitles are on their way, once for each: a film opens after them.
+    subs_due: Vec<u64>,
     /// What Preview made for downloads taken off the list (`Item::preview_made`), still to
     /// remove: a player holds it open (Windows), so it is tried again every few seconds. Kept
     /// on the disk too ([`save_preview_leftovers`]): what MDM closed on goes at the next start.
@@ -4192,6 +4194,7 @@ impl App {
             preview_order: Vec::new(),
             films: Vec::new(),
             film_subs: HashMap::new(),
+            subs_due: Vec::new(),
             preview_leftovers: load_preview_leftovers(),
             preview_sweep_at: Instant::now(),
             started_with: HashMap::new(),
@@ -13283,6 +13286,7 @@ impl App {
                     url: s.url,
                     lang: s.lang.unwrap_or_default(),
                     name: s.name.unwrap_or_default(),
+                    ..Default::default()
                 };
                 due.push((i.id, i.dest.clone(), sub));
             }
@@ -13305,9 +13309,10 @@ impl App {
         });
         for (id, file, sub) in due {
             self.dirty = true;
+            self.subs_due.push(id);
             let (out, ctx) = (self.addon_events.clone(), self.ui_ctx.clone());
             self.rt.spawn(async move {
-                let res = match crate::addonnet::get(&sub.url, None).await {
+                let res = match crate::addonnet::subtitle(&sub).await {
                     Ok(body) => tokio::task::spawn_blocking(move || {
                         crate::addons::save_subtitle(&file, &sub, &body)
                     })
@@ -13323,6 +13328,9 @@ impl App {
 
     /// Its line in the download's log; one that failed is also said by Download complete.
     fn subtitle_saved(&mut self, id: u64, res: Result<PathBuf, String>) {
+        if let Some(n) = self.subs_due.iter().position(|d| *d == id) {
+            self.subs_due.remove(n);
+        }
         let Some(item) = self.item(id) else { return };
         match res {
             Ok(to) => {
@@ -13338,7 +13346,12 @@ impl App {
                 let said = crate::i18n::t("Its subtitle couldn't be saved: {why}");
                 let said = crate::i18n::fmt(said, &[("why", &e)]);
                 item.note(said.clone());
-                item.notices.push(said);
+                if item.status == Status::Complete {
+                    item.notices.push(said);
+                } else {
+                    // A film opens before it is complete: it is said now.
+                    crate::dialogs::tell(crate::i18n::mark("Addons"), said);
+                }
             }
         }
         self.dirty = true;
@@ -13409,23 +13422,25 @@ impl App {
                 continue;
             };
             let done = i.status == Status::Complete;
-            let mut there = 0.0;
+            // A player takes the subtitles beside a film only as it opens it.
+            let waits = self.film_subs.contains_key(&hash) || self.subs_due.contains(&i.id);
+            let mut there = if done { 1.0 } else { 0.0 };
             if done || i.downloaded > 0 {
                 let Some(file) = i.torrent.as_ref().and_then(crate::torrents::preview_file) else {
                     continue;
                 };
-                if done {
+                if done && !waits {
                     dialogs::preview_torrent(file);
                     continue;
                 }
-                if let Some(model::Job::Torrent(run)) = i.live.as_ref().map(|l| &*l.dl) {
+                if !done && let Some(model::Job::Torrent(run)) = i.live.as_ref().map(|l| &*l.dl) {
                     there = run.opening(&file);
                 }
             }
-            if there >= 1.0 {
+            if there >= 1.0 && !waits {
                 let id = i.id;
                 self.run(Cmd::Preview, Some(id), ctx);
-            } else if i.live.is_some() {
+            } else if i.live.is_some() || (done && waits) {
                 let percent = ((there * 100.0) as u32).to_string();
                 said.push((
                     hash.clone(),
@@ -36097,7 +36112,7 @@ mod torrent_save_file_tests {
                     .map(|lang| crate::addons::Subtitle {
                         url: at.clone(),
                         lang: lang.into(),
-                        name: String::new(),
+                        ..Default::default()
                     })
                     .into(),
                 play: false,
@@ -36167,7 +36182,7 @@ mod torrent_save_file_tests {
         let sub = |url: &str| crate::addons::Subtitle {
             url: url.into(),
             lang: "eng".into(),
-            name: String::new(),
+            ..Default::default()
         };
         let all = [
             "http://127.0.0.1:9/a",
@@ -38091,23 +38106,33 @@ mod tracker_remove_tests {
         spec.hash = FILM.into();
         let film = crate::torrents::preview_file(spec).expect("the film in its torrent");
         std::fs::create_dir_all(film.parent().unwrap()).unwrap();
-        let subs = ["ara", "eng"].map(|lang| crate::addons::Subtitle {
+        let mut subs = ["ara", "eng"].map(|lang| crate::addons::Subtitle {
             url: url.clone(),
             lang: lang.into(),
-            name: String::new(),
+            ..Default::default()
         });
+        // Its own server doesn't give it: the next of its language is taken.
+        subs[1].url = "http://127.0.0.1:9/none".into();
+        subs[1].others = vec!["http://127.0.0.1:9/two".into(), url.clone()];
         app.film_subs.insert(FILM.into(), subs.into());
         app.fetch_subtitles();
         assert_eq!(app.film_subs.len(), 1, "nothing of the film is here yet");
         app.items[0].downloaded = 1;
         app.fetch_subtitles();
         assert!(app.film_subs.is_empty());
+        assert_eq!(app.subs_due.len(), 2);
+        app.films.push(FILM.into());
+        app.items[0].status = Status::Complete;
+        app.poll_films(&egui::Context::default());
+        assert_eq!(app.films, [FILM], "opened before its subtitles are here");
         let until = Instant::now() + Duration::from_secs(20);
         while app.addon_events.lock().unwrap().len() < 2 && Instant::now() < until {
             std::thread::yield_now();
         }
         assert!(film.with_extension("ara.srt").is_file());
         assert!(film.with_extension("eng.srt").is_file());
+        app.addons_window(&egui::Context::default());
+        assert!(app.subs_due.is_empty());
     }
 
     /// Addons → Play, from the magnet to the player: the session, idle for long and with other

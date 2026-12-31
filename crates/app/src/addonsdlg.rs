@@ -3692,7 +3692,8 @@ impl AddonsWindow {
             _ => {}
         }
 
-        let subtitles = s.chosen.clone();
+        let with_others = |x| addons::with_others(x, &s.subs, &s.chosen);
+        let subtitles = s.chosen.iter().map(with_others).collect();
         let look_at = s.look.as_ref().filter(|(x, _)| Some(x) == shown.as_ref());
         let lines = look_at.map(|(_, lines)| lines.clone());
         let full = s.title.clone();
@@ -6144,6 +6145,7 @@ mod tests {
             url: format!("https://s.example/{n}"),
             lang: lang.into(),
             name: format!("s{n}"),
+            ..Subtitle::default()
         };
         let found = |all: &[Subtitle]| all.iter().map(|s| (s.clone(), "A".to_owned())).collect();
         let all = [sub(1, "eng"), sub(2, "eng"), sub(3, "ara"), sub(4, "fre")];

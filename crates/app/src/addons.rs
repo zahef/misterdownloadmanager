@@ -225,11 +225,13 @@ pub struct Meta {
     pub rating: String,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Subtitle {
     pub url: String,
     pub lang: String,
     pub name: String,
+    /// Where others of its language are, should its own server not give it ([`with_others`]).
+    pub others: Vec<String>,
 }
 
 /// What a link the user gave leads to.
@@ -1434,6 +1436,7 @@ pub fn subtitle_list(all: &[Value], base: &str) -> Vec<Subtitle> {
                 url: reachable(&text(s, "url"), base)?,
                 lang: text(s, "lang"),
                 name: named.unwrap_or_default(),
+                ..Subtitle::default()
             })
         })
         .collect()
@@ -1456,6 +1459,20 @@ pub fn ranked_subtitles(found: &mut Vec<(Subtitle, String)>, file: &str) {
         let alike = words(&s.name).intersection(&of_file).count();
         (language(&s.lang).to_owned(), std::cmp::Reverse(alike))
     });
+}
+
+/// `sub`, with where the others of its language in `all` are (best first, those on its own server
+/// last: one that refuses it likely refuses them too). Not those `chosen` themselves.
+/// shortcut: two chosen of one language that both fail get the same one, if anyone chooses so.
+pub fn with_others(sub: &Subtitle, all: &[(Subtitle, String)], chosen: &[Subtitle]) -> Subtitle {
+    let like = |s: &&Subtitle| language(&s.lang) == language(&sub.lang) && !chosen.contains(s);
+    let mut others: Vec<_> = all.iter().map(|(s, _)| s).filter(like).collect();
+    let own = crate::addonnet::host(&sub.url);
+    others.sort_by_key(|s| crate::addonnet::host(&s.url) == own);
+    Subtitle {
+        others: others.into_iter().map(|s| s.url.clone()).collect(),
+        ..sub.clone()
+    }
 }
 
 /// A subtitle language's name in English; its code when it isn't one of the common ones.
@@ -2325,9 +2342,24 @@ mod tests {
                 url: url.into(),
                 lang: lang.into(),
                 name: name.into(),
+                ..Subtitle::default()
             };
             (s, String::new())
         };
+        let on = |host: &str, lang: &str| sub(&format!("https://{host}/{lang}"), lang, "");
+        let found = [
+            on("a.example", "eng"),
+            on("a.example", "en"),
+            on("b.example", "ara"),
+        ];
+        let found = [
+            &found[..],
+            &[on("c.example", "eng"), on("d.example", "eng")],
+        ]
+        .concat();
+        let chosen = [found[0].0.clone(), found[4].0.clone()];
+        let others = with_others(&chosen[0], &found, &chosen).others;
+        assert_eq!(others, ["https://c.example/eng", "https://a.example/en"]);
         let mut all = vec![
             sub("1", "eng", "Film.2020.WEB"),
             sub("2", "eng", "Film.2020.BluRay-X"),
