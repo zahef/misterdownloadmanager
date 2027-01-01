@@ -2394,6 +2394,11 @@ impl AddonsWindow {
             // Without an answer, those the addons named are all there is.
             Want::Cast(id) => {
                 let all = res.and_then(|b| addons::cast_of(&String::from_utf8_lossy(&b)));
+                if let Ok(all) = &all
+                    && !addons::is_imdb(id)
+                {
+                    self.performers.extend(all.iter().map(|c| c.name.clone()));
+                }
                 if let (View::Browse(b), Ok(all)) = (&mut self.view, all)
                     && b.cast_came(id, all)
                 {
@@ -2480,8 +2485,16 @@ impl AddonsWindow {
         let View::Browse(b) = &self.view else { return };
         let Some(i) = &b.info else { return };
         let named = i.meta.as_ref().map_or(0, |m| m.cast.len());
+        let e = &i.entry;
+        // An addon for adults that names nobody: its titles often do.
+        let in_title = || {
+            let mut all = self.addons.iter();
+            let unnamed = named == 0 && !b.mal_asked;
+            let theirs = unnamed && all.any(|a| a.for_adults() && a.has("meta", &e.kind, &e.id));
+            theirs.then(|| addons::named_url(&e.name)).flatten()
+        };
         if named <= FEW_ACTORS
-            && let Some(url) = addons::cast_url(&i.entry.id)
+            && let Some(url) = addons::cast_url(&e.id).or_else(in_title)
         {
             self.asks.push(Ask {
                 want: Want::Cast(i.entry.id.clone()),
@@ -2544,7 +2557,7 @@ impl AddonsWindow {
                 let Some((url, name)) = source(&self.addons, n) else {
                     return Ok(());
                 };
-                let adult = self.addons.get(n).is_some_and(|a| a.adult);
+                let adult = self.addons.get(n).is_some_and(addons::Addon::for_adults);
                 if let View::Browse(b) = &mut self.view
                     && let Some(i) = &mut b.info
                 {
@@ -2895,7 +2908,7 @@ impl AddonsWindow {
             self.add_typed();
         }
         let offering = !self.offered.is_empty();
-        let keyed = !offering && self.addons.iter().any(|a| a.adult && !a.off);
+        let keyed = !offering && self.addons.iter().any(|a| a.for_adults() && !a.off);
         let low = if keyed { 30.0 } else { 0.0 };
         let area = r(o, 12.0, 66.0, w - 24.0, h - 140.0 - low);
         if keyed {
@@ -7092,5 +7105,47 @@ mod tests {
             assert_eq!(found, asked, "{id}");
             assert!(!w.ask_mal());
         }
+    }
+
+    /// Who a title of an addon for adults names is there when the addon says nobody.
+    #[test]
+    fn who_a_title_names_is_in_its_information() {
+        let asked = |addon: &str, answer: &str| {
+            let mut w = empty();
+            let m = format!(r#"{{"name":"{addon}","resources":["meta"],"types":["movie"]}}"#);
+            w.addons = vec![addons::read("https://a.example", &m).unwrap()];
+            w.view = View::Browse(Box::new(Browse {
+                info: Some(Info {
+                    entry: Entry {
+                        id: "x1".into(),
+                        kind: "movie".into(),
+                        name: "Ann Lee on holiday".into(),
+                        ..Entry::default()
+                    },
+                    meta: None,
+                    place: Place::default(),
+                }),
+                ..Browse::default()
+            }));
+            w.waiting = 1;
+            w.came(Want::Info(w.turn, 0), Ok(answer.as_bytes().to_vec()));
+            w
+        };
+        let cast = |w: &AddonsWindow| {
+            let of = |a: &&Ask| a.want == Want::Cast("x1".into());
+            w.asks.iter().find(of).map(|a| a.url.clone())
+        };
+        let bare = r#"{"meta":{"name":"Ann Lee on holiday"}}"#;
+        assert_eq!(cast(&asked("Films", bare)), None);
+        let named = r#"{"meta":{"name":"Ann Lee on holiday","cast":["Bo Ray"]}}"#;
+        assert_eq!(cast(&asked("Some Porn", named)), None);
+        let mut w = asked("Some Porn", bare);
+        assert_eq!(cast(&w), addons::named_url("Ann Lee on holiday"));
+        let body = br#"{"results":{"bindings":[{"nameLabel":{"value":"Ann Lee"},"known":{"value":"3"}}]}}"#;
+        w.came(Want::Cast("x1".into()), Ok(body.to_vec()));
+        let View::Browse(b) = &w.view else { panic!() };
+        let cast = &b.info.as_ref().unwrap().meta.as_ref().unwrap().cast;
+        assert_eq!(cast[0].name, "Ann Lee");
+        assert!(w.performers.contains("Ann Lee"));
     }
 }

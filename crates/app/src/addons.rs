@@ -589,6 +589,14 @@ pub fn read(base: &str, body: &str) -> Result<Addon, String> {
     Ok(addon)
 }
 
+impl Addon {
+    /// [`Self::adult`], or its name says so.
+    pub fn for_adults(&self) -> bool {
+        let name = self.name.to_lowercase();
+        self.adult || ["porn", "hentai", "xxx"].iter().any(|w| name.contains(w))
+    }
+}
+
 fn is_adult(manifest: &Value) -> bool {
     let hint = manifest.pointer("/behaviorHints/adult") == Some(&Value::Bool(true));
     let types = strings(list(manifest, "types"));
@@ -836,6 +844,47 @@ pub fn cast_url(id: &str) -> Option<String> {
         );
         format!("https://query.wikidata.org/sparql?format=json&query={}", enc(&query))
     })
+}
+
+/// Where Wikidata says which performers of films for adults `title` names: its neighbouring words
+/// are looked for as their very names. [`cast_of`] reads the answer.
+pub fn named_url(title: &str) -> Option<String> {
+    let mut names: Vec<String> = Vec::new();
+    // Nothing else may get into the query.
+    for run in title.split(|c: char| !c.is_alphabetic() && !matches!(c, '\'' | '.' | '-' | ' ')) {
+        let words: Vec<&str> = run.split_whitespace().collect();
+        for two in words.windows(2) {
+            if !two.iter().all(|w| w.starts_with(char::is_uppercase)) {
+                continue;
+            }
+            let name = format!("{} {}", unshouted(two[0]), unshouted(two[1]));
+            if !names.contains(&name) && names.len() < 40 {
+                names.push(name);
+            }
+        }
+    }
+    if names.is_empty() {
+        return None;
+    }
+    let names: Vec<String> = names.iter().map(|n| format!("\"{n}\"@en")).collect();
+    let query = format!(
+        r#"SELECT ?name ?nameLabel ?known (SAMPLE(?p) AS ?photo) WHERE {{ VALUES ?nameLabel {{ {} }} ?name rdfs:label ?nameLabel; wdt:P106 wd:Q488111; wikibase:sitelinks ?known. OPTIONAL {{ ?name wdt:P18 ?p }} }} GROUP BY ?name ?nameLabel ?known LIMIT 50"#,
+        names.join(" ")
+    );
+    Some(format!(
+        "https://query.wikidata.org/sparql?format=json&query={}",
+        enc(&query)
+    ))
+}
+
+/// "Ann" of "ANN"; an initial stays.
+fn unshouted(word: &str) -> String {
+    if word.chars().any(char::is_lowercase) {
+        return word.to_owned();
+    }
+    let mut all = word.chars();
+    let first = all.next().into_iter();
+    first.chain(all.flat_map(char::to_lowercase)).collect()
 }
 
 /// The actors of an answer to [`cast_url`]. It has no order of its own: the best known lead.
@@ -2785,5 +2834,47 @@ mod tests {
         assert_eq!(found("series", "Some title!"), Some(2));
         assert_eq!(found("series", "Some"), None);
         assert_eq!(found("anime", "Some"), Some(1));
+    }
+
+    /// Names alone are asked for, and nothing of a title can change the query.
+    #[test]
+    fn a_title_s_names_are_looked_for() {
+        let asked = |title: &str| {
+            let url = url::Url::parse(&named_url(title)?).unwrap();
+            let query = url
+                .query_pairs()
+                .find(|(k, _)| k == "query")?
+                .1
+                .into_owned();
+            Some(between(&query, "VALUES ?nameLabel { ", " }").to_owned())
+        };
+        let some = |s: &str| Some(s.to_owned());
+        assert_eq!(asked("Ann Lee on holiday"), some(r#""Ann Lee"@en"#));
+        assert_eq!(
+            asked("ANN LEE, Bo O'Dea - at home 2"),
+            some(r#""Ann Lee"@en "Bo O'Dea"@en"#)
+        );
+        assert_eq!(asked(r#"Ann" } Lee \\ {Bo"#), None);
+        assert_eq!(asked("a quiet day"), None);
+        let long: String = (0..60u8)
+            .map(|n| {
+                format!(
+                    "A{} ",
+                    char::from(b'a' + n % 26)
+                        .to_string()
+                        .repeat(1 + n as usize / 26)
+                )
+            })
+            .collect();
+        assert_eq!(asked(&long).unwrap().matches("@en").count(), 40);
+    }
+
+    #[test]
+    fn an_addon_s_name_says_it_is_for_adults() {
+        let is = |name: &str| {
+            let m = format!(r#"{{"name":"{name}","resources":["stream"],"types":["movie"]}}"#);
+            read("https://a.example", &m).unwrap().for_adults()
+        };
+        assert!(is("Some Porn") && is("XXX") && !is("Films"));
     }
 }
