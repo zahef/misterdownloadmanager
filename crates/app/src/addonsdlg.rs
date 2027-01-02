@@ -257,6 +257,15 @@ struct Info {
 }
 
 impl Info {
+    /// What it is about; an anime isn't said to be for children.
+    fn tags(&self) -> Vec<String> {
+        let mut all = addons::tags(&self.entry.genres);
+        if addons::is_anime(&self.entry) {
+            all.retain(|g| !g.eq_ignore_ascii_case(addons::KIDS));
+        }
+        all
+    }
+
     /// What the list had stays; what it left out is filled in.
     fn add(&mut self, more: &Entry, got: addons::Meta) {
         let e = &mut self.entry;
@@ -432,6 +441,8 @@ struct Browse {
     behind: Option<Box<Browse>>,
     /// Of one entry, opened from the Board: once nothing of it is open, `behind` is shown.
     direct: bool,
+    /// Without what addons for adults have: what has a tag of a title that isn't theirs.
+    plain: bool,
     /// How many entries there were when the list's end asked for more by itself.
     grew: usize,
     open: Option<Opened>,
@@ -1178,6 +1189,12 @@ impl AddonsWindow {
                 self.ask_info();
             }
             ("actor", ..) => self.open_actor(n),
+            ("tag", ..) => {
+                let all = b.info.as_ref().map(Info::tags);
+                if let Some(tag) = all.and_then(|all| all.into_iter().nth(n)) {
+                    self.open_tag(&tag);
+                }
+            }
             ("films", ..) => {
                 b.sort = FilmSort::ALL.get(n).copied().unwrap_or_default();
                 b.list();
@@ -1325,6 +1342,18 @@ impl AddonsWindow {
     /// are installed (no catalogue addon yet), falls back to Cinemeta so movies and series can
     /// still be searched right away.
     fn open_all(&mut self) {
+        self.go(View::Browse(Box::new(Browse {
+            addon: Addon {
+                catalogs: self.all_types(),
+                ..Addon::default()
+            },
+            ..Browse::default()
+        })));
+        self.ask_entries(false);
+    }
+
+    /// [`Self::open_all`]'s catalogues: one of each type, and last one of every type.
+    fn all_types(&self) -> Vec<Catalog> {
         let mut catalogs: Vec<Catalog> = Vec::new();
         for a in self.addons.iter().filter(|a| !a.off) {
             for c in &a.catalogs {
@@ -1393,14 +1422,7 @@ impl AddonsWindow {
             pages: true,
             ..Catalog::default()
         });
-        self.go(View::Browse(Box::new(Browse {
-            addon: Addon {
-                catalogs,
-                ..Addon::default()
-            },
-            ..Browse::default()
-        })));
-        self.ask_entries(false);
+        catalogs
     }
 
     /// The Board: every type, nothing searched for.
@@ -1816,7 +1838,9 @@ impl AddonsWindow {
         let titles = (b.addon.url == addons::TITLES).then_some((TITLES, &b.addon));
         let titles = titles.filter(|_| self.addons.iter().all(|a| a.url != addons::TITLES));
         let asked_of = self.addons.iter().enumerate().chain(titles);
-        for (n, a) in asked_of.filter(|(_, a)| !adult || a.for_adults()) {
+        let plain = b.plain && !adult;
+        let fits = |a: &Addon| !(adult || plain) || a.for_adults() == adult;
+        for (n, a) in asked_of.filter(|(_, a)| fits(a)) {
             if every && !search.is_empty() {
                 let same = |x: &&Catalog| x.search && kinds.contains(&x.kind);
                 for x in a.catalogs.iter().filter(|x| !a.off && same(x)) {
@@ -1825,6 +1849,16 @@ impl AddonsWindow {
                         String::new(),
                         addons::catalog_url(&a.url, x, &search, "", 0),
                     ));
+                }
+                // The words may be a tag it has a list of.
+                let of_tag = |x: &Catalog| {
+                    let mut all = x.genres.iter();
+                    let own = all.find(|g| addons::tag_of(g).eq_ignore_ascii_case(&search))?;
+                    Some((own.clone(), addons::catalog_url(&a.url, x, "", own, 0)))
+                };
+                let mut listed = a.catalogs.iter().filter(|x| !a.off && !x.search_only);
+                if adult && let Some((own, url)) = listed.find_map(of_tag) {
+                    from.push((n, own, url));
                 }
             } else if every {
                 // The first of its catalogues with each genre, as it writes it.
@@ -1961,6 +1995,51 @@ impl AddonsWindow {
         for (n, url) in from {
             self.ask(Want::Info(turn, n), url, Some(addonnet::META));
         }
+    }
+
+    /// What has that tag of the title whose information is shown: with an addon for adults' all
+    /// those addons find by it, else every other addon's and MyAnimeList's of that genre.
+    fn open_tag(&mut self, tag: &str) {
+        let View::Browse(b) = &self.view else { return };
+        let Some(e) = b.info.as_ref().map(|i| &i.entry) else {
+            return;
+        };
+        let anime = addons::is_anime(e);
+        let knows = |a: &Addon| ["meta", "stream"].iter().any(|w| a.has(w, &e.kind, &e.id));
+        let mut all = self.addons.iter();
+        let adult =
+            !anime && !addons::is_imdb(&e.id) && all.any(|a| !a.off && a.for_adults() && knows(a));
+        let kind = match (adult, anime) {
+            (true, _) => addons::ADULT,
+            (_, true) => "anime",
+            _ => "",
+        };
+        let catalogs = self.all_types();
+        let at = catalogs.iter().position(|c| c.kind == kind);
+        let at = at.unwrap_or(catalogs.len() - 1);
+        let same = |g: &&String| g.eq_ignore_ascii_case(tag);
+        let listed = catalogs[at].genres.iter().find(same).cloned();
+        // MyAnimeList has lists of more than the genres to choose from.
+        let known = || anime && addons::mal_url(&[tag], "", 0).is_some();
+        let genre = listed.or_else(|| known().then(|| tag.to_owned()));
+        let genre = genre.filter(|_| !adult);
+        let View::Browse(b) = &mut self.view else {
+            return;
+        };
+        let now = Browse {
+            addon: Addon {
+                catalogs,
+                ..Addon::default()
+            },
+            catalog: at,
+            search: if genre.is_some() { "" } else { tag }.to_owned(),
+            genres: genre.into_iter().collect(),
+            plain: !adult,
+            behind: Some(std::mem::take(b)),
+            ..Browse::default()
+        };
+        self.go(View::Browse(Box::new(now)));
+        self.ask_entries(false);
     }
 
     /// The films and series of that actor of the information shown: their name is searched for in
@@ -3824,6 +3903,7 @@ impl AddonsWindow {
         };
         let e = i.entry.clone();
         let m = i.meta.clone().unwrap_or_default();
+        let tags = i.tags();
         let [w, h] = self.size;
         let split = w - 236.0;
         let list = r(o, split, 46.0, 224.0, h - 120.0);
@@ -3900,9 +3980,18 @@ impl AddonsWindow {
         let (x, w) = (o.x + 224.0, split - 224.0 - 16.0);
         let mut y = o.y + 30.0;
         let mut whole = String::new();
-        for (s, font, ink) in said.into_iter().filter(|(s, ..)| !s.is_empty()) {
+        let mut tag = None;
+        let said = said.into_iter().enumerate();
+        for (n, (s, font, ink)) in said.filter(|(_, (s, ..))| !s.is_empty()) {
             whole.push_str(&s);
             whole.push('\n');
+            // The genres.
+            if n == 2 {
+                let down;
+                (down, tag) = show_tags(ui, egui::pos2(x, y - 13.0), w, &tags);
+                y += down + 6.0;
+                continue;
+            }
             for line in winui::wrap_lines_font(p, font.clone(), &s, w) {
                 if y > list.bottom() {
                     break;
@@ -3929,6 +4018,8 @@ impl AddonsWindow {
             if let View::Browse(b) = &mut self.view {
                 b.info = None;
             }
+        } else if let Some(tag) = tag {
+            self.open_tag(&tag);
         } else if let Some(n) = actor {
             self.open_actor(n);
         } else if videos {
@@ -4515,6 +4606,50 @@ fn columns(w: f32) -> (usize, f32) {
     let room = w - 24.0 - BAR;
     let n = ((room + GAP) / (CARD_W + GAP)).max(1.0) as usize;
     (n, ((room + GAP) / n as f32).floor())
+}
+
+/// What a title is about, each to click, in at most [`TAG_ROWS`] rows `w` wide: how high they
+/// are, and the one clicked.
+fn show_tags(ui: &Ui, at: Pos2, w: f32, tags: &[String]) -> (f32, Option<String>) {
+    const TAG_ROWS: u32 = 5;
+    const ROW: f32 = 24.0;
+    let colors = *crate::theme::colors();
+    let (mut x, mut row, mut clicked) = (0.0, 0, None);
+    for tag in tags {
+        let name = format!("#{}", tag.to_lowercase().replace(' ', "-"));
+        let name = winui::ellipsize(ui.painter(), &winui::tahoma(), &name, w - 16.0);
+        let wide = winui::text_width(ui.painter(), &name).ceil() + 16.0;
+        if x > 0.0 && x + wide > w {
+            (x, row) = (0.0, row + 1);
+            if row == TAG_ROWS {
+                row -= 1;
+                break;
+            }
+        }
+        let corner = at + egui::vec2(x, row as f32 * ROW);
+        let rc = Rect::from_min_size(corner, egui::vec2(wide, 20.0));
+        x += wide + 6.0;
+        let resp = ui.interact(rc, egui::Id::unique(("addons-tag", tag)), Sense::click());
+        winui::expose(&resp, egui::Role::Button, &name, true, None);
+        let (face, ink) = if resp.hovered() {
+            (colors.button_accent_hot, colors.button_accent_text)
+        } else {
+            (colors.button, colors.button_text)
+        };
+        let p = ui.painter();
+        p.rect_filled(rc, 10.0, face);
+        let line = Stroke::new(1.0, colors.button_border);
+        p.rect_stroke(rc, 10.0, line, egui::StrokeKind::Inside);
+        let middle = egui::Align2::CENTER_CENTER;
+        p.text(rc.center(), middle, &name, winui::tahoma(), ink);
+        if resp.has_focus() {
+            winui::focus_ring_round(p, rc, 10.0);
+        }
+        if resp.clicked() {
+            clicked = Some(tag.clone());
+        }
+    }
+    ((row + 1) as f32 * ROW, clicked)
 }
 
 /// The genres of the catalogue shown, to tick; whether what is listed is to be asked for.
@@ -7238,5 +7373,104 @@ mod tests {
         w.asks.clear();
         w.told(&format!("catalog={last}"));
         assert!(!asked(&w).iter().any(|u| u.contains("18/")));
+    }
+
+    /// A tag of a title's information lists what else has it, apart from what is for adults; Back
+    /// returns to the information.
+    #[test]
+    fn a_tag_lists_all_that_has_it() {
+        let opened = |kind: &str, id: &str, genres: &[&str]| {
+            let mut w = empty();
+            for (at, m) in [
+                (
+                    "https://f.example",
+                    r#"{"name":"Films","resources":["catalog","meta"],"types":["movie"],"idPrefixes":["tt","f"],"catalogs":[{"type":"movie","id":"l","extra":[{"name":"search"},{"name":"genre","options":["Comedy"]}]}]}"#,
+                ),
+                (
+                    "https://p.example",
+                    r#"{"name":"Some Porn","resources":["catalog","meta"],"types":["movie"],"idPrefixes":["p"],"catalogs":[{"type":"movie","id":"l","extra":[{"name":"search"},{"name":"genre","options":["Comedy (New)"]}]}]}"#,
+                ),
+            ] {
+                w.addons.push(addons::read(at, m).unwrap());
+            }
+            w.open_all();
+            browse(&mut w).info = Some(Info {
+                entry: Entry {
+                    id: id.into(),
+                    kind: kind.into(),
+                    name: "N".into(),
+                    genres: genres.iter().map(|g| (*g).to_owned()).collect(),
+                    ..Entry::default()
+                },
+                meta: None,
+                place: Place::default(),
+            });
+            w.asks.clear();
+            w
+        };
+        let listed = |w: &AddonsWindow| -> Vec<String> {
+            let all = w
+                .asks
+                .iter()
+                .filter(|a| matches!(a.want, Want::Entries(..)));
+            all.map(|a| a.url.clone()).collect()
+        };
+        let mut w = opened("movie", "tt1", &["Drama", "Comedy"]);
+        w.told("tag=1");
+        let of = listed(&w);
+        assert_eq!(of[0], "https://f.example/catalog/movie/l/genre=Comedy.json");
+        assert!(!of.iter().any(|u| u.contains("p.example")), "{of:?}");
+        w.back();
+        assert!(browse(&mut w).info.is_some());
+
+        let mut w = opened("movie", "p1", &["Comedy (12)", "FFM"]);
+        w.told("tag=1");
+        assert_eq!(
+            listed(&w),
+            ["https://p.example/catalog/movie/l/search=FFM.json"]
+        );
+        w.back();
+        w.asks.clear();
+        w.told("tag=0");
+        assert_eq!(
+            listed(&w),
+            [
+                "https://p.example/catalog/movie/l/search=Comedy.json",
+                "https://p.example/catalog/movie/l/genre=Comedy%20(New).json"
+            ]
+        );
+
+        let mut w = opened("anime", "mal:1", &["Kids", "Isekai"]);
+        w.told("tag=0");
+        let of = listed(&w);
+        assert!(of.len() == 1 && of[0].contains("genre%5B%5D=62"), "{of:?}");
+    }
+
+    #[test]
+    fn a_tag_is_clicked_in_the_information() {
+        let ctx = egui::Context::default();
+        let tags = ["Comedy".to_owned(), "Slice of Life".to_owned()];
+        let at = egui::pos2(20.0, 20.0);
+        let mut clicked = None;
+        let on = egui::pos2(30.0, 30.0);
+        let left = egui::PointerButton::Primary;
+        let moved = egui::Event::PointerMoved(on);
+        for events in [
+            vec![moved],
+            vec![mouse(on, left, true)],
+            vec![mouse(on, left, false)],
+        ] {
+            let input = egui::RawInput {
+                events,
+                ..egui::RawInput::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                let (high, tag) = show_tags(ui, at, 60.0, &tags);
+                assert_eq!(high, 48.0, "one under the other");
+                clicked = clicked.take().or(tag);
+            });
+            out.textures_delta.clear();
+        }
+        assert_eq!(clicked.as_deref(), Some("Comedy"));
     }
 }

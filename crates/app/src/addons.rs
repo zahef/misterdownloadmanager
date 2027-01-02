@@ -69,6 +69,67 @@ const MAL_GENRES: [(&str, u8); 18] = [
     ("Supernatural", 37),
     ("Suspense", 41),
 ];
+/// What else it says an anime is about, by the same numbers: the tags of its information.
+const MAL_TAGS: [(&str, u8); 56] = [
+    ("Adult Cast", 50),
+    ("Anthropomorphic", 51),
+    ("CGDCT", 52),
+    ("Childcare", 53),
+    ("Combat Sports", 54),
+    ("Crossdressing", 81),
+    ("Delinquents", 55),
+    ("Detective", 39),
+    ("Ecchi", 9),
+    ("Educational", 56),
+    ("Erotica", 49),
+    ("Gag Humor", 57),
+    ("Gore", 58),
+    ("Harem", 35),
+    ("High Stakes Game", 59),
+    ("Historical", 13),
+    ("Isekai", 62),
+    ("Iyashikei", 63),
+    ("Josei", 43),
+    ("Love Polygon", 64),
+    ("Love Status Quo", 74),
+    ("Magical Sex Shift", 65),
+    ("Mahou Shoujo", 66),
+    ("Martial Arts", 17),
+    ("Mecha", 18),
+    ("Medical", 67),
+    ("Military", 38),
+    ("Music", 19),
+    ("Mythology", 6),
+    ("Organized Crime", 68),
+    ("Otaku Culture", 69),
+    ("Parody", 20),
+    ("Performing Arts", 70),
+    ("Pets", 71),
+    ("Psychological", 40),
+    ("Racing", 3),
+    ("Reincarnation", 72),
+    ("Reverse Harem", 73),
+    ("Samurai", 21),
+    ("School", 23),
+    ("Seinen", 42),
+    ("Shoujo", 25),
+    ("Shounen", 27),
+    ("Showbiz", 75),
+    ("Space", 29),
+    ("Strategy Game", 11),
+    ("Super Power", 31),
+    ("Survival", 76),
+    ("Team Sports", 77),
+    ("Time Travel", 78),
+    ("Urban Fantasy", 82),
+    ("Vampire", 32),
+    ("Video Game", 79),
+    ("Villainess", 83),
+    ("Visual Arts", 80),
+    ("Workplace", 48),
+];
+/// Its genre for children.
+pub const KIDS: &str = "Kids";
 /// How many links one file may add.
 const MAX_LINKS: usize = 50;
 /// How large a list of addons is read.
@@ -1148,10 +1209,27 @@ pub fn anime_genres(own: &[String]) -> Vec<String> {
     let lists = MAL_LISTS.iter().map(|(name, ..)| (*name).to_owned());
     let mut all: Vec<String> = MAL_GENRES.iter().map(|(g, _)| (*g).to_owned()).collect();
     all.extend(own.iter().cloned());
-    all.retain(|g| mal_list(g).is_none());
+    all.retain(|g| mal_list(g).is_none() && !g.eq_ignore_ascii_case(KIDS));
     all.sort_by_key(|g| g.to_lowercase());
     all.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
     lists.chain(all).collect()
+}
+
+/// What these genres are about, each once: some addons write how many there are of one, or its
+/// order, after it ("Comedy (12)").
+pub fn tags(genres: &[String]) -> Vec<String> {
+    let mut all: Vec<String> = Vec::new();
+    for tag in genres.iter().map(|g| tag_of(g)) {
+        if !tag.is_empty() && !all.iter().any(|t| t.eq_ignore_ascii_case(tag)) {
+            all.push(tag.to_owned());
+        }
+    }
+    all
+}
+
+pub fn tag_of(genre: &str) -> &str {
+    let bare = genre.strip_suffix(')').and_then(|g| g.rsplit_once(" ("));
+    bare.map_or(genre, |(g, _)| g).trim()
 }
 
 /// The names of MyAnimeList's lists: its rankings, then its types.
@@ -1188,14 +1266,18 @@ pub fn mal_url(chosen: &[&str], search: &str, skip: usize) -> Option<String> {
             (kind, status) = (kind.max(*k), status.max(*s));
             order = if order == 0 { *o } else { order };
         } else {
-            let (_, n) = MAL_GENRES.iter().find(|x| x.0.eq_ignore_ascii_case(g))?;
+            let mut all = MAL_GENRES.iter().chain(&MAL_TAGS);
+            let (_, n) = all.find(|x| x.0.eq_ignore_ascii_case(g))?;
             genres.push_str(&format!("&genre%5B%5D={n}"));
         }
     }
-    // Without those for adults alone (genre 12), which its rankings leave out too, and for
-    // children (15).
+    // Without those for adults alone (genre 12), which its rankings leave out too, and, but by
+    // name, for children (15).
     if order == NEWEST {
-        genres.push_str("&genre_ex%5B%5D=12&genre_ex%5B%5D=15");
+        genres.push_str("&genre_ex%5B%5D=12");
+    }
+    if search.is_empty() {
+        genres.push_str("&genre_ex%5B%5D=15");
     }
     // A search's best matches lead; the others' most watched.
     if order == 0 && search.is_empty() {
@@ -2636,7 +2718,7 @@ mod tests {
         assert_eq!(
             url(&["TV", "Action", "drama"], "", 0),
             is(
-                "/anime.php?cat=anime&q=&type=1&status=0&genre%5B%5D=1&genre%5B%5D=8&o=7&w=1&show=0&c%5B%5D=c&c%5B%5D=d"
+                "/anime.php?cat=anime&q=&type=1&status=0&genre%5B%5D=1&genre%5B%5D=8&genre_ex%5B%5D=15&o=7&w=1&show=0&c%5B%5D=c&c%5B%5D=d"
             )
         );
         assert_eq!(
@@ -2649,7 +2731,12 @@ mod tests {
             url(&[], "abc", 0),
             is("/anime.php?cat=anime&q=abc&type=0&status=0&show=0&c%5B%5D=c&c%5B%5D=d")
         );
-        for none in [&["TV", "Movie"][..], &["Mecha"], &["Mecha", "TV"], &[]] {
+        for none in [
+            &["TV", "Movie"][..],
+            &["Nonsense"],
+            &["Nonsense", "TV"],
+            &[],
+        ] {
             assert_eq!(url(none, "", 0), None, "{none:?}");
         }
     }
@@ -2916,5 +3003,14 @@ mod tests {
         assert_eq!(now.order, ["a", "MyAnimeList|anime|Airing Now", "b"]);
         assert_eq!(now.hidden, [now.added[0].name()]);
         assert_eq!(now.added[0].row, now.order[1]);
+    }
+
+    #[test]
+    fn tags_are_what_genres_are_about() {
+        let all = ["Comedy (12)", "FFM", " comedy", "", "Slice of Life"].map(str::to_owned);
+        assert_eq!(tags(&all), ["Comedy", "FFM", "Slice of Life"]);
+        assert!(mal_url(&["isekai"], "", 0).unwrap().contains("=62&"));
+        let own = ["Kids".to_owned(), "Mecha".to_owned()];
+        assert!(!anime_genres(&own).iter().any(|g| g == "Kids"));
     }
 }
