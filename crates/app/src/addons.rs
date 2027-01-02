@@ -26,8 +26,15 @@ pub const TITLES: &str = "https://v3-cinemeta.strem.io";
 pub const ANIME: &str = "https://anime-kitsu.strem.fun";
 /// MyAnimeList, whose pages list anime and say all there is of each.
 pub const MAL: &str = "https://myanimelist.net";
+/// The type that stands for all that addons for adults have.
+pub const ADULT: &str = "+18";
+/// The list of what airs now.
+pub const AIRING: &str = "Airing Now";
+/// The order of a search by when they began.
+const NEWEST: u8 = 2;
 /// Its lists: their name, its ranking of them, and what a search of it is narrowed by (type,
-/// status) and ordered by. 0: nothing.
+/// status) and ordered by. 0: nothing. What airs now has no ranking but by score, which the same
+/// old ones lead: it is a search, the newest first.
 /// shortcut: a search has no order by favourites, so with a genre too it is by members.
 const MAL_LISTS: [(&str, &str, [u8; 3]); 10] = [
     ("TV", "tv", [1, 0, 0]),
@@ -36,7 +43,7 @@ const MAL_LISTS: [(&str, &str, [u8; 3]); 10] = [
     ("ONA", "ona", [5, 0, 0]),
     ("Special", "special", [4, 0, 0]),
     ("Top Anime", "", [0, 0, 3]),
-    ("Top Airing", "airing", [0, 1, 3]),
+    (AIRING, "", [0, 1, NEWEST]),
     ("Upcoming", "upcoming", [0, 3, 7]),
     ("Most Popular", "bypopularity", [0, 0, 7]),
     ("Most Favorited", "favorite", [0, 0, 7]),
@@ -1165,7 +1172,8 @@ pub fn mal_url(chosen: &[&str], search: &str, skip: usize) -> Option<String> {
         return None;
     }
     if let ([one], "") = (chosen, search)
-        && let Some((_, ranking, _)) = mal_list(one)
+        && let Some((_, ranking, [.., order])) = mal_list(one)
+        && *order != NEWEST
     {
         return Some(format!("{MAL}/topanime.php?type={ranking}&limit={skip}"));
     }
@@ -1183,6 +1191,11 @@ pub fn mal_url(chosen: &[&str], search: &str, skip: usize) -> Option<String> {
             let (_, n) = MAL_GENRES.iter().find(|x| x.0.eq_ignore_ascii_case(g))?;
             genres.push_str(&format!("&genre%5B%5D={n}"));
         }
+    }
+    // Without those for adults alone (genre 12), which its rankings leave out too, and for
+    // children (15).
+    if order == NEWEST {
+        genres.push_str("&genre_ex%5B%5D=12&genre_ex%5B%5D=15");
     }
     // A search's best matches lead; the others' most watched.
     if order == 0 && search.is_empty() {
@@ -1905,7 +1918,19 @@ impl Added {
 
 impl Rows {
     pub fn load() -> Rows {
-        kept(ROWS_FILE)
+        kept::<Rows>(ROWS_FILE).renamed()
+    }
+
+    /// The row of what airs now keeps its place under its name of today.
+    fn renamed(mut self) -> Rows {
+        let of_old = "MyAnimeList|anime|Top Airing";
+        let added = self.added.iter_mut().map(|a| &mut a.row);
+        for name in self.order.iter_mut().chain(&mut self.hidden).chain(added) {
+            if let Some(genre) = name.strip_prefix(of_old) {
+                *name = format!("MyAnimeList|anime|{AIRING}{genre}");
+            }
+        }
+        self
     }
 
     pub fn save(&self) {
@@ -2578,7 +2603,7 @@ mod tests {
             "ONA",
             "Special",
             "Top Anime",
-            "Top Airing",
+            AIRING,
             "Upcoming",
             "Most Popular",
             "Most Favorited",
@@ -2599,8 +2624,14 @@ mod tests {
         };
         let is = |s: &str| Some(s.to_owned());
         assert_eq!(
-            url(&["Top Airing"], "", 50),
-            is("/topanime.php?type=airing&limit=50")
+            url(&["Upcoming"], "", 50),
+            is("/topanime.php?type=upcoming&limit=50")
+        );
+        assert_eq!(
+            url(&[AIRING], "", 50),
+            is(
+                "/anime.php?cat=anime&q=&type=0&status=1&genre_ex%5B%5D=12&genre_ex%5B%5D=15&o=2&w=1&show=50&c%5B%5D=c&c%5B%5D=d"
+            )
         );
         assert_eq!(
             url(&["TV", "Action", "drama"], "", 0),
@@ -2876,5 +2907,14 @@ mod tests {
             read("https://a.example", &m).unwrap().for_adults()
         };
         assert!(is("Some Porn") && is("XXX") && !is("Films"));
+    }
+
+    #[test]
+    fn the_row_of_what_airs_now_keeps_its_place() {
+        let was = r#"{"order":["a","MyAnimeList|anime|Top Airing","b"],"hidden":["MyAnimeList|anime|Top Airing|Action"],"added":[{"row":"MyAnimeList|anime|Top Airing","genre":"Action"}]}"#;
+        let now = serde_json::from_str::<Rows>(was).unwrap().renamed();
+        assert_eq!(now.order, ["a", "MyAnimeList|anime|Airing Now", "b"]);
+        assert_eq!(now.hidden, [now.added[0].name()]);
+        assert_eq!(now.added[0].row, now.order[1]);
     }
 }

@@ -606,6 +606,8 @@ struct Row {
     /// Tells it from one of the same name before it.
     twin: String,
     title: String,
+    /// Of an addon for adults.
+    adult: bool,
     entries: Vec<Entry>,
     asked: bool,
     failed: bool,
@@ -667,7 +669,8 @@ impl Row {
 
     fn of(&self, kind: &str) -> bool {
         let played = || self.is_watched() && self.entries.iter().any(|e| e.kind == kind);
-        kind.is_empty() || self.catalog.kind == kind || played()
+        let adult = kind == addons::ADULT && self.adult;
+        kind.is_empty() || self.catalog.kind == kind || adult || played()
     }
 
     /// Its next entries are asked for, unless they are already or there are none.
@@ -889,6 +892,16 @@ pub struct AddonsWindow {
 
 fn t(s: &'static str) -> &'static str {
     crate::i18n::t(s)
+}
+
+/// The genres of these catalogues, each once, sorted. A year is none (a catalogue of new films
+/// gives them so).
+fn genres_in<'a>(all: impl Iterator<Item = &'a Catalog>) -> Vec<String> {
+    let mut all: Vec<String> = all.flat_map(|c| c.genres.iter().cloned()).collect();
+    all.retain(|g| !g.trim().is_empty() && !g.bytes().all(|b| b.is_ascii_digit()));
+    all.sort_by_key(|g| g.to_lowercase());
+    all.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    all
 }
 
 /// A type as people say it.
@@ -1302,16 +1315,10 @@ impl AddonsWindow {
         self.ask_entries(false);
     }
 
-    /// The genres of every addon's catalogues of `kind`, each once, sorted. A year is none (a
-    /// catalogue of new films gives them so).
+    /// The genres of every addon's catalogues of `kind` ([`genres_in`]).
     fn genres_of(&self, kind: &str) -> Vec<String> {
         let on = self.addons.iter().filter(|a| !a.off);
-        let all = on.flat_map(|a| a.catalogs.iter().filter(|c| c.kind == kind));
-        let mut all: Vec<String> = all.flat_map(|c| c.genres.iter().cloned()).collect();
-        all.retain(|g| !g.trim().is_empty() && !g.bytes().all(|b| b.is_ascii_digit()));
-        all.sort_by_key(|g| g.to_lowercase());
-        all.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
-        all
+        genres_in(on.flat_map(|a| a.catalogs.iter().filter(|c| c.kind == kind)))
     }
 
     /// Every addon's catalogues that can be searched, as one. When only stream/subtitle addons
@@ -1367,6 +1374,18 @@ impl AddonsWindow {
         let mut genres: Vec<String> = of.flat_map(|c| c.genres.iter().cloned()).collect();
         genres.sort_by_key(|g| g.to_lowercase());
         genres.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+        let on = self.addons.iter().filter(|a| !a.off);
+        if on.clone().any(|a| a.for_adults() && !a.catalogs.is_empty()) {
+            catalogs.push(Catalog {
+                kind: addons::ADULT.to_owned(),
+                name: t("Every addon").to_owned(),
+                search: true,
+                search_only: true,
+                genres: genres_in(on.filter(|a| a.for_adults()).flat_map(|a| &a.catalogs)),
+                pages: true,
+                ..Catalog::default()
+            });
+        }
         catalogs.push(Catalog {
             search: true,
             search_only: true,
@@ -1419,7 +1438,10 @@ impl AddonsWindow {
         let mut rows = Vec::new();
         for a in self.addons.iter().filter(|a| !a.off) {
             let listed = a.catalogs.iter().filter(|c| !c.search_only);
-            rows.extend(listed.map(|c| Row::new(&a.url, &a.name, c)));
+            rows.extend(listed.map(|c| Row {
+                adult: a.for_adults(),
+                ..Row::new(&a.url, &a.name, c)
+            }));
         }
         // Addons that have streams alone: the titles' own catalogue, as in a search.
         if rows.is_empty() && self.addons.iter().any(|a| !a.off && a.gives("stream")) {
@@ -1489,7 +1511,7 @@ impl AddonsWindow {
         rows.sort_by_key(|row| {
             let of = match row.catalog.id.as_str() {
                 _ if row.is_watched() => 0,
-                "Top Airing" if row.url.is_empty() => 1,
+                addons::AIRING if row.url.is_empty() => 1,
                 "Top Anime" if row.url.is_empty() => 3,
                 _ if row.catalog.kind == "anime" => 2,
                 _ => 4,
@@ -1718,7 +1740,20 @@ impl AddonsWindow {
         let mut kinds: Vec<String> = vec![c.kind.clone()];
         if every && c.kind.is_empty() {
             let all = b.addon.catalogs.iter().map(|c| c.kind.clone());
-            kinds = all.filter(|k| !k.is_empty()).collect();
+            kinds = all
+                .filter(|k| !k.is_empty() && k != addons::ADULT)
+                .collect();
+        }
+        // Whatever type the addons for adults give it, and theirs alone.
+        let adult = every && c.kind == addons::ADULT;
+        if adult {
+            let theirs = self.addons.iter().filter(|a| !a.off && a.for_adults());
+            kinds.clear();
+            for x in theirs.flat_map(|a| &a.catalogs) {
+                if !kinds.contains(&x.kind) {
+                    kinds.push(x.kind.clone());
+                }
+            }
         }
         if c.search_only && search.is_empty() && (!(every || anime) || b.genres.is_empty()) {
             // i18n: Addons: a catalogue that only answers a search
@@ -1776,11 +1811,12 @@ impl AddonsWindow {
             genres = vec![""];
         }
         let mut from: Vec<(usize, String, String)> = Vec::new();
-        let mut mal = every && kinds.iter().any(|k| k == "anime");
+        let mut mal = every && !adult && kinds.iter().any(|k| k == "anime");
         // The titles' own catalogue, opened from the Board without being one of the addons.
         let titles = (b.addon.url == addons::TITLES).then_some((TITLES, &b.addon));
         let titles = titles.filter(|_| self.addons.iter().all(|a| a.url != addons::TITLES));
-        for (n, a) in self.addons.iter().enumerate().chain(titles) {
+        let asked_of = self.addons.iter().enumerate().chain(titles);
+        for (n, a) in asked_of.filter(|(_, a)| !adult || a.for_adults()) {
             if every && !search.is_empty() {
                 let same = |x: &&Catalog| x.search && kinds.contains(&x.kind);
                 for x in a.catalogs.iter().filter(|x| !a.off && same(x)) {
@@ -1826,7 +1862,7 @@ impl AddonsWindow {
             let mut all = self.addons.iter().filter(|a| !a.off);
             !all.any(|a| a.catalogs.iter().any(|x| x.search))
         };
-        if from.is_empty() && every && none() {
+        if from.is_empty() && every && !adult && none() {
             let n = TITLES;
             let titles = titles_addon();
             for x in titles.catalogs.iter().filter(|x| kinds.contains(&x.kind)) {
@@ -5371,17 +5407,17 @@ mod tests {
         assert_eq!(answer(&mut w, "myanimelist.net/anime.php", Ok(RANKING)), 1);
         assert_eq!(ids(&mut w), ["kitsu:9", "mal:2"], "each once");
         // Its own lists, which no addon has; then what no list is of.
-        w.told("genre=top airing");
+        w.told("genre=upcoming");
         assert_eq!(
             asked(&w),
-            ["https://myanimelist.net/topanime.php?type=airing&limit=0"]
+            ["https://myanimelist.net/topanime.php?type=upcoming&limit=0"]
         );
         assert_eq!(answer(&mut w, "topanime", Ok(RANKING)), 1);
         assert_eq!(ids(&mut w), ["mal:1", "mal:2"]);
         w.ask_entries(true);
         assert_eq!(
             asked(&w),
-            ["https://myanimelist.net/topanime.php?type=airing&limit=2"]
+            ["https://myanimelist.net/topanime.php?type=upcoming&limit=2"]
         );
         w.asks.clear();
         w.told("genre=tv,movie");
@@ -5474,7 +5510,7 @@ mod tests {
     /// Streams are asked by the entry's own number where an addon takes it, else by Kitsu's.
     #[test]
     fn an_animes_streams_are_asked_by_its_own_number() {
-        let mut w = on_anime("top airing");
+        let mut w = on_anime("upcoming");
         let m = r#"{"name":"M","resources":["stream"],"types":["anime"],"idPrefixes":["mal","kitsu"],"catalogs":[]}"#;
         w.addons.push(addons::read("https://m.example", m).unwrap());
         answer(&mut w, "topanime", Ok(RANKING));
@@ -5503,7 +5539,7 @@ mod tests {
 
     #[test]
     fn myanimelist_lists_the_episodes_no_addon_does() {
-        let mut w = on_anime("top airing");
+        let mut w = on_anime("upcoming");
         answer(&mut w, "topanime", Ok(RANKING));
         w.told("choose=0");
         answer(&mut w, "anime-kitsu", Err("down"));
@@ -6074,7 +6110,7 @@ mod tests {
         w.laid.order.clear();
         w.open_board();
         let ids: Vec<&str> = w.board.rows.iter().map(|x| x.catalog.id.as_str()).collect();
-        assert_eq!(ids[..3], [WATCHED, "Top Airing", "Upcoming"]);
+        assert_eq!(ids[..3], [WATCHED, "Airing Now", "Upcoming"]);
         assert_eq!(ids[10..], ["Top Anime", "new", "top"]);
     }
 
@@ -6111,7 +6147,7 @@ mod tests {
         w.asks.clear();
         // A list of MyAnimeList's.
         w.see_all(3);
-        assert!(asked(&w)[0].contains("/topanime.php"), "{:?}", asked(&w));
+        assert!(asked(&w)[0].contains("status=1"), "{:?}", asked(&w));
         w.back();
         assert!(browse(&mut w).on_board());
         w.asks.clear();
@@ -6247,7 +6283,7 @@ mod tests {
             let on = w.board.rows.iter().filter(|x| x.on(""));
             on.map(|x| x.title.clone()).take(3).collect()
         };
-        assert_eq!(on(&w), ["New - Movie", "Top - Movie", "Top Airing - Anime"]);
+        assert_eq!(on(&w), ["New - Movie", "Top - Movie", "Airing Now - Anime"]);
         let ctx = egui::Context::default();
         board_drawn(&ctx, &mut w, vec![]);
         // The second row's: a right click on its heading.
@@ -6278,7 +6314,7 @@ mod tests {
         assert_eq!(on(&w)[..2], ["New - Movie", "Top - Movie"]);
         w.arrange(&name, Arrange::Remove, "");
         w.open_board();
-        assert_eq!(on(&w)[..2], ["New - Movie", "Top Airing - Anime"]);
+        assert_eq!(on(&w)[..2], ["New - Movie", "Airing Now - Anime"]);
         w.asks.clear();
         for _ in 0..3 {
             board_drawn(&ctx, &mut w, vec![]);
@@ -6329,14 +6365,14 @@ mod tests {
             drawn(w, vec![]);
         };
         drawn(&mut w, vec![]);
-        assert_eq!(on(&w), ["new", "top", WATCHED, "Top Airing"]);
+        assert_eq!(on(&w), ["new", "top", WATCHED, "Airing Now"]);
         drag(&mut w, line(0.5), line(3.1));
-        assert_eq!(on(&w), ["top", WATCHED, "new", "Top Airing"]);
+        assert_eq!(on(&w), ["top", WATCHED, "new", "Airing Now"]);
         drag(&mut w, line(3.5), line(1.1));
-        assert_eq!(on(&w), ["top", "Top Airing", WATCHED, "new"]);
+        assert_eq!(on(&w), ["top", "Airing Now", WATCHED, "new"]);
         // Let go where it was.
         drag(&mut w, line(1.3), line(1.8));
-        assert_eq!(on(&w), ["top", "Top Airing", WATCHED, "new"]);
+        assert_eq!(on(&w), ["top", "Airing Now", WATCHED, "new"]);
         assert!(w.board.edit.as_ref().is_some_and(|e| e.drag.is_none()));
 
         let off = egui::pos2(W - 12.0 - BAR - 20.0, 68.0 + LINE_H * 1.5);
@@ -6344,7 +6380,7 @@ mod tests {
         drawn(&mut w, vec![mouse(off, left, true)]);
         drawn(&mut w, vec![mouse(off, left, false)]);
         assert_eq!(on(&w)[..3], ["top", WATCHED, "new"]);
-        assert_eq!(w.laid.hidden, ["MyAnimeList|anime|Top Airing"]);
+        assert_eq!(w.laid.hidden, ["MyAnimeList|anime|Airing Now"]);
     }
 
     /// A row of one genre is the user's own: it asks for that genre, stays when the addons are
@@ -6354,7 +6390,7 @@ mod tests {
         let mut w = with_genres(&[r#"["War"]"#]);
         w.open_board();
         w.add_row("G0|movie|top".into(), "War");
-        w.add_row("MyAnimeList|anime|Top Airing".into(), "Action");
+        w.add_row("MyAnimeList|anime|Airing Now".into(), "Action");
         w.add_row("G0|movie|top".into(), "War");
         w.open_board();
         let titles: Vec<&str> = w.board.rows.iter().map(|x| x.title.as_str()).collect();
@@ -6362,7 +6398,7 @@ mod tests {
             titles[..3],
             [
                 "Top - Movie - War",
-                "Top Airing - Anime - Action",
+                "Airing Now - Anime - Action",
                 "New - Movie"
             ]
         );
@@ -7147,5 +7183,59 @@ mod tests {
         let cast = &b.info.as_ref().unwrap().meta.as_ref().unwrap().cast;
         assert_eq!(cast[0].name, "Ann Lee");
         assert!(w.performers.contains("Ann Lee"));
+    }
+
+    /// What the addons for adults have, of every type, is one type of its own.
+    #[test]
+    fn what_is_for_adults_has_a_type_of_its_own() {
+        let list = |kind: &str| {
+            format!(
+                r#"{{"type":"{kind}","id":"l","extra":[{{"name":"search"}},{{"name":"genre","options":["{kind} one"]}}]}}"#
+            )
+        };
+        let window = |names: &[(&str, &[&str])]| {
+            let mut w = empty();
+            for (n, (name, kinds)) in names.iter().enumerate() {
+                let lists: Vec<String> = kinds.iter().map(|k| list(k)).collect();
+                let m = format!(
+                    r#"{{"name":"{name}","resources":["catalog"],"types":["movie"],"catalogs":[{}]}}"#,
+                    lists.join(",")
+                );
+                let a = addons::read(&format!("https://a{n}.example"), &m);
+                w.addons.push(a.unwrap());
+            }
+            w.open_board();
+            w
+        };
+        let at = |w: &mut AddonsWindow| {
+            let all = &browse(w).addon.catalogs;
+            all.iter().position(|c| c.kind == addons::ADULT)
+        };
+        assert_eq!(at(&mut window(&[("Films", &["movie"])])), None);
+        let mut w = window(&[("Films", &["movie"]), ("Some Porn", &["movie", "clip"])]);
+        let n = at(&mut w).unwrap();
+        assert_eq!(
+            browse(&mut w).addon.catalogs[n].genres,
+            ["clip one", "movie one"]
+        );
+        let on = w.board.rows.iter().filter(|x| x.on(addons::ADULT));
+        let on: Vec<&str> = on.map(|x| x.by.as_str()).collect();
+        assert_eq!(on, ["Some Porn", "Some Porn"]);
+        w.asks.clear();
+        w.told(&format!("catalog={n}"));
+        assert!(browse(&mut w).on_board() && w.asks.is_empty());
+        w.told("search=abc");
+        assert_eq!(
+            asked(&w),
+            [
+                "https://a1.example/catalog/movie/l/search=abc.json",
+                "https://a1.example/catalog/clip/l/search=abc.json"
+            ]
+        );
+        // Of every type it is not one more.
+        let last = browse(&mut w).addon.catalogs.len() - 1;
+        w.asks.clear();
+        w.told(&format!("catalog={last}"));
+        assert!(!asked(&w).iter().any(|u| u.contains("18/")));
     }
 }
