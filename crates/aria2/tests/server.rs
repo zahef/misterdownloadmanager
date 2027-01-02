@@ -4,8 +4,8 @@
 //! limits (size, bodies at once, idle connections), and a WebSocket with its answers, its
 //! notifications (once it gave the secret) and its limits. The app is played by a list of rows.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use futures::{SinkExt, StreamExt};
@@ -27,6 +27,10 @@ struct App {
     /// The lists asked for so far (each a snapshot of the downloads).
     lists: AtomicUsize,
     slow: Option<Duration>,
+    /// The first list is answered only once a download runs (`moved`), 2 s later at most: a busy
+    /// app, whose first look at the downloads would come after a start.
+    late: AtomicBool,
+    moved: Condvar,
 }
 
 impl mdm_aria2::rpc::Backend for App {
@@ -37,13 +41,20 @@ impl mdm_aria2::rpc::Backend for App {
             std::thread::sleep(d);
         }
         self.now.fetch_sub(1, Ordering::SeqCst);
+        if ask == Ask::List && self.late.swap(false, Ordering::SeqCst) {
+            let idle = |rows: &mut Vec<Row>| rows.iter().all(|r| r.status != "active");
+            let rows = self.rows.lock().unwrap();
+            let wait = Duration::from_secs(2);
+            drop(self.moved.wait_timeout_while(rows, wait, idle).unwrap());
+        }
         if let Ask::Add(a) = &ask {
             self.locals.lock().unwrap().push(a.local);
         }
+        let mut rows = self.rows.lock().unwrap();
+        // Counted with the rows held: whoever sees the count changes them only after the snapshot.
         if ask == Ask::List {
             self.lists.fetch_add(1, Ordering::SeqCst);
         }
-        let mut rows = self.rows.lock().unwrap();
         Some(match ask {
             Ask::List => Answer::Snapshot(Snapshot {
                 rows: rows.clone(),
@@ -442,6 +453,17 @@ async fn notifications_only_after_the_secret() {
         ))
         .await
         .unwrap();
+    // Answered: from here on the socket is told.
+    let answer = tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            if let Message::Text(t) = owner.next().await.unwrap().unwrap() {
+                break t;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert!(answer.as_str().contains("result"), "{answer:?}");
     // The server's first look at the downloads (with a WebSocket open: getVersion asks the app
     // nothing) is what changes are told against: the download starts only after it.
     let until = Instant::now() + Duration::from_secs(30);
@@ -526,6 +548,82 @@ async fn a_websocket_answers_and_is_told() {
         }
     }
     s.server.stop();
+}
+
+/// A download added and started the moment the WebSocket opens, the app slow to answer the
+/// server's first look: its start is told all the same.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_start_right_after_the_websocket_opens_is_told() {
+    let app = App {
+        late: AtomicBool::new(true),
+        ..Default::default()
+    };
+    let s = start_with(&tokio::runtime::Handle::current(), app, Config::default());
+    let mut ws = socket(s.port).await;
+    let add = call("aria2.addUri", SECRET, json!([["https://a.example/f.bin"]]));
+    ws.send(Message::text(add.to_string())).await.unwrap();
+    let told = async {
+        loop {
+            let Message::Text(t) = ws.next().await.unwrap().unwrap() else {
+                continue;
+            };
+            let v: Value = serde_json::from_str(t.as_str()).unwrap();
+            if v["id"] == "t" {
+                // The app starts the download it was given.
+                s.app.rows.lock().unwrap()[0].status = "active".into();
+                s.app.moved.notify_all();
+            } else {
+                break v;
+            }
+        }
+    };
+    let told = tokio::time::timeout(Duration::from_secs(20), told)
+        .await
+        .expect("the start was never told");
+    assert_eq!(told["method"], "aria2.onDownloadStart", "{told}");
+    s.server.stop();
+}
+
+/// A change in Options while it listens: the port stays MDM's, with the new settings. A move or
+/// off lets go of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_keeps_the_port() {
+    let rt = tokio::runtime::Handle::current();
+    let s = start(&rt, false);
+    let (listening, tasks) = (s.server.status(), rt.metrics().num_alive_tasks());
+    let new = "another-long-secret";
+    let config = |port, pages, secret: &str| Config {
+        on: true,
+        port,
+        secret: secret.into(),
+        pages,
+        ..Default::default()
+    };
+    for (pages, secret) in [(false, SECRET), (true, SECRET), (true, new)].repeat(10) {
+        s.server.apply(config(s.port, pages, secret));
+        assert_eq!(s.server.status(), listening);
+    }
+    // The listeners stopped on the way end; then the last settings answer.
+    let until = Instant::now() + Duration::from_secs(10);
+    while rt.metrics().num_alive_tasks() > tasks {
+        assert!(Instant::now() < until, "a stopped listener goes on");
+        tokio::task::yield_now().await;
+    }
+    let page = [("origin", "https://ariang.example")];
+    let version = call("aria2.getVersion", new, json!([]));
+    let (_, r) = post(s.port, &version, &page).await;
+    assert!(r["result"].is_object(), "{r}");
+    // Another port, then off: each lets go of the one before.
+    for next in [config(0, true, new), Config::default()] {
+        let Status::Listening(addrs) = s.server.status() else {
+            panic!("{:?}", s.server.status());
+        };
+        s.server.apply(next);
+        while std::net::TcpListener::bind(addrs[0]).is_err() {
+            assert!(Instant::now() < until, "it still holds {addrs:?}");
+            tokio::task::yield_now().await;
+        }
+    }
 }
 
 #[test]

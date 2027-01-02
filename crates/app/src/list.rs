@@ -685,7 +685,7 @@ fn keyboard(
     st: &mut ListState,
     rows: &dyn Rows,
     focus: Option<usize>,
-    client_h: f32,
+    body_h: f32,
     out: &mut ListResponse,
 ) -> bool {
     let n = rows.len();
@@ -700,7 +700,7 @@ fn keyboard(
     if !st.focused {
         return false;
     }
-    let page = ((client_h - row_h()) / row_h()).floor().max(1.0) as isize;
+    let page = (body_h / row_h()).floor().max(1.0) as isize;
     // The first row in view (the list scrolls by whole rows).
     let top = (st.scroll / row_h()).round() as isize;
     let last = n as isize - 1;
@@ -863,7 +863,6 @@ pub fn show(
     let content_w: f32 = st.shown().iter().map(|c| st.widths[*c]).sum();
     let (client_w, client_h) = (cr - cl + 1.0, cb - ct + 1.0);
     let rows_h = rows.len() as f32 * row_h();
-    let menu_key = keyboard(ui, st, rows, focus, client_h, &mut out);
     let (mut need_v, mut need_h) = (false, false);
     for _ in 0..2 {
         // An empty list has nothing to scroll to (its empty state is centred in the view).
@@ -871,6 +870,8 @@ pub fn show(
             !rows.is_empty() && content_w > client_w - if need_v { scrollbar::THICK } else { 0.0 };
         need_v = rows_h > client_h - header_h() - if need_h { scrollbar::THICK } else { 0.0 };
     }
+    let body_h = client_h - header_h() - if need_h { scrollbar::THICK } else { 0.0 };
+    let menu_key = keyboard(ui, st, rows, focus, body_h, &mut out);
     // Inclusive right edge of the header and rows, and bottom of the rows.
     let rr = cr - if need_v { scrollbar::THICK } else { 0.0 };
     let rb = cb - if need_h { scrollbar::THICK } else { 0.0 };
@@ -2789,6 +2790,81 @@ mod tests {
         let list = egui::Id::unique("download-list").accesskit_id();
         pass(&mut st, Some(0), vec![ask(list, Action::Focus)]);
         assert!(st.has_keys());
+    }
+
+    /// Page Down goes a page of whole rows each time, with part of a row in view below them too.
+    #[test]
+    fn page_down_goes_a_page_each_time() {
+        use crate::chrome::{IconKey, ShellIcons};
+        let ctx = egui::Context::default();
+        let mut defs = egui::FontDefinitions::default();
+        winui::install_fonts(&mut defs, None);
+        ctx.set_fonts(defs);
+        let rows: Vec<Row> = (0..200)
+            .map(|i| Row {
+                status_group: "Complete",
+                status_icon: crate::icons::StatusIcon::Complete,
+                warned: false,
+                busy: false,
+                icon: IconKey::Silk("page_white"),
+                queue: None,
+                cells: std::array::from_fn(|c| match c {
+                    0 => format!("file-{i}.zip"),
+                    _ => String::new(),
+                }),
+                status_whole: None,
+                private: None,
+                missing: false,
+                rate_tip: None,
+                progress: None,
+            })
+            .collect();
+        let selected = vec![false; rows.len()];
+        // Every height of a row's part in view.
+        for extra in 0..row_h() as usize {
+            let mut st = ListState::default();
+            st.set_keys(true);
+            let mut focus = 0;
+            let mut page = 0;
+            for turn in 1..=3 {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(900.0, 400.0))),
+                    events: vec![egui::Event::Key {
+                        key: egui::Key::PageDown,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                    ..Default::default()
+                };
+                let mut r = ListResponse::default();
+                let mut out = ctx.run_ui(input, |ui| {
+                    let size = egui::vec2(860.0, 300.0 + extra as f32);
+                    let outer = Rect::from_min_size(pos2(10.0, 10.0), size);
+                    let icons = &mut ShellIcons;
+                    r = show(
+                        ui,
+                        outer,
+                        &mut st,
+                        &rows,
+                        &selected,
+                        Some(focus),
+                        icons,
+                        &|_| String::new(),
+                    );
+                });
+                out.textures_delta.clear();
+                page = (r.body.unwrap().height() / row_h()).floor() as usize;
+                assert_eq!(
+                    r.pick,
+                    Some(Pick::Only(turn * page - 1)),
+                    "{extra} px, {turn}"
+                );
+                focus = turn * page - 1;
+            }
+            assert!(page > 5);
+        }
     }
 
     /// A list of 10,000 rows makes only the rows it draws in a frame (#2726), and those a screen

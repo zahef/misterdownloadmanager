@@ -14149,6 +14149,10 @@ menu	Classic	Классик
 #, machine
 menu	Clear all &filters	Барлык &фильтрларны чистарту
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Адресны күчерү
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Магнит сылтамасын күчереп алу
 #. menu command in the main window

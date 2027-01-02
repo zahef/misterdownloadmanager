@@ -116,7 +116,7 @@ pub fn keys(ctx: &egui::Context) {
 /// What a window's frame adds around its client, in screen pixels at 100 % display scale: the
 /// title bar and borders (Windows draws them at the display's scale, never the interface's).
 const FRAME: Vec2 = vec2(16.0, 40.0);
-/// Linux and macOS, where the work area isn't known here: the frame and the desktop's panels
+/// Linux and macOS, where [`room`] goes by the whole screen: the frame and the desktop's panels
 /// (a top bar, a dock or a taskbar) together, an estimate.
 #[cfg(not(windows))]
 const FRAME_AND_PANELS: Vec2 = vec2(32.0, 120.0);
@@ -153,7 +153,7 @@ fn test_work_area(ctx: &egui::Context, at: Pos2) -> Option<Rect> {
 }
 
 /// The monitor's work area around `at` (the screen without the taskbar), in points of the
-/// window being drawn; none where the window manager doesn't say (native Wayland, macOS),
+/// window being drawn; none where the window manager doesn't say (native Wayland),
 /// or in an off-screen test run (its windows are far off the screens and must stay there) without
 /// a test screen.
 pub fn work_area(ctx: &egui::Context, at: Pos2) -> Option<Rect> {
@@ -183,11 +183,41 @@ pub fn work_area(ctx: &egui::Context, at: Pos2) -> Option<Rect> {
         crate::unix::work_area(at * ppp)
             .map(|area| Rect::from_min_max(area.min / ppp, area.max / ppp))
     }
-    #[cfg(not(any(windows, target_os = "linux")))]
+    // In AppKit's points, the same on every screen, which only the interface size (egui's zoom)
+    // tells from the window's.
+    #[cfg(target_os = "macos")]
+    {
+        let zoom = ctx.zoom_factor();
+        let area = work_around(&crate::unix::macos_screens(), at * zoom)?;
+        Some(Rect::from_min_max(area.min / zoom, area.max / zoom))
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     {
         let _ = (ctx, at);
         None
     }
+}
+
+/// The work area of the screen `at` is on, else of the nearest one (the first of equals). By the
+/// whole screens: a point in the menu bar is in no work area, and with a screen above, that
+/// one's was the nearer.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn work_around(screens: &[Screen], at: Pos2) -> Option<Rect> {
+    let far = |s: &&Screen| s.rect.distance_sq_to_pos(at);
+    screens
+        .iter()
+        .min_by(|a, b| far(a).total_cmp(&far(b)))
+        .map(|s| s.work)
+}
+
+/// AppKit's rectangle (`x`, `y`, width, height), whose `y` counts up from the bottom of the
+/// first screen, `first_height` tall, as window places are given: down from that screen's top.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn from_appkit(first_height: f64, [x, y, w, h]: [f64; 4]) -> Rect {
+    Rect::from_min_size(
+        pos2(x as f32, (first_height - y - h) as f32),
+        vec2(w as f32, h as f32),
+    )
 }
 
 /// The largest client a window can have on the screen around `at`, in points: the work area
@@ -262,10 +292,10 @@ pub fn keep_inside(p: Pos2, outer: Vec2, area: Rect) -> Pos2 {
     )
 }
 
-/// A monitor in screen pixels: the whole screen and its work area (without the taskbar). Used by
-/// Windows' dialogs::keep_placed only: elsewhere a new window's place is the window manager's or
-/// in points that mean the same on every screen (see there).
-#[cfg_attr(not(windows), allow(dead_code))]
+/// A monitor: the whole screen and its work area (without the taskbar). In screen pixels for
+/// Windows' dialogs::keep_placed (elsewhere a new window's place is the window manager's or
+/// in points that mean the same on every screen, see there); in points on macOS ([`work_around`]).
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Screen {
     pub rect: Rect,
@@ -424,7 +454,7 @@ const CASCADE_UNKNOWN: i32 = 10;
 /// at the bottom of the screen), and with half the step where the screen has no such place left
 /// (a small screen at a large scale). A place whose window would hide another's whole title bar
 /// (a wider one over a narrower one) is taken only when no other is left. All in one unit
-/// (screen pixels); without an `area` (macOS, Wayland, an off-screen test run) the cascade begins
+/// (screen pixels); without an `area` (Wayland, an off-screen test run) the cascade begins
 /// again after [`CASCADE_UNKNOWN`] windows.
 pub fn cascaded(
     first: Pos2,
@@ -487,7 +517,7 @@ pub fn frame(ctx: &egui::Context) -> Vec2 {
 }
 
 /// The root window being drawn (the main window, the crash report window) brought inside the
-/// screen once: made no larger than its work area, and moved onto it (Windows). After a start
+/// screen once: made no larger than its work area, and moved onto it (where it is known). After a start
 /// at a large interface size, its window was laid out for a larger screen. `layout`: the size
 /// of a fixed layout the window shows ([`pane`]), given room for a scroll bar when cut.
 pub fn fit_window(ctx: &egui::Context, min: Vec2, layout: Option<Vec2>) {
@@ -925,6 +955,38 @@ mod tests {
         );
     }
 
+    /// macOS's screens as AppKit gives them (up from the first one's bottom): the first with its
+    /// menu bar (24) and Dock (70), one above it, one to its right that is taller. A place is on
+    /// the screen it is in, or on the nearest one (under the menu bar, over the Dock).
+    #[test]
+    fn a_macs_work_areas_are_counted_from_the_top() {
+        let first = from_appkit(956.0, [0.0, 70.0, 1470.0, 862.0]);
+        assert_eq!(first, work(0.0, 24.0, 1470.0, 886.0));
+        let above = from_appkit(956.0, [0.0, 956.0, 1920.0, 1055.0]);
+        assert_eq!(above, work(0.0, -1055.0, 1920.0, 0.0));
+        let right = from_appkit(956.0, [1470.0, -244.0, 1600.0, 1175.0]);
+        assert_eq!(right, work(1470.0, 25.0, 3070.0, 1200.0));
+        let screen = |x: f64, y: f64, w: f64, h: f64, work| Screen {
+            rect: from_appkit(956.0, [x, y, w, h]),
+            work,
+        };
+        let all = [
+            screen(0.0, 0.0, 1470.0, 956.0, first),
+            screen(0.0, 956.0, 1920.0, 1080.0, above),
+            screen(1470.0, -244.0, 1600.0, 1200.0, right),
+        ];
+        assert_eq!(work_around(&all, pos2(700.0, 500.0)), Some(first));
+        assert_eq!(work_around(&all, pos2(700.0, 930.0)), Some(first));
+        assert_eq!(work_around(&all, pos2(700.0, -300.0)), Some(above));
+        assert_eq!(work_around(&all, pos2(2000.0, 1190.0)), Some(right));
+        assert_eq!(work_around(&[], pos2(0.0, 0.0)), None);
+        // An icon in the first screen's menu bar, nearer to the work area above than to its own:
+        // the panel opens under the icon, on its screen.
+        for y in [0.0, 5.0, 11.0, 23.0] {
+            assert_eq!(work_around(&all, pos2(1200.0, y)), Some(first), "{y}");
+        }
+    }
+
     /// Off the bottom-right: moved back in; larger than the area: its top-left (the title bar) in.
     #[test]
     fn a_window_is_kept_inside_the_work_area() {
@@ -1260,7 +1322,7 @@ mod tests {
         assert_eq!(p, pos2(0.0, 0.0));
     }
 
-    /// No work area known (macOS, Wayland, off-screen): a step down and to the trailing side for
+    /// No work area known (Wayland, off-screen): a step down and to the trailing side for
     /// each window in the way, the first step free.
     #[test]
     fn download_windows_cascade_where_the_screen_is_unknown() {

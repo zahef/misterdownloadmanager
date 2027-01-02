@@ -14150,6 +14150,10 @@ menu	Classic	ክላሲክ
 #, machine
 menu	Clear all &filters	ሁሉንም &ማጣሪያዎች አጽዳ
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	አድራሻውን ይቅዱ
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	መግነጢሳዊ አገናኝ ቅዳ
 #. menu command in the main window

@@ -272,7 +272,11 @@ fn ef2_blocks(text: &str) -> Vec<Imported> {
         match line {
             "<" => cur = Some(Imported::default()),
             ">" => {
-                if let Some(d) = cur.take().filter(|d| downloadable(&d.url)) {
+                let Some(mut d) = cur.take() else { continue };
+                // A torrent's address is its magnet link.
+                let magnet = magnet_link(&d.url);
+                if magnet.is_some() || downloadable(&d.url) {
+                    d.url = magnet.unwrap_or(d.url);
                     out.push(d);
                 }
             }
@@ -376,7 +380,7 @@ fn scheme_start(lower: &str, sep: usize) -> usize {
         .find(|(_, c)| !c.is_ascii_alphabetic())
         .map_or(0, |(i, c)| i + c.len_utf8());
     let word = &lower[start..sep];
-    ["https", "http", "ftps", "ftp"]
+    ["https", "http", "ftps", "ftpes", "ftp"]
         .iter()
         .find(|s| word.len() > s.len() && word.ends_with(*s))
         .map_or(start, |s| sep - s.len())
@@ -578,6 +582,34 @@ mod tests {
         );
     }
 
+    /// A torrent's block (its address is its magnet link) comes back with the others, in the
+    /// list's order, as from a text file; one MDM can't download still doesn't.
+    #[test]
+    fn torrents_in_an_ef2_export_come_back() {
+        let urls = ["https://x.org/a.zip", MAGNET, "ftp://y.org/b.iso"];
+        let items: Vec<Item> = (1..)
+            .zip(urls)
+            .map(|(id, u)| {
+                let dest = format!("C:\\d\\{id}").into();
+                Item::new(
+                    id,
+                    u.parse().unwrap(),
+                    dest,
+                    crate::model::Category::General,
+                )
+            })
+            .collect();
+        assert_eq!(found(&export_text(&items)), urls);
+        let ef2 = export_ef2(&items);
+        assert_eq!(found(&ef2), urls);
+        let others = "<\r\nmagnet:?dn=no-hash\r\n>\r\n<\r\nfile:///C:/x.zip\r\n>\r\n";
+        assert_eq!(found(&format!("{ef2}{others}")), urls);
+        assert_eq!(found(&export_ef2(&items[1..2])), [MAGNET]);
+        // Written with `&amp;` by another program: read as in a text file.
+        let written = ef2.replace('&', "&amp;");
+        assert_eq!(found(&written), urls);
+    }
+
     /// #1963: `.ef2` blocks carrying `filename:` keep only a sanitized single file name, leaving
     /// out any folder parts or drive letters, and falling back to URL naming when empty.
     #[test]
@@ -652,6 +684,15 @@ mod tests {
         );
         assert_eq!(found(""), Vec::<String>::new());
         assert_eq!(found("no links here, only words."), Vec::<String>::new());
+    }
+
+    /// An address stuck to the word before it is found, whichever way MDM downloads it.
+    #[test]
+    fn an_address_glued_to_a_word_is_found() {
+        for scheme in ["http", "https", "ftp", "ftps", "ftpes"] {
+            let url = format!("{scheme}://files.example/a.iso");
+            assert_eq!(found(&format!("Link{url}")), [url]);
+        }
     }
 
     /// #3043: an apostrophe inside an address is part of it, so a list exported as text comes back

@@ -142,7 +142,9 @@ Use it when a click on a download link in the browser doesn't reach MDM.
 
 ## The browser's right-click menu (greyed) {#context-menu}
 
-**Customize MDM menu items in context menu of browsers → Edit...** is greyed. The extension's right-click menu items (**Download with MDM** and the others) are set in the browser itself: see [Browser integration](browser-integration.md).
+**Customize MDM menu items in context menu of browsers → Edit...** is greyed. In the browser,
+click the extension's toolbar button and open **Settings → More options** to choose which
+[right-click commands](browser-integration.md#right-click-download-with-mister-download-manager) to show.
 
 ## The download button over videos {#download-panels}
 

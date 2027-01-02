@@ -19,7 +19,7 @@ The AppImage doesn't bring the system's libraries: if one MDM needs is missing (
 MDM connects itself to the browsers installed on your computer each time it starts (the AppImage writes the browsers' helper files in your home folder). Then add the extension to each browser:
 
 1. Start MDM once. Its **Add Mister Download Manager to your browser** window lists the browsers it found; **Add the extension** opens the store's page in that browser.
-2. In Firefox, click **Add to Firefox** on [the add-on's page](https://addons.mozilla.org/firefox/addon/mister-download-manager/). In Chrome, Brave, Edge, Opera or Vivaldi, click **Add to Chrome** on [the extension's page in the Chrome Web Store](https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp).
+2. In Firefox, click **Add to Firefox** on [the add-on's page](https://addons.mozilla.org/firefox/addon/mister-download-manager/). In Edge, click **Get** on [its page in Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/mister-download-manager/hboeebimpjfagammfmiepdadlgmoddag). In Chrome, Brave, Opera or Vivaldi, click **Add to Chrome** on [the extension's page in the Chrome Web Store](https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp).
 3. Click a download link in the browser: MDM opens **Download File Info**.
 
 **Firefox as a Snap** (Ubuntu's own Firefox, Kubuntu's too) works: the first time the extension calls MDM, the desktop asks **Allow Firefox to start WebExtension backend?** Choose **Allow**.

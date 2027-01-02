@@ -59,15 +59,60 @@ pub enum Symptom {
     TimedOut,
     /// No route.
     Unreachable,
+    /// macOS: no route to a device on the local network ([`of_download`]).
+    LocalNetwork,
     /// The secure connection failed (an antivirus or a proxy reading HTTPS).
     Secure,
 }
 
 impl Symptom {
-    /// There is no doubt that something on this computer stopped the connection.
+    /// Worth a check at the first failure: something on this computer stopped the connection, or
+    /// (the local network) no other server's failure would say more.
     pub fn sure(self) -> bool {
-        self == Symptom::Blocked
+        matches!(self, Symptom::Blocked | Symptom::LocalNetwork)
     }
+}
+
+/// The kind of the failure `e` of a download from `url`: [`of_engine`]'s, or the local network's
+/// ([`local_network`]).
+pub fn of_download(e: &mdm_engine::Error, url: &url::Url) -> Option<Symptom> {
+    let symptom = of_engine(e)?;
+    let no_route = match e {
+        mdm_engine::Error::Http(h) => no_route(h),
+        // FTP's keeps the system's words, macOS's here (always English).
+        mdm_engine::Error::Net { cause, .. } => cause.starts_with("No route to host"),
+        _ => false,
+    };
+    Some(if local_network(no_route, url, cfg!(target_os = "macos")) {
+        Symptom::LocalNetwork
+    } else {
+        symptom
+    })
+}
+
+/// Whether an I/O error in `e`'s chain says "No route to host".
+fn no_route(e: &(dyn StdError + 'static)) -> bool {
+    chain_any(e, &|io| io.kind() == io::ErrorKind::HostUnreachable)
+}
+
+/// Whether macOS may be the one refusing (#2735): since macOS 15 an app reaches the devices on
+/// the local network only once the person allows it, and until the question is answered, or after
+/// Don't Allow, each connection there fails with "No route to host", as a cable out would.
+fn local_network(no_route: bool, url: &url::Url, mac: bool) -> bool {
+    mac && no_route
+        && match url.host() {
+            Some(url::Host::Ipv4(a)) => a.is_private() || a.is_link_local(),
+            Some(url::Host::Ipv6(a)) => {
+                let s = a.segments()[0];
+                (s & 0xfe00) == 0xfc00 || (s & 0xffc0) == 0xfe80
+            }
+            // A name only the local network gives: nas.local, or a plain "nas".
+            Some(url::Host::Domain(d)) => {
+                let d = d.trim_end_matches('.');
+                d != "localhost" && (!d.contains('.') || d.ends_with(".local"))
+            }
+            None => false,
+        }
 }
 
 /// The kind of a download's failure, when it is a connection's.
@@ -123,16 +168,21 @@ fn from_fault(f: mdm_engine::fault::Fault) -> Option<Symptom> {
 
 /// Whether an I/O error in `e`'s chain is the system refusing the connection itself.
 fn chain_blocked(e: &(dyn StdError + 'static)) -> bool {
+    chain_any(e, &|io| {
+        io.raw_os_error()
+            .is_some_and(|c| blocked_code(c, cfg!(windows)))
+    })
+}
+
+/// Whether an I/O error in `e`'s chain is one `is` says yes to.
+fn chain_any(e: &(dyn StdError + 'static), is: &dyn Fn(&io::Error) -> bool) -> bool {
     let mut next = Some(e);
     while let Some(err) = next {
         if let Some(io) = err.downcast_ref::<io::Error>() {
-            if io
-                .raw_os_error()
-                .is_some_and(|c| blocked_code(c, cfg!(windows)))
-            {
+            if is(io) {
                 return true;
             }
-            if io.get_ref().is_some_and(|inner| chain_blocked(inner)) {
+            if io.get_ref().is_some_and(|inner| chain_any(inner, is)) {
                 return true;
             }
         }
@@ -282,6 +332,9 @@ pub struct Facts {
     pub own_dns: Option<String>,
     /// The system's DNS finds the name the chosen one didn't.
     pub system_dns_finds: Option<bool>,
+    /// This macOS lets an app reach the local network only once the person allows it (15 and
+    /// later); read for [`Symptom::LocalNetwork`] alone.
+    pub local_network_asked: bool,
 }
 
 /// Why MDM couldn't connect.
@@ -300,6 +353,8 @@ pub enum Cause {
     Vpn { adapter: String },
     /// A secure connection failed: an antivirus's HTTPS scanning, or a proxy, reads it.
     Intercepted { found: Option<Found> },
+    /// macOS keeps MDM from the devices on the local network until it is allowed there.
+    LocalNetwork,
     /// No server's name is found.
     NoName,
 }
@@ -321,6 +376,7 @@ impl Cause {
             Cause::Intercepted { found } => {
                 format!("tls:{}", found.as_ref().map_or("", |f| f.name.as_str()))
             }
+            Cause::LocalNetwork => "local-network".into(),
             Cause::NoName => "name".into(),
         }
     }
@@ -362,7 +418,15 @@ pub fn diagnose(symptom: Symptom, f: &Facts) -> Option<Cause> {
             },
             _ => Cause::NoName,
         }),
-        Symptom::Refused | Symptom::Reset | Symptom::TimedOut | Symptom::Unreachable => {
+        // A VPN that is connected may lead those addresses elsewhere: it is named, below.
+        Symptom::LocalNetwork if f.local_network_asked && f.vpn.is_none() => {
+            Some(Cause::LocalNetwork)
+        }
+        Symptom::Refused
+        | Symptom::Reset
+        | Symptom::TimedOut
+        | Symptom::Unreachable
+        | Symptom::LocalNetwork => {
             if !f.rules.is_empty() {
                 Some(Cause::Rule {
                     rules: f.rules.clone(),
@@ -560,7 +624,22 @@ pub fn gather(url: &url::Url, symptom: Symptom) -> Facts {
         rules: Vec::new(),
         own_dns,
         system_dns_finds,
+        #[cfg(target_os = "macos")]
+        local_network_asked: symptom == Symptom::LocalNetwork
+            && crate::unix::macos_version().is_some_and(|v| asks_for_local_network(&v)),
+        #[cfg(not(target_os = "macos"))]
+        local_network_asked: false,
     }
+}
+
+/// Whether macOS `version` ("15.3.1") asks before an app reaches the local network: 15 and later.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn asks_for_local_network(version: &str) -> bool {
+    version
+        .split('.')
+        .next()
+        .and_then(|major| major.trim().parse::<u32>().ok())
+        .is_some_and(|major| major >= 15)
 }
 
 /// The security programs installed, as the system lists them.
@@ -622,7 +701,8 @@ fn proxy_answers(address: &str) -> Option<bool> {
 /// (a Windows Firewall rule blocks MDM), `blocked` (the system refused, no program known),
 /// `product:<name>` (that security program blocks it, as Security Center names it), `maybe:<name>`
 /// (no answer, that program installed), `proxy:<host:port>`, `vpn:<adapter>`, `dns:<name>`,
-/// `name` (no name found), `tls:<name>` (a secure connection failed, that antivirus installed).
+/// `local` (macOS keeps MDM from the local network), `name` (no name found), `tls:<name>` (a
+/// secure connection failed, that antivirus installed).
 pub fn forced(spec: &str) -> Option<(Symptom, Facts)> {
     let (what, arg) = match spec.split_once(':') {
         Some((w, a)) => (w.trim(), a.trim()),
@@ -675,6 +755,13 @@ pub fn forced(spec: &str) -> Option<(Symptom, Facts)> {
             Facts {
                 own_dns: Some(arg.into()),
                 system_dns_finds: Some(true),
+                ..Facts::default()
+            },
+        ),
+        "local" => (
+            Symptom::LocalNetwork,
+            Facts {
+                local_network_asked: true,
                 ..Facts::default()
             },
         ),
@@ -747,6 +834,8 @@ pub fn short(c: &Cause) -> String {
             // i18n: added to a download's error (#2545): a proxy that reads secure (HTTPS) connections
             t("a proxy may be reading HTTPS").to_owned()
         }
+        // i18n: added to a download's error (#2735): macOS lets an app reach the devices on the local network (a NAS, a router) only once it is allowed
+        Cause::LocalNetwork => t("macOS may be keeping MDM off the local network").to_owned(),
         // i18n: added to a download's error (#2545): no server name is found (no connection, or the DNS)
         Cause::NoName => t("no server's name is found").to_owned(),
     }
@@ -828,6 +917,10 @@ pub fn headline(c: &Cause) -> String {
             // i18n: the network notice's headline (#2545): secure (HTTPS) connections fail through the proxy in use
             t("Secure connections fail: the proxy in use may be reading them.").to_owned()
         }
+        Cause::LocalNetwork => {
+            // i18n: the network notice's headline (#2735) on a Mac: a download from a device on the local network (a NAS, a router) failed, and macOS lets an app reach them only once it is allowed
+            t("macOS may be keeping MDM from the devices on your local network.").to_owned()
+        }
         Cause::NoName => {
             // i18n: the network notice's headline (#2545): servers' names (such as github.com) can't be turned into addresses
             t("MDM can't find servers' addresses.").to_owned()
@@ -876,6 +969,11 @@ pub fn steps(c: &Cause, program: &str) -> String {
         Cause::Intercepted { found: None } => t(
             // i18n: the network notice's steps (#2545) when the proxy may break MDM's secure connections
             "Turn the proxy off once and try again, or ask whoever runs it to let MDM through.",
+        )
+        .to_owned(),
+        Cause::LocalNetwork => t(
+            // i18n: the network notice's steps (#2735) on a Mac; Allow is the button of macOS's own question; System Settings, Privacy & Security, Local Network are macOS's own names (use Apple's own translations)
+            "If macOS is asking about devices on your local network, choose Allow. Otherwise open System Settings → Privacy & Security → Local Network and turn on Mister Download Manager. If it is already on, check that the device is on and that no VPN is in the way.",
         )
         .to_owned(),
         Cause::NoName => t(
@@ -1593,6 +1691,86 @@ mod tests {
         }
     }
 
+    /// #2735: macOS 15 answers "No route to host" for the local network until the person allows MDM
+    /// there. A download from a device on it says so at its first failure; one from the internet,
+    /// another failure, another system or an earlier macOS doesn't.
+    #[test]
+    fn a_mac_that_keeps_mdm_off_the_local_network() {
+        let at = |address: &str| url::Url::parse(address).unwrap();
+        for local in [
+            "http://192.168.1.20/film.mkv",
+            "ftp://10.0.0.5/a.iso",
+            "http://169.254.7.7/a",
+            "http://[fe80::1]/a",
+            "http://[fd12:3456::1]/a",
+            "http://nas.local:5000/a",
+            "http://nas/a",
+        ] {
+            assert!(local_network(true, &at(local), true), "{local}");
+            assert!(!local_network(false, &at(local), true), "{local}");
+            assert!(!local_network(true, &at(local), false), "{local}");
+        }
+        for elsewhere in [
+            "https://files.example/a",
+            "http://203.0.113.9/a",
+            "http://127.0.0.1/a",
+            "http://localhost/a",
+            "http://[2001:db8::1]/a",
+        ] {
+            assert!(!local_network(true, &at(elsewhere), true), "{elsewhere}");
+        }
+        // The system's error, as it comes inside a request's; FTP's keeps its words.
+        let system = io::Error::from(io::ErrorKind::HostUnreachable);
+        assert!(no_route(&io::Error::other(system)));
+        assert!(!no_route(&io::Error::from(
+            io::ErrorKind::ConnectionRefused
+        )));
+        let failed = mdm_engine::Error::Net {
+            kind: mdm_engine::NetKind::Connect,
+            cause: "No route to host".into(),
+        };
+        let mac = if cfg!(target_os = "macos") {
+            Symptom::LocalNetwork
+        } else {
+            Symptom::Unreachable
+        };
+        let nas = at("ftp://192.168.1.20/a");
+        let web = at("ftp://203.0.113.9/a");
+        assert_eq!(of_download(&failed, &nas), Some(mac));
+        assert_eq!(of_download(&failed, &web), Some(Symptom::Unreachable));
+        assert_eq!(of_download(&mdm_engine::Error::DiskFull, &nas), None);
+
+        let asked = Facts {
+            local_network_asked: true,
+            ..Facts::default()
+        };
+        assert_eq!(
+            diagnose(Symptom::LocalNetwork, &asked),
+            Some(Cause::LocalNetwork)
+        );
+        assert_eq!(diagnose(Symptom::LocalNetwork, &Facts::default()), None);
+        let vpn = Facts {
+            vpn: Some("utun4".into()),
+            ..asked.clone()
+        };
+        assert!(matches!(
+            diagnose(Symptom::LocalNetwork, &vpn),
+            Some(Cause::Vpn { .. })
+        ));
+        assert_eq!(diagnose(Symptom::Unreachable, &asked), None);
+        for (version, asks) in [
+            ("15.0", true),
+            ("27.3", true),
+            ("14.7.6", false),
+            ("", false),
+        ] {
+            assert_eq!(asks_for_local_network(version), asks, "{version}");
+        }
+        let mut w = Watch::default();
+        w.failed(Some(1), &nas, Symptom::LocalNetwork);
+        assert!(w.worth(Symptom::LocalNetwork), "one device is enough");
+    }
+
     /// Every known program has its own steps, and the generic text names the program found.
     #[test]
     fn every_product_has_steps() {
@@ -1818,6 +1996,7 @@ mod tests {
             "proxy:127.0.0.1:8080",
             "vpn:ProtonVPN",
             "dns:Cloudflare",
+            "local",
             "name",
             "tls:Kaspersky Premium",
         ] {

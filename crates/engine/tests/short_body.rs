@@ -235,6 +235,82 @@ async fn a_compressed_answer_cut_short_fails_to_uncompress() {
     assert!(!dir.path().join("data.bin").exists());
 }
 
+/// An empty file sent with a content coding (an export with no rows) is an empty file, and so
+/// checked against its checksum, on a Resume too: no byte is no stream to uncompress. Where the
+/// server never said it is empty, it still fails as one cut short does (above).
+#[tokio::test]
+async fn an_empty_answer_with_a_coding_is_an_empty_file() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    // Every answer is empty: `/sized/<coding>` says so, `/unsaid/<coding>` doesn't.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((mut s, _)) = listener.accept().await {
+            let mut buf = [0u8; 4096];
+            let n = s.read(&mut buf).await.unwrap_or(0);
+            let head = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
+            let mut path = head.split([' ', '/']).filter(|p| !p.is_empty()).skip(1);
+            let (kind, coding) = (path.next().unwrap_or(""), path.next().unwrap_or(""));
+            let length = if kind == "sized" {
+                "Content-Length: 0\r\n"
+            } else {
+                ""
+            };
+            let answer = format!(
+                "HTTP/1.1 200 OK\r\nContent-Encoding: {coding}\r\n{length}Connection: close\r\n\r\n"
+            );
+            let _ = s.write_all(answer.as_bytes()).await;
+        }
+    });
+    let with = |checksum: Option<&str>| Options {
+        checksum: checksum.map(|c| mdm_engine::verify::Hash::parse(c).unwrap()),
+        ..Options::default()
+    };
+    let get = async |path: &str, checksum: Option<&str>| {
+        let dir = tempfile::tempdir().unwrap();
+        let req = Request {
+            url: format!("http://127.0.0.1:{port}/{path}").parse().unwrap(),
+            headers: Default::default(),
+            dest: Destination::File(dir.path().join("export.csv")),
+        };
+        let (r, events) = to_the_end(Download::start(req, with(checksum))).await;
+        (r, events, dir)
+    };
+    let empty_md5 = "d41d8cd98f00b204e9800998ecf8427e";
+    for path in [
+        "sized/gzip",
+        "sized/deflate",
+        "sized/br",
+        "sized/zstd",
+        "sized/gzip,br",
+    ] {
+        let (r, events, dir) = get(path, Some(empty_md5)).await;
+        let out = r.unwrap_or_else(|e| panic!("{path}: {e}: {events:?}"));
+        assert_eq!((out.size, out.size_unchecked), (0, false), "{path}");
+        assert!(
+            said(&events, "Checksum verified (MD5)"),
+            "{path}: {events:?}"
+        );
+        holds(&out.path, 0, 0);
+        assert_eq!(names(dir.path()), ["export.csv"], "{path}");
+    }
+    let (r, events, dir) = get("sized/gzip", Some("9e107d9d372bb6826bd81d3542a419d6")).await;
+    assert!(
+        matches!(r, Err(Error::ChecksumMismatch("MD5"))),
+        "{r:?} {events:?}"
+    );
+    let state = mdm_engine::state::state_path(&dir.path().join("export.csv"));
+    let again = Download::resume(state, Default::default(), with(Some(empty_md5))).unwrap();
+    let (r, events) = to_the_end(again).await;
+    assert_eq!(r.unwrap_or_else(|e| panic!("{e}: {events:?}")).size, 0);
+    let (r, events, dir) = get("unsaid/gzip", None).await;
+    assert!(
+        matches!(r, Err(Error::Undecodable { .. })),
+        "{r:?} {events:?}"
+    );
+    assert!(!dir.path().join("export.csv").exists());
+}
+
 /// Stopped and kept (#1780), what arrived is the file the user chose: not asked again.
 #[tokio::test]
 async fn a_kept_answer_is_not_asked_again() {

@@ -9,13 +9,30 @@ use std::collections::HashSet;
 use serde_json::Value;
 use url::Url;
 
-/// Each `<name …>` tag in `page` (the name in any case, as a whole word), from `<` to its `>`
-/// (or the end), with its byte offset.
+/// Each `<name …>` tag in `page` (the name in any case, as a whole word), from `<` to the next
+/// `>` (or the end), with its byte offset. The page may still hold its scripts and comments: a
+/// piece of a tag in one (`'<script src="'`) ends soon, and doesn't take in the real tag after it.
 pub(crate) fn tags<'a>(page: &'a str, name: &'a str) -> impl Iterator<Item = (usize, &'a str)> {
+    find_tags(page, name, false)
+}
+
+/// [`tags`] of a page without its scripts and comments ([`markup`]), as browsers read them: a `>`
+/// inside a quoted value is the value's, and the tag goes on to its own.
+fn markup_tags<'a>(page: &'a str, name: &'a str) -> impl Iterator<Item = (usize, &'a str)> {
+    find_tags(page, name, true)
+}
+
+fn find_tags<'a>(
+    page: &'a str,
+    name: &'a str,
+    quotes: bool,
+) -> impl Iterator<Item = (usize, &'a str)> {
     // ASCII lowercasing keeps every byte offset.
     let lower = page.to_ascii_lowercase();
     let open = format!("<{}", name.to_ascii_lowercase());
     let mut at = 0;
+    // Where a quote opens that never closes: a tag before it ends at its first `>`.
+    let mut unclosed = if quotes { 0 } else { usize::MAX };
     std::iter::from_fn(move || {
         while let Some(i) = lower[at..].find(&open) {
             let start = at + i;
@@ -29,14 +46,44 @@ pub(crate) fn tags<'a>(page: &'a str, name: &'a str) -> impl Iterator<Item = (us
             {
                 continue;
             }
-            let end = lower[after..]
-                .find('>')
-                .map_or(lower.len(), |e| after + e + 1);
+            let whole = if after < unclosed {
+                None
+            } else {
+                tag_end(&lower[after..])
+                    .map_err(|quote| unclosed = after + quote)
+                    .ok()
+            };
+            let end = after
+                + whole.unwrap_or_else(|| {
+                    let rest = &lower[after..];
+                    rest.find('>').map_or(rest.len(), |e| e + 1)
+                });
             at = end;
             return Some((start, &page[start..end]));
         }
         None
     })
+}
+
+/// Where a tag ends, `rest` being what follows its name: past its `>`, one inside a quoted value
+/// not counted (the end of `rest` when it has none). Err: where a quote opens that never closes.
+fn tag_end(rest: &str) -> Result<usize, usize> {
+    let mut at = 0;
+    while let Some(i) = rest[at..].find(['>', '=']) {
+        at += i + 1;
+        if rest[..at].ends_with('>') {
+            return Ok(at);
+        }
+        let value = rest[at..].trim_start();
+        at = rest.len() - value.len();
+        at += match value.chars().next() {
+            Some(q @ ('"' | '\'')) => value[1..].find(q).ok_or(at)? + 2,
+            _ => value
+                .find(|c: char| c.is_whitespace() || c == '>')
+                .unwrap_or(value.len()),
+        };
+    }
+    Ok(rest.len())
 }
 
 /// The value of attribute `name` (any case) in the tag `tag` (`<input type=hidden name="id">`),
@@ -181,7 +228,7 @@ pub(crate) fn text_of_class(page: &str, class: &str) -> Option<String> {
 /// an address in them isn't a link.
 pub fn links(page: &str, at: &Url) -> Vec<Url> {
     let page = markup(page);
-    let base = tags(&page, "base")
+    let base = markup_tags(&page, "base")
         .find_map(|(_, t)| attribute(t, "href"))
         .and_then(|h| at.join(decode(&h).trim()).ok())
         .unwrap_or_else(|| at.clone());
@@ -193,7 +240,9 @@ pub fn links(page: &str, at: &Url) -> Vec<Url> {
         ("audio", "src"),
         ("source", "src"),
     ] {
-        found.extend(tags(&page, name).filter_map(|(i, t)| attribute(t, attr).map(|v| (i, v))));
+        found.extend(
+            markup_tags(&page, name).filter_map(|(i, t)| attribute(t, attr).map(|v| (i, v))),
+        );
     }
     found.sort_by_key(|(i, _)| *i);
     let mut seen = HashSet::new();
@@ -288,7 +337,7 @@ pub fn declared_videos(page: &str, at: &Url) -> DeclaredVideos {
     }
     // Meta tags in the markup only: not in a script's template or a comment.
     let markup = markup(page);
-    let metas: Vec<(String, String)> = tags(&markup, "meta")
+    let metas: Vec<(String, String)> = markup_tags(&markup, "meta")
         .filter_map(|(_, t)| {
             let key = attribute(t, "property").or_else(|| attribute(t, "name"))?;
             let value = attribute(t, "content")?;
@@ -537,7 +586,7 @@ fn opening(lower: &str, at: usize, open: &str) -> Option<usize> {
 /// decoded, white space collapsed, up to its closing tag. None when there is none.
 pub(crate) fn element_text(page: &str, name: &str) -> Option<String> {
     let page = markup(page);
-    let (start, tag) = tags(&page, name).next()?;
+    let (start, tag) = markup_tags(&page, name).next()?;
     let inner = start + tag.len();
     let close = format!("</{}", name.to_ascii_lowercase());
     let end = page[inner..]
@@ -595,6 +644,60 @@ mod tests {
         let page = "<META a=1><metadata><meta\nb=2/><p>";
         let found: Vec<_> = tags(page, "meta").map(|(_, t)| t).collect();
         assert_eq!(found, ["<META a=1>", "<meta\nb=2/>"]);
+    }
+
+    /// A `>` inside a quoted value is the value's: the tag goes on to its own.
+    #[test]
+    fn a_quoted_value_may_hold_a_greater_than_sign() {
+        let page = r#"<p>Größe &gt; 1</p><a title="Setup > 64-bit" href="one.zip">1</a>
+            <a onclick = 'if (n > 1) go("x")' href=two.zip>2</a>
+            <A DATA-TIP="<b>New</b>" HREF="three.zip">3</A>
+            <a title=it's href="four.zip">4</a> <a href=five.zip?a="b>5</a>
+            <a href="six.zip" title="a > b>6</a> <a title='7 > 6' href='seven.zip'>7</a>"#;
+        assert_eq!(
+            found(page, "https://example.com/"),
+            [
+                "https://example.com/one.zip",
+                "https://example.com/two.zip",
+                "https://example.com/three.zip",
+                "https://example.com/four.zip",
+                "https://example.com/five.zip?a=%22b",
+                "https://example.com/six.zip",
+                "https://example.com/seven.zip",
+            ]
+        );
+        let tag = r#"<meta content="a > b" name=x>"#;
+        let page = format!("ä{tag}>");
+        assert_eq!(markup_tags(&page, "meta").collect::<Vec<_>>(), [(2, tag)]);
+    }
+
+    /// Where a page is read with its scripts and comments, a piece of a tag in one of them doesn't
+    /// take in the real tag after it.
+    #[test]
+    fn a_piece_of_a_tag_in_a_script_hides_no_tag() {
+        let json_ld = r#"<script type="application/ld+json">{}</script>"#;
+        for before in [
+            r#"<script>if (h.indexOf('<script src="') > -1) go();</script>"#,
+            r#"<!-- <script src="old.js> -->"#,
+        ] {
+            assert_eq!(
+                json_ld_blocks(&format!("{before}{json_ld}")),
+                ["{}"],
+                "{before}"
+            );
+        }
+        let page = r#"<script>s = '<meta name="';</script><meta http-equiv="refresh">"#;
+        let refresh = |(_, t)| attribute(t, "http-equiv").is_some_and(|v| v == "refresh");
+        assert!(tags(page, "meta").any(refresh));
+    }
+
+    /// A quote that never closes is looked for once, not again from every tag before it.
+    #[test]
+    fn a_page_of_broken_tags_is_read_in_one_go() {
+        let page = format!("{}<a x=\"", "<a x=\">\"y ".repeat(200_000));
+        let started = std::time::Instant::now();
+        assert_eq!(markup_tags(&page, "a").count(), 200_001);
+        assert!(started.elapsed().as_secs() < 30, "{:?}", started.elapsed());
     }
 
     #[test]

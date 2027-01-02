@@ -14149,6 +14149,10 @@ menu	Classic	Tawhito
 #, machine
 menu	Clear all &filters	Whakawātea ngā &tātari katoa
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Tārua wāhitau
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Tārua hononga autō
 #. menu command in the main window

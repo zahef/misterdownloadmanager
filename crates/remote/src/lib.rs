@@ -233,6 +233,9 @@ struct State {
     /// The addresses listened on, and their tasks.
     ips: Vec<IpAddr>,
     tasks: Vec<tokio::task::JoinHandle<()>>,
+    /// The sockets of `tasks`. A stopped task lets go of its port only a moment later, so a
+    /// restart that can't bind the same address goes on with the socket it has.
+    sockets: Vec<std::net::TcpListener>,
     fingerprint: Option<String>,
     /// The address watch (every local network address: they come and go).
     watch: Option<tokio::task::JoinHandle<()>>,
@@ -562,6 +565,7 @@ impl Inner {
         if let Some(w) = st.watch.take() {
             w.abort();
         }
+        let mut old = std::mem::take(&mut st.sockets);
         st.ips.clear();
         st.generation += 1;
         this.discovery.lock().unwrap().withdraw();
@@ -600,7 +604,13 @@ impl Inner {
             if !may_bind(*ip) {
                 continue;
             }
-            match std::net::TcpListener::bind((*ip, st.config.port)) {
+            let at = SocketAddr::new(*ip, st.config.port);
+            // `old` keeps the port taken while it still listens there.
+            let socket = std::net::TcpListener::bind(at).or_else(|e| {
+                let kept = old.iter().position(|s| s.local_addr().ok() == Some(at));
+                kept.map(|i| old.swap_remove(i)).ok_or(e)
+            });
+            match socket.and_then(|s| Ok((s.try_clone()?, s))) {
                 Ok(l) => bound.push(l),
                 Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
                     failure = Some(Status::PortInUse(st.config.port));
@@ -611,7 +621,7 @@ impl Inner {
             }
         }
         let mut addrs = Vec::new();
-        for l in bound {
+        for (l, socket) in bound {
             let Ok(addr) = l.local_addr() else { continue };
             if l.set_nonblocking(true).is_err() {
                 continue;
@@ -632,6 +642,7 @@ impl Inner {
                 let _ = axum::serve(listener, app).await;
             });
             st.tasks.push(task);
+            st.sockets.push(socket);
             addrs.push(addr);
         }
         tracing::info!("remote control: listening on {addrs:?}");
@@ -671,5 +682,39 @@ async fn watch(weak: Weak<Inner>) {
             Inner::restart(&this, &mut st);
             return;
         }
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use std::net::{Shutdown, TcpStream};
+
+    use super::*;
+
+    /// The system ended the listener: the next change listens anew.
+    #[test]
+    fn an_ended_listener_is_replaced() {
+        loopback_only(true);
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let sink = mdm_ipc::Sink::new(std::sync::mpsc::channel().0, Arc::new(|| {}));
+        let texts: Texts = Arc::new(|_| PageTexts::default());
+        let remote = Remote::new(rt.handle().clone(), dir.path().into(), sink, texts);
+        let mut config = Config {
+            on: true,
+            port: 0,
+            listen: "127.0.0.1".into(),
+            ..Default::default()
+        };
+        remote.apply(config.clone());
+        let socket = remote.inner.state.lock().unwrap().sockets[0].try_clone();
+        let at = socket.as_ref().unwrap().local_addr().unwrap();
+        let socket = TcpStream::from(std::os::fd::OwnedFd::from(socket.unwrap()));
+        socket.shutdown(Shutdown::Both).unwrap();
+        assert!(TcpStream::connect(at).is_err());
+        config.port = at.port();
+        remote.apply(config);
+        assert_eq!(remote.status(), Status::Listening(vec![at]));
+        assert!(TcpStream::connect(at).is_ok());
     }
 }

@@ -131,6 +131,11 @@ display form, `versionCode` git's. Install and drive it with the emulator's own 
 `shell uiautomator dump`), never the computer's mouse or keyboard; Settings → About shows the
 version. `tools/android/smoke.sh` is CI's whole smoke test (`.github/workflows/android.yml`).
 
+32-bit phones: the same build with `--abi armeabi-v7a`, installed in an Android 11 `google_apis`
+x86_64 emulator, which runs 32-bit ARM code, and `tools/android/start-32bit.sh <apk> <out>
+<package>` (a dev build's package ends in `.debug`). For whatever native code the app links or
+that runs before its first frame: 64-bit emulators start fine where a 32-bit phone doesn't.
+
 ### The update check: a fake release feed
 
 As [tools/lab/update/README.md](../../../tools/lab/update/README.md) says: a release build with

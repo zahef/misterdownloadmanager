@@ -14149,6 +14149,10 @@ menu	Classic	ধ্ৰুপদী
 #, machine
 menu	Clear all &filters	সকলো ফিল্টাৰ পৰিষ্কাৰ কৰক(&f)
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	ঠিকনা কপি কৰক
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	মেগনেট লিংক কপি কৰক
 #. menu command in the main window

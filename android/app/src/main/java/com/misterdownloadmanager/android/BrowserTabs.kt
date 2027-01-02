@@ -285,6 +285,29 @@ class BrowserTab(val private: Boolean, var url: String, var title: String = "") 
 
     fun userAgent(): String = web?.settings?.userAgentString ?: ""
 
+    /** Where the downloads its page starts go. */
+    private val downloads = PageDownloads()
+
+    /**
+     * A download the page started, to MDM, which asks about it in its Add a link sheet (the
+     * page's cookies and agent with it): null when it went, else why not.
+     */
+    fun handOver(address: String, userAgent: String?, disposition: String?, mime: String?, length: Long): String? =
+        AppLink.send(
+            "download",
+            JSONObject()
+                .put("url", address)
+                .put("name", fileName(address, disposition, mime))
+                .put("mime", mime ?: JSONObject.NULL)
+                .put("size", length)
+                .put("page", url)
+                .put("cookies", cookies(address) ?: JSONObject.NULL)
+                .put("user_agent", userAgent ?: this.userAgent())
+                .put("private", private)
+                .put("ask", true)
+                .toString(),
+        )
+
     private fun newPage(address: String) {
         page = address
         shield.pageStarted(address)
@@ -451,7 +474,16 @@ class BrowserTab(val private: Boolean, var url: String, var title: String = "") 
                 painted = true
                 screen?.tabChanged(this)
             }
-            screen?.download(this, address, ua, disposition, mime, length)
+            // Its screen closed at the page's first download, or shows another tab since.
+            val to = screen ?: BrowserTabs.current?.screen
+            when (downloads.next(to != null)) {
+                PageDownloads.To.SCREEN -> to?.download(this, address, ua, disposition, mime, length)
+                PageDownloads.To.MDM -> {
+                    val why = handOver(address, ua, disposition, mime, length)
+                    Log.i(Browser.TAG, "a page's download with the browser closed: ${if (why == null) "to MDM" else "not taken"}")
+                }
+                PageDownloads.To.NOWHERE -> Log.w(Browser.TAG, "a page starts too many downloads with the browser closed: not taken")
+            }
         }
         w.setOnLongClickListener {
             val hit = w.hitTestResult

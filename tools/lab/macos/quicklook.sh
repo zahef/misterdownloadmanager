@@ -20,6 +20,7 @@ ql_main() {
   printf 'The first file\n\nOpened with Space from the download list.\n' >"$first"
   printf 'The second file\n\nReached with an arrow key.\n' >"$second"
   sleep 2; park
+  ql_only_main || { mdm_exit; return; }
 
   ql_key "$HOME_KEY"; ql_key "$SPACE"
   local shown other
@@ -105,6 +106,7 @@ ql_windows() {
   [ -n "$a" ] && [ -n "$b" ] || { check FAIL "Quick Look: two files downloaded"; mdm_exit; return; }
   printf 'An apple\n' >"$a"; printf 'A banana\n' >"$b"
   sleep 2; park
+  ql_only_main || { mdm_exit; return; }
 
   # The other row clicked while the panel is open: MDM's window has the keys then, the panel
   # follows. Space there, held half a second, closes it; one more Space opens it again.
@@ -300,6 +302,19 @@ print("yes" if a * 2 < b else f"no: {a:.0f} and {b:.0f} of 255")' "$WORK/light-$
 # A key for the window in front of MDM's (the panel, while it is open).
 ql_key() { mt activate "$PID" >/dev/null; sleep 0.4; mt key "$1"; sleep 0.8; }
 ql_count() { cat "$DATA"/logs/* 2>/dev/null | grep -c "$1"; }
+# MDM's only window is the main one, within 30 s: the keys go to the window in front, and an Intel
+# runner kept a finished download's progress window there for 8 s.
+ql_only_main() {
+  local left
+  for _ in $(seq 60); do
+    left=$(mine)
+    [ "$left" = "$MAIN" ] && return 0
+    sleep 0.5
+  done
+  check FAIL "Quick Look: only the main window is open before the first key (open: $(echo "$left" | tr '\n' ' '), the main one is $MAIN)"
+  mt windows "$PID" >"$OUT/quicklook-windows.txt"
+  return 1
+}
 # A finished download under $DL by its name's pattern, within 30 s.
 ql_file() {
   local f

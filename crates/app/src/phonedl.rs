@@ -888,6 +888,7 @@ fn plain_command(cmd: Cmd, label: &str) -> (Ico, String) {
         Cmd::TorrentFiles => own(Ico::File, crate::i18n::t("Torrent files")),
         // i18n: the phone's selection menu: the torrent's own share limits
         Cmd::TorrentShareLimits => own(Ico::Sliders, crate::i18n::t("Share limits")),
+        Cmd::CopyAddress => (Ico::Copy, plain_label(label)),
         Cmd::TorrentCopyMagnet => own(Ico::Copy, crate::i18n::t("Copy magnet link")),
         // i18n: the phone's selection menu: save a copy of the torrent's .torrent file in a folder
         Cmd::TorrentSaveFile => own(Ico::Download, crate::i18n::t("Save the .torrent file")),

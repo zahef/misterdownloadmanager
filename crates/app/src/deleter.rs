@@ -71,7 +71,7 @@ pub struct Doomed {
     /// Its finished file goes to the system's bin (#2661, [`crate::trash`]), as the delete
     /// question promised: decided there, once, never again here. One the bin refuses stays,
     /// and is said: never deleted for good instead.
-    to_bin: bool,
+    to_bin: crate::trash::Decision,
 }
 
 impl Doomed {
@@ -87,7 +87,7 @@ impl Doomed {
             clearing: None,
             spare: Vec::new(),
             others: Default::default(),
-            to_bin: false,
+            to_bin: crate::trash::Decision::Known(false),
         }
     }
 
@@ -107,15 +107,27 @@ impl Doomed {
             clearing,
             spare: Vec::new(),
             others: Default::default(),
-            to_bin: false,
+            to_bin: crate::trash::Decision::Known(false),
         }
     }
 
     /// Whether its finished file goes to the bin (#2661): true, only there; false, for good.
     /// As the delete question said (`crate::trash::Bins`).
     pub fn binned(mut self, to_bin: bool) -> Doomed {
-        self.to_bin = to_bin;
+        self.to_bin = crate::trash::Decision::Known(to_bin);
         self
+    }
+
+    /// When there was no question, or the download finished while it was open, decide in
+    /// the batch's turn, before recording it.
+    pub(crate) fn with_bin_decision(mut self, decision: crate::trash::Decision) -> Doomed {
+        self.to_bin = decision;
+        self
+    }
+
+    /// A partial record written before the drive answered must never allow a permanent delete.
+    fn bin_only(&self) -> bool {
+        !matches!(self.to_bin, crate::trash::Decision::Known(false))
     }
 
     /// These files stay, whatever else goes: other downloads' places.
@@ -212,7 +224,7 @@ impl Ready {
             name: d.name.clone(),
             place: d.place.clone(),
             finished: d.finished,
-            to_bin: d.to_bin,
+            to_bin: d.bin_only(),
             clearing: d.clearing.is_some(),
             files,
         };
@@ -350,7 +362,7 @@ fn delete_one(r: &mut Ready, remove: &Remove, bin: &Bin, stayed: &Stayed) -> Wen
     // The finished file to the bin, where it can be had back (#2661); for good where the
     // delete question said so. Nothing is decided again here: one the bin refuses stays,
     // never deleted for good instead.
-    let gone = |f: &Path| if d.to_bin { bin(f) } else { remove(f) };
+    let gone = |f: &Path| if d.bin_only() { bin(f) } else { remove(f) };
     let error = match r.finished.take().map(|f| gone(&f.path)) {
         Some(Err(e)) if e.kind() != io::ErrorKind::NotFound => Some(e.to_string()),
         _ => kept.then(kept_text),
@@ -581,6 +593,12 @@ impl Core {
     /// A batch looked for and written down.
     fn ready(&self, mut batch: Vec<Doomed>, number: u64) -> Next {
         let mut looks = Looks::default();
+        // Decide only files the question didn't weigh. Never wait for a drive on the window's
+        // thread, or under the lock shared with the list's emergency save.
+        let mut bins = crate::trash::Bins::default();
+        for d in &mut batch {
+            d.to_bin = crate::trash::Decision::Known(d.to_bin.resolve(&mut bins, &d.place));
+        }
         if batch.iter().any(|d| d.later.is_some()) {
             let finished = batch.iter().filter(|d| d.finished);
             let others: Arc<HashSet<String>> = Arc::new(finished.map(|d| low(&d.place)).collect());
@@ -723,6 +741,15 @@ pub struct Deleter {
     batches: std::cell::Cell<u64>,
 }
 
+/// `file` gone by `remove`; on Android the media library is told, so the gallery doesn't keep a
+/// picture of it (#2736).
+fn told(file: &Path, remove: fn(&Path) -> io::Result<()>) -> io::Result<()> {
+    remove(file)?;
+    #[cfg(target_os = "android")]
+    crate::android::media::changed(&[file.to_owned()]);
+    Ok(())
+}
+
 impl Deleter {
     /// Deleting from the disk; a batch's failures told in the main window's notice
     /// (`dialogs::tell`), which `wake` has drawn.
@@ -730,8 +757,8 @@ impl Deleter {
         Deleter::recording_in(
             undeleted::folder(),
             // Through a folder's grant on a removable drive (#3243), else by path.
-            mdm_engine::docs::remove_file,
-            crate::trash::to_bin,
+            |p| told(p, mdm_engine::docs::remove_file),
+            |p| told(p, crate::trash::to_bin),
             move |failures| {
                 if let Some(text) = failures_text(&failures) {
                     crate::dialogs::tell(crate::i18n::mark("Delete"), text);
@@ -851,7 +878,7 @@ impl Deleter {
             let entries: Vec<Entry> = (batch.iter())
                 .map(|d| Entry {
                     clearing: d.clearing.is_some(),
-                    ..Entry::new(d.name.clone(), d.place.clone(), d.finished, d.to_bin)
+                    ..Entry::new(d.name.clone(), d.place.clone(), d.finished, d.bin_only())
                 })
                 .collect();
             if !entries.is_empty() {

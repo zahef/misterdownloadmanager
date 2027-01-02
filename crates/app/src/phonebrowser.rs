@@ -1,6 +1,10 @@
 //! The phone's own web browser (Android): what its native screens (`BrowserActivity.kt` and
 //! the files beside it) ask of the app, and what the app asks of them.
 //!
+//! The browser runs in a process of its own (`MdmApp.kt`), with its own copy of this library:
+//! what is asked here runs in MDM's process, where the engine and the language are (`AppLine.kt`),
+//! but for [`engines_json`] and whether an address is [`refused`].
+//!
 //! The browser is Android's WebView in an activity of its own, drawn with Android's views in
 //! MDM's colours (see android/README.md, "The browser"): pages, tabs, the address bar and its
 //! shield are Kotlin's. The app's side is here:
@@ -13,8 +17,8 @@
 //! - what the Google Play edition doesn't offer (YouTube, edition.rs): asked before the
 //!   browser offers a download or a video ([`refused`]), and again where the download is added;
 //! - the search engines to choose from ([`ENGINES`]), and the browser's settings, kept by the
-//!   Android side (its preferences, read on every request without a call into the app) and
-//!   read and changed here for Settings → Browser ([`setting`], [`set_setting`], [`act`]).
+//!   browser's process (its preferences, read on every request without a call into the app) and
+//!   read (from MDM's own copy of them, `BrowserLink.kt`) and changed here for Settings → Browser ([`setting`], [`set_setting`], [`act`]).
 
 use serde::Deserialize;
 
@@ -205,6 +209,22 @@ pub fn refused(address: &str) -> Option<String> {
     crate::edition::refused(address)
 }
 
+/// A time the browser shows (a page of its history, the block lists' update), in milliseconds
+/// since 1970, as the app's own pages say it: in the interface's language and the region's
+/// formats. Android's own words for it are in the phone's language, whatever MDM's is (#2736).
+/// Empty for a time no calendar has.
+fn when(ms: i64) -> String {
+    chrono::DateTime::from_timestamp_millis(ms).map_or_else(String::new, |at| {
+        crate::app::phone::phone_when(crate::clock::local(at).naive_local())
+    })
+}
+
+/// [`when`] of each time of `asked` (a JSON array), in their order: a JSON array of texts.
+pub fn when_json(asked: &str) -> String {
+    let times: Vec<i64> = serde_json::from_str(asked).unwrap_or_default();
+    serde_json::Value::from_iter(times.into_iter().map(when)).to_string()
+}
+
 /// MDM's Look as the app last said it ([`note_look`]): 0 as the phone is, 1 light, 2 dark.
 static LOOK: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
@@ -320,6 +340,7 @@ pub fn download(json: &str) -> Result<(), String> {
     // Asked in MDM's sheet: once it is answered (Start, Later, Cancel, a duplicate's question),
     // the app goes back to the page, as from Download video (phonesystem.rs).
     if caught.ask {
+        tracing::info!("the browser: a page's download, asked about");
         FROM_BROWSER.store(true, std::sync::atomic::Ordering::Relaxed);
     }
     crate::android::hand_command(caught.command());
@@ -928,6 +949,12 @@ pub fn texts_json() -> String {
         "Try again",
         // i18n: the phone's browser: OK
         "OK",
+        // i18n: the phone's browser: a snackbar: it had stopped responding, MDM closed it and opened it again at its tabs
+        "The browser stopped responding and was opened again.",
+        // i18n: the phone's browser: the same snackbar, when private tabs were open (they are never saved)
+        "The browser stopped responding and was opened again. Its private tabs are closed.",
+        // i18n: a message in MDM after its browser stopped responding three times in five minutes; the quoted words are the switch "Draw pages without the graphics chip"
+        "The browser stopped responding several times, so MDM closed it. Your downloads go on. If it happens again, turn on \"Draw pages without the graphics chip\" in the browser's settings.",
     ];
     // English (the key the browser looks a text up by) to its translation; `t` gives the
     // English itself when the language has none.
@@ -1203,5 +1230,52 @@ mod tests {
         assert_eq!(look_now(), "light");
         note_look(Look::Phone);
         assert_eq!(look_now(), "system");
+    }
+}
+
+/// Tests in a module named so run in CI's "Android core tests" (android.yml): its filter is
+/// `android::`, which takes no other test of this file.
+#[cfg(test)]
+mod times_on_android {
+    use super::*;
+
+    /// #2736: the browser's times are the app's words. Android's own (`DateUtils`) follow the
+    /// phone's language: "Updated 5 minutes ago" in an MDM set to German or Arabic.
+    #[test]
+    fn the_browsers_times_are_the_apps_words() {
+        let now = crate::clock::now().timestamp_millis();
+        let said = when(now);
+        assert!(said.starts_with("Today "), "{said:?}");
+        assert_eq!(when(i64::MAX), "");
+        let both: Vec<String> =
+            serde_json::from_str(&when_json(&format!("[{now},{}]", i64::MAX))).unwrap();
+        assert!(both.len() == 2 && both[0].starts_with("Today ") && both[1].is_empty());
+        assert_eq!(when_json("[]"), "[]");
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../android/app/src/main/java/com/misterdownloadmanager/android");
+        // With the browser in a process of its own (`AppLine.kt` answers it in MDM's), only MDM's
+        // has the language: asked of its own copy, the library would say English.
+        let apart = dir.join("AppLine.kt").exists();
+        let mut phones = Vec::new();
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if !name.starts_with("Browser") {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).unwrap();
+            phones.extend(
+                source
+                    .lines()
+                    .filter(|l| {
+                        l.contains("DateUtils.") || apart && l.contains("BrowserNative.nativeWhen(")
+                    })
+                    .map(|l| format!("{name}: {}", l.trim())),
+            );
+        }
+        assert!(
+            phones.is_empty(),
+            "times not in MDM's language (Browser.times says them, in MDM's process): {phones:#?}"
+        );
     }
 }

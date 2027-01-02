@@ -649,7 +649,7 @@ impl<'a> Calls<'a> {
             .is_some_and(|b| b.eq_ignore_ascii_case(b"magnet:"));
         if !magnet {
             match url::Url::parse(&uri) {
-                Ok(u) if matches!(u.scheme(), "http" | "https" | "ftp" | "ftps") => {}
+                Ok(u) if matches!(u.scheme(), "http" | "https" | "ftp" | "ftps" | "ftpes") => {}
                 _ => {
                     return Err(Fault::aria2(
                         "MDM downloads http, https, ftp and magnet addresses",
@@ -1317,6 +1317,19 @@ mod tests {
             json!([["MAGNET:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"]]),
         );
         assert!(r["result"].is_string(), "{r}");
+    }
+
+    #[test]
+    fn add_uri_takes_every_ftp_address() {
+        let app = App::default();
+        for uri in [
+            "ftp://a.example/f.bin",
+            "ftps://a.example/f.bin",
+            "ftpes://a.example/f.bin",
+        ] {
+            let r = call(&app, "aria2.addUri", json!([[uri]]));
+            assert!(r["result"].is_string(), "{uri}: {r}");
+        }
     }
 
     #[test]

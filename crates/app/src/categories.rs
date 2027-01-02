@@ -514,15 +514,21 @@ pub fn apply(settings: &mut Settings, e: CategoryEdit, downloads: &Path) -> Cate
         }
     };
     crate::model::set_custom(&settings.custom_categories);
-    let typed = e.folder.trim_end_matches(['\\', '/']);
+    let mut typed = e.folder.trim().to_owned();
+    // `D:` alone is that drive's current folder, never what was meant: its root.
+    if cfg!(windows) && matches!(typed.as_bytes(), [d, b':'] if d.is_ascii_alphabetic()) {
+        typed.push('\\');
+    }
     let base = if cat == Category::General {
         std::borrow::Cow::Borrowed(downloads)
     } else {
         crate::model::default_downloads(downloads, &settings.category_dirs)
     };
     let default = cat.default_folder(&base).display().to_string();
-    let own = (!typed.is_empty() && typed != default.trim_end_matches(['\\', '/']))
-        .then(|| typed.to_owned());
+    // Kept as typed: without its separator a drive's root (`D:\`) is that drive's current folder.
+    let own = (!typed.is_empty()
+        && typed.trim_end_matches(['\\', '/']) != default.trim_end_matches(['\\', '/']))
+    .then_some(typed);
     settings.set_category_dir(cat, own);
     crate::model::set_custom(&settings.custom_categories);
     cat
@@ -931,6 +937,43 @@ mod tests {
         delete(&mut s, cat, &mut items);
         assert_eq!(Category::of("novel.epub"), Category::Documents);
         crate::model::set_custom(&[]);
+    }
+
+    /// A drive's root keeps its separator: `D:` alone is the current folder on that drive.
+    #[test]
+    fn a_folder_on_a_drives_root_is_kept_whole() {
+        let _turn = registry();
+        let mut s = Settings::default();
+        s.publish_categories();
+        let downloads = Path::new(r"C:\Users\u\Downloads");
+        let root = if cfg!(windows) { r"D:\" } else { "/" };
+        apply(&mut s, edit(Category::Video, "Video", "", root), downloads);
+        let video = s.category_dir(Category::Video, downloads);
+        assert_eq!(video, Path::new(root));
+        let books = CategoryEdit {
+            target: Target::New,
+            ..edit(Category::General, "Books", "EPUB", root)
+        };
+        let books = apply(&mut s, books, downloads);
+        assert_eq!(s.category_dir(books, downloads), Path::new(root));
+        // One saved without it (or typed so) is put right.
+        #[cfg(windows)]
+        {
+            let bare = edit(Category::Video, "Video", "", "D:");
+            apply(&mut s, bare, downloads);
+            let video = s.category_dir(Category::Video, downloads);
+            assert_eq!(video.as_os_str(), r"D:\");
+        }
+        // The default folder is still "none", with a separator at its end too.
+        let default = format!("{}/", downloads.join("Video").display());
+        apply(
+            &mut s,
+            edit(Category::Video, "Video", "", &default),
+            downloads,
+        );
+        assert!(s.category_dirs.is_empty(), "{:?}", s.category_dirs);
+        s = Settings::default();
+        s.publish_categories();
     }
 
     /// #385: a category that names sites takes its file types only from those hosts; the same

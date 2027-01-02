@@ -14150,6 +14150,10 @@ menu	Classic	Klasiko
 #, machine
 menu	Clear all &filters	I-clear ang lahat ng &filter
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Kopyahin ang address
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Kopyahin ang magnet link
 #. menu command in the main window

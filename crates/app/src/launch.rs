@@ -189,6 +189,17 @@ pub mod folders {
         }
     }
 
+    /// What Explorer is started with to show `file` selected.
+    fn select_arg(file: &Path) -> String {
+        // Explorer reads `/select,"C:\a b\c.mp4"`, quoted after the comma. Rust's own quoting
+        // would wrap the whole argument ("/select,C:\a b\c.mp4"), which Explorer doesn't
+        // understand: it opened its default folder for any path with a space (user report
+        // 2026-10-29, a user folder with a space in its name). Windows paths can't contain a
+        // quote. And it doesn't read a `/`, which Windows' file calls take (#3848).
+        let file = std::path::absolute(file).unwrap_or_else(|_| file.to_owned());
+        format!("/select,\"{}\"", file.display())
+    }
+
     /// The real one.
     pub struct Windows;
 
@@ -209,13 +220,8 @@ pub mod folders {
 
         fn select(&self, file: &Path) {
             use std::os::windows::process::CommandExt;
-            // Explorer reads `/select,"C:\a b\c.mp4"`, quoted after the comma. Rust's own quoting
-            // would wrap the whole argument ("/select,C:\a b\c.mp4"), which Explorer doesn't
-            // understand: it opened its default folder for any path with a space (user report
-            // 2026-10-29, a user folder with a space in its name). Windows paths can't contain a
-            // quote.
             let mut explorer = std::process::Command::new("explorer");
-            explorer.raw_arg(format!("/select,\"{}\"", file.display()));
+            explorer.raw_arg(select_arg(file));
             if let Err(e) = super::start(&mut explorer) {
                 tracing::warn!("show in folder: Explorer didn't start: {e}");
             }
@@ -310,6 +316,25 @@ pub mod folders {
                 system.asked(),
                 ["open window: none, select nothing", "open the folder"]
             );
+        }
+
+        /// #3848: a download whose folder was written with `/` is in the list with it.
+        #[test]
+        fn explorer_gets_windows_own_separators() {
+            for (file, asked) in [
+                (r"E:\a b\c.zip", r#"/select,"E:\a b\c.zip""#),
+                (
+                    r"E:/DOWNLOAD/test\c.zip",
+                    r#"/select,"E:\DOWNLOAD\test\c.zip""#,
+                ),
+                ("E:/c.zip", r#"/select,"E:\c.zip""#),
+                (
+                    r"//server/share/x\c.zip",
+                    r#"/select,"\\server\share\x\c.zip""#,
+                ),
+            ] {
+                assert_eq!(select_arg(Path::new(file)), asked);
+            }
         }
 
         /// #446: another file manager gets the folder, and Explorer's windows aren't looked at.

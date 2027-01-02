@@ -10936,6 +10936,7 @@ pub mod ole {
                                 || w.starts_with("https://")
                                 || w.starts_with("ftp://")
                                 || w.starts_with("ftps://")
+                                || w.starts_with("ftpes://")
                                 || w.starts_with("magnet:")
                         })
                         .map(str::to_owned)
@@ -11190,6 +11191,36 @@ pub mod ole {
                 RevokeDragDrop(self.hwnd);
                 release(self.target);
             }
+        }
+    }
+
+    #[cfg(test)]
+    mod dragged_link_tests {
+        use super::{TEST_DATA_VTBL, TestData, read};
+
+        fn dragged(text: &str) -> Vec<String> {
+            let mut data = TestData {
+                vtbl: &TEST_DATA_VTBL,
+                text: text.encode_utf16().chain(Some(0)).collect(),
+                files: false,
+            };
+            // SAFETY: a data object that lives until the call returns.
+            unsafe { read((&raw mut data).cast()) }
+        }
+
+        #[test]
+        fn a_link_of_every_kind_mdm_downloads_is_taken() {
+            for link in [
+                "http://files.example/a.iso",
+                "https://files.example/a.iso",
+                "ftp://files.example/a.iso",
+                "ftps://files.example/a.iso",
+                "ftpes://files.example/a.iso",
+                "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+            ] {
+                assert_eq!(dragged(link), [link]);
+            }
+            assert!(dragged("mailto:a@b.example").is_empty());
         }
     }
 }

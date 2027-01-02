@@ -273,9 +273,13 @@ fn load_from_noted(p: &Path, mut empty: Loaded) -> (Loaded, Option<Trouble>) {
         .any(|g| there(g));
     // Only a list read from its own file is remembered; one from a generation is not.
     forget(&p);
+    let mut current = false;
     let parsed = match std::fs::read(&p) {
         Ok(bytes) => parse_bytes(&bytes)
-            .inspect(|_| remember(&p, &bytes))
+            .inspect(|_| {
+                remember(&p, &bytes);
+                current = true;
+            })
             .or_else(|| {
                 // Damaged: keep it aside (never overwrite an earlier one) and use a generation.
                 let stamp = now_stamp();
@@ -311,6 +315,8 @@ fn load_from_noted(p: &Path, mut empty: Loaded) -> (Loaded, Option<Trouble>) {
         }
     };
     let parsed = restore_newer(&p, parsed);
+    // A recovered or merged list may predate a pause or deletion. Leave its starts to the user.
+    let resume = current && !restored().lock().unwrap().contains(&p);
     let loaded = match parsed {
         Some(mut f) => {
             for i in &mut f.items {
@@ -331,6 +337,7 @@ fn load_from_noted(p: &Path, mut empty: Loaded) -> (Loaded, Option<Trouble>) {
                 // Downloads that were running when the app closed are now stopped (resumable).
                 if i.status == Status::Downloading {
                     i.status = Status::Stopped;
+                    i.resume_at_start = resume;
                     // Android: the app was ended without saying so (its process killed); the
                     // download goes on at this start (`crate::interrupted`).
                     #[cfg(target_os = "android")]

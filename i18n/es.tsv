@@ -14148,6 +14148,10 @@ menu	Classic	Clásico
 #, machine
 menu	Clear all &filters	Borrar todos los &filtros
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Copiar dirección
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Copiar enlace magnet
 #. menu command in the main window

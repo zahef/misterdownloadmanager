@@ -14149,6 +14149,10 @@ menu	Classic	Klassik
 #, machine
 menu	Clear all &filters	Barcha &filtrlarni tozalash
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Manzilni nusxalash
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Magnet havolasini nusxalash
 #. menu command in the main window

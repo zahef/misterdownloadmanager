@@ -13201,6 +13201,10 @@ menu	Classic	Классическая
 #, machine
 menu	Clear all &filters	Очистить все &фильтры
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Копировать адрес
+#. menu command in the main window
 menu	Copy magnet link	Скопировать magnet-ссылку
 #. menu command in the main window
 #, machine

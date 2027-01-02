@@ -1,4 +1,4 @@
-//! Downloads → Statistics... and Help → Statistics... (#2434): how much, how fast, from where
+//! Downloads → Statistics... (#2434): how much, how fast, from where
 //! and how reliably MDM downloaded, from its own statistics record (stats.rs), for a period:
 //! today, the last 7 or 30 days, this year or all time. The record is read off the window's
 //! thread as the window opens; nothing in it leaves the computer. Reset statistics... empties

@@ -14149,6 +14149,10 @@ menu	Classic	Clàssic
 #, machine
 menu	Clear all &filters	Esborra tots els &filtres
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Copia l’adreça
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Copia l'enllaç magnet
 #. menu command in the main window

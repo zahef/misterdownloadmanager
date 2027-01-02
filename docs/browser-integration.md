@@ -13,7 +13,7 @@ Browsers built on them work too: Chromium and Helium take the extension as Chrom
 Browser integration has two parts: a small helper program that the browser talks to, and the extension itself.
 
 1. Install MDM with the setup and keep **Set up browser integration (Chrome, Edge, Brave, Firefox)** ticked. This registers the helper. (The portable copy can't do this; see [Portable mode](portable.md).) On Linux and macOS MDM registers it itself, each time it starts, for the browsers installed then.
-2. Add the extension to each browser you use, as below: Firefox from its add-ons store, the others from the Chrome Web Store. On the first start this is a step of the setup window. Until a browser's extension has reached MDM, MDM's **Add Mister Download Manager to your browser** window opens at each later start: it lists the browsers it found, and **Add the extension** opens the store's page in that browser. **Install it by hand** opens the steps for loading it without the store; **Don't ask again** stops the window.
+2. Add the extension to each browser you use, as below: Firefox and Edge from their own add-ons stores, the others from the Chrome Web Store. On the first start this is a step of the setup window. Until a browser's extension has reached MDM, MDM's **Add Mister Download Manager to your browser** window opens at each later start: it lists the browsers it found, and **Add the extension** opens the store's page in that browser. **Install it by hand** opens the steps for loading it without the store; **Don't ask again** stops the window.
 
 ![Add Mister Download Manager to your browser: each browser found, with a button to its store page](images/help/browser-offer.webp)
 *MDM's own window opens each browser's store page for you.*
@@ -26,7 +26,7 @@ For developers, Firefox can also load the add-on by hand: in `about:debugging`, 
 
 ### Chrome, Edge, Brave, Opera and Vivaldi
 
-Install the extension from its page in the Chrome Web Store, [Mister Download Manager](https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp): click **Add to Chrome**. In Edge the button is **Get**: Edge first asks to **Allow extensions from other stores** (click **Allow**), then **Add extension**. The browser keeps it updated. MDM's **Add Mister Download Manager to your browser** window opens that page in each browser for you, and Chrome may offer it by itself at its next start once MDM is installed. Its **Site access** should be **On all sites**, and Incognito windows need **Allow in Incognito**: see [Let the extension work on every site and in private windows](guide-browser-extension-permissions.md#chromium).
+Install the extension from its page in the Chrome Web Store, [Mister Download Manager](https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp): click **Add to Chrome**. Edge has it in its own store, [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/mister-download-manager/hboeebimpjfagammfmiepdadlgmoddag): click **Get**, then **Add extension**. If you added it to Edge from the Chrome Web Store before, that copy keeps working: keep only one of the two. The browser keeps it updated. MDM's **Add Mister Download Manager to your browser** window opens the right page in each browser for you, and Chrome may offer it by itself at its next start once MDM is installed. Its **Site access** should be **On all sites**, and Incognito windows need **Allow in Incognito**: see [Let the extension work on every site and in private windows](guide-browser-extension-permissions.md#chromium).
 
 To load it by hand instead (a browser that can't use the store, or a build of your own): its files are in the `extension` folder where MDM is installed: `%LOCALAPPDATA%\Programs\Mister Download Manager\extension` if you installed it for yourself, or `Program Files\Mister Download Manager\extension` if you installed it for everyone. Every release also has them as their own download, `...-extension-chromium.zip` (unzip it first).
 
@@ -154,6 +154,11 @@ Socks → Use proxy/socks from a browser's request**, on by default; see
 [Options](options.md#proxy--socks)). Switched off, the extension reads nothing of the browser's
 proxy.
 
+**Mullvad Browser on Linux:** what MDM takes is downloaded by MDM, not by Mullvad Browser. A proxy
+set in that browser isn't used unless the switch above is on, and MDM asks your computer's own DNS,
+so the site can see your own internet address. A VPN for the whole computer covers MDM too. Tor
+Browser is left alone: its downloads stay in it.
+
 - **Firefox** asks you once, at the switch, to allow the extension to read the browser's proxy;
   switching it off takes that permission back. MDM gets the proxy the browser's own request for
   the file took, including the ones a VPN extension picks for each request.
@@ -174,8 +179,9 @@ proxy.
   Socks**, and switch MDM's extension back on at `chrome://extensions` (the VPN extension may
   switch it off again); or use Firefox, where the permission is asked for only at the switch.
 
-In both, the proxy's login is never read: a proxy that asks for the VPN extension's own login
-can't be shared, and the download says so rather than going without it.
+Neither browser sends the proxy's login. If you set the same manual proxy in MDM
+(same type, host and port), MDM uses the login you saved there. If only the VPN
+extension has the login, the download stops and tells you why.
 
 ### Qualities in the popup
 
@@ -245,6 +251,10 @@ Then choose which to send:
 looks each one up for its real name and size, and you tick there the ones to download.
 
 ## Right-click: Download with Mister Download Manager
+
+To hide a command from the browser's right-click menu, click the extension's toolbar button,
+open **Settings** and turn off that command under **More options**. All three commands are on
+by default. Your choices apply immediately in this browser and leave automatic capture alone.
 
 Right-click a link, a video, a sound or a picture and choose **Download with Mister Download Manager**. MDM downloads it whatever its type: you asked for it, so the file types list and the excluded sites don't apply here (they only decide which downloads MDM takes over by itself). A video that plays as a stream goes to the **Download video** window with the stream its player loaded (HLS or DASH), as the [button over videos](#the-download-button-over-videos) sends it, with your cookies for the stream's server and what the browser sent with the stream (its referrer and origin, else the page as the referrer).
 

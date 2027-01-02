@@ -44,9 +44,13 @@ When web pages open in the browser but MDM can't connect, a security program, fi
 
 ## The file itself
 
-- **the file changed on the server**: the site replaced the file since the download started, so the parts MDM has don't fit. Right-click → **Redownload** to start again from the beginning.
-- **the server can't send parts of the file, so it can't be resumed**: this server sends a file only whole. See [When resuming isn't possible](guide-resume-broken-download.md#when-resuming-isnt-possible).
-- **the file's SHA-256 checksum doesn't match (the data is kept; redownload it)**: the file that arrived isn't the one the checksum you gave describes. Right-click → **Redownload**.
+- **the file changed on the server**: the site replaced the file since the download started, or a
+  reconnect delivered bytes that don't match what was already saved, so the parts MDM has don't
+  fit. Right-click → **Redownload** starts again from the beginning. On a site that gives nothing
+  to tell the file's version by, MDM asks instead: **Download the whole file again**, or, with the
+  file's checksum, **Download only the damaged parts**. See
+  [Resume a broken download](guide-resume-broken-download.md).
+- **the file's SHA-256 checksum doesn't match (the data is kept; redownload it)**: the file that arrived isn't the one the checksum you gave describes. Right-click → **Redownload**. After a repair of only the damaged parts, it means that damage is left in the file.
 
 ## Next steps
 

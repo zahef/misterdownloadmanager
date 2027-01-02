@@ -154,16 +154,28 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity-alias>
-        <!-- The phone's browser (BrowserActivity.kt): WebView, over the app's screen, in its task.
-             Opened by the app only. It takes the configuration changes itself, so its pages are
+        <!-- The phone's browser (BrowserActivity.kt): WebView, over the app's screen, in its task,
+             in a process of its own (MdmApp.kt): a page that stops the phone's graphics driver
+             leaves the app and its downloads alone. Opened by the app only. It takes the configuration changes itself, so its pages are
              not loaded again when the phone turns or goes dark. -->
         <activity
             android:name=".BrowserActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|fontScale|uiMode|locale|layoutDirection|colorMode"
             android:exported="false"
             android:launchMode="singleTop"
+            android:process=":browser"
             android:theme="@style/Theme.Mdm"
             android:windowSoftInputMode="adjustResize" />
+        <!-- How the two processes ask each other (Line.kt): MDM's own only. -->
+        <provider
+            android:name=".AppLine"
+            android:authorities="${applicationId}.line.app"
+            android:exported="false" />
+        <provider
+            android:name=".BrowserLine"
+            android:authorities="${applicationId}.line.browser"
+            android:exported="false"
+            android:process=":browser" />
         <!-- WebView sends Google no usage statistics from MDM's browser. -->
         <meta-data
             android:name="android.webkit.WebView.MetricsOptOut"

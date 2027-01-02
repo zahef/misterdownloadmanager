@@ -14150,6 +14150,10 @@ menu	Classic	క్లాసిక్
 #, machine
 menu	Clear all &filters	అన్ని &ఫిల్టర్‌లను క్లియర్ చేయండి
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	చిరునామాను కాపీ చేయండి
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	మాగ్నెట్ లింక్‌ను కాపీ చేయండి
 #. menu command in the main window

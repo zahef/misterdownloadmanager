@@ -9,8 +9,8 @@ pub const UNPACKED_ID: &str = "oogbclbbninliongijffeeggalppliok";
 /// `None` while this is not a valid ID (a placeholder), and then nothing names it.
 pub const STORE_ID: &str = "ejoleppdfgjdndddcjoehopknmlglojp";
 /// Its ID in Microsoft Edge Add-ons, which gives its own (the CRX ID Partner Center shows for the
-/// listing). Served beside [`STORE_ID`] so Edge's copy reaches the host; the store MDM links to
-/// and offers stays the Chrome Web Store.
+/// listing). Served beside [`STORE_ID`] so Edge's copy reaches the host;
+/// MDM opens its page for Edge ([`store_page`]), and offers other browsers the Chrome Web Store's.
 pub const EDGE_STORE_ID: &str = "hboeebimpjfagammfmiepdadlgmoddag";
 /// The IDs of the other stores, which give their own: Microsoft Edge Add-ons' and Opera add-ons'
 /// (a placeholder until listed there, never served then: `valid_id`).
@@ -47,9 +47,15 @@ pub fn chromium_ids() -> Vec<&'static str> {
         .collect()
 }
 
-/// The extension's page in the Chrome Web Store (Chrome, Edge, Brave, Opera and Vivaldi all
-/// install from it), once it is listed: the listing's own address, its name then its ID.
-pub fn store_page() -> Option<String> {
+/// The extension's page in the store of the browser called `browser`: Microsoft Edge Add-ons for
+/// Edge, the Chrome Web Store for the others (Chrome, Brave, Opera and Vivaldi all install from
+/// it), once it is listed: the listing's own address, its name then its ID.
+pub fn store_page(browser: &str) -> Option<String> {
+    if browser == "Microsoft Edge" {
+        return Some(format!(
+            "https://microsoftedge.microsoft.com/addons/detail/mister-download-manager/{EDGE_STORE_ID}"
+        ));
+    }
     store_id()
         .map(|id| format!("https://chromewebstore.google.com/detail/mister-download-manager/{id}"))
 }
@@ -131,12 +137,12 @@ mod tests {
         // A placeholder store ID is never served, registered or linked.
         assert_eq!(store_id().is_some(), valid_id(STORE_ID));
         assert!(chromium_ids().iter().all(|id| valid_id(id)));
-        assert_eq!(store_page().is_some(), store_id().is_some());
+        assert_eq!(store_page("Google Chrome").is_some(), store_id().is_some());
     }
 
     /// The stores' copies (Chrome Web Store, Edge Add-ons) and the app folder's (unpacked) all
     /// reach the host: the manifests' allowed_origins and the host's own caller check are this
-    /// list. The store page stays the Chrome Web Store's.
+    /// list. Edge gets the page in its own store, every other browser the Chrome Web Store's.
     #[test]
     fn store_and_unpacked_both_served() {
         assert_eq!(STORE_ID, "ejoleppdfgjdndddcjoehopknmlglojp");
@@ -148,11 +154,19 @@ mod tests {
             "{ids:?}"
         );
         assert_eq!(
-            store_page().as_deref(),
+            store_page("Microsoft Edge").as_deref(),
             Some(
-                "https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp"
+                "https://microsoftedge.microsoft.com/addons/detail/mister-download-manager/hboeebimpjfagammfmiepdadlgmoddag"
             )
         );
+        for other in ["Google Chrome", "Brave", "Vivaldi", ""] {
+            assert_eq!(
+                store_page(other).as_deref(),
+                Some(
+                    "https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp"
+                )
+            );
+        }
     }
 
     #[test]

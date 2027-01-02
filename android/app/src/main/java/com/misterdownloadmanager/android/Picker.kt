@@ -10,6 +10,7 @@ import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.Log
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -55,15 +56,13 @@ object Picker {
     /**
      * A folder picked on a removable drive: its grant kept across restarts, as MDM writes there
      * through it (Android refuses writing there by path, [Docs]). The phone's own storage is
-     * written by path and needs none.
+     * written by path and needs none. Given back at a later start of MDM once nothing uses it
+     * (`release` in [Docs.call]).
      */
     private fun keep(activity: Activity, tree: Uri) {
         if (!Docs.removable(tree)) return
         try {
-            activity.contentResolver.takePersistableUriPermission(
-                tree,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-            )
+            Docs.keep(activity, tree)
         } catch (e: SecurityException) {
             Log.w("mdm", "folder grant not kept", e)
         }
@@ -82,7 +81,7 @@ object Picker {
             val d = android.app.TimePickerDialog(
                 activity,
                 R.style.Theme_Mdm_TimePicker,
-                { _, hour, minute -> queue.offer("%02d:%02d".format(hour, minute)) },
+                { _, hour, minute -> queue.offer(clock(hour, minute)) },
                 h, m, true,
             )
             d.setOnDismissListener { queue.offer("") }
@@ -91,6 +90,12 @@ object Picker {
         val picked = queue.poll(30, TimeUnit.MINUTES).orEmpty()
         return picked.ifEmpty { null }
     }
+
+    /**
+     * "HH:MM" as the app reads it back: Latin digits whatever the phone's language, whose own
+     * (Arabic, Persian, Bengali, ...) the app can't read.
+     */
+    internal fun clock(hour: Int, minute: Int): String = "%02d:%02d".format(Locale.ROOT, hour, minute)
 
     /** The activity's result: true when it was the picker's. */
     fun result(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
@@ -117,8 +122,7 @@ object Picker {
     /** A file picked to open, copied into the cache under its own name (16 MB at most). */
     private fun copied(activity: Activity, uri: Uri): String? = try {
         // The provider's name for it as a plain file name: never a path, nor . or ..
-        val name = activity.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+        val name = givenName(activity, uri)
             ?.map { if (it == '/' || it == '\\' || it == '\u0000') '_' else it }?.joinToString("")
             ?.takeUnless { it.isBlank() || it == "." || it == ".." } ?: "picked"
         val dir = File(activity.cacheDir, "picked").apply { mkdirs() }
@@ -128,6 +132,11 @@ object Picker {
         Log.w("mdm", "picked file", e)
         null
     }
+
+    /** The name the app [uri] comes from gives it, as it says it: not a safe file name yet. */
+    fun givenName(context: Context, uri: Uri): String? =
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null }
 
     /** At most this much of another app's file is copied for MDM to read (a .torrent, a list). */
     const val MAX_COPY = 16L shl 20

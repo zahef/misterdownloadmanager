@@ -45,7 +45,12 @@ pub struct Picture {
 pub fn at(px: u32) -> Result<Picture, String> {
     let px = px.clamp(1, MADE[MADE.len() - 1]);
     let from = source(px);
-    let image = image::load_from_memory_with_format(png(from), image::ImageFormat::Png)
+    scaled(png(from), from, px)
+}
+
+/// The PNG `picture`, `from` px square, at `px` px (Lanczos).
+pub fn scaled(picture: &[u8], from: u32, px: u32) -> Result<Picture, String> {
+    let image = image::load_from_memory_with_format(picture, image::ImageFormat::Png)
         .map_err(|e| format!("{from} px picture: {e}"))?
         .into_rgba8();
     if image.width() != from || image.height() != from {

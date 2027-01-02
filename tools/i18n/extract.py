@@ -44,6 +44,10 @@ EXTENSION = ROOT / "extension" / "_locales" / "en" / "messages.json"
 
 LIT = r'"((?:[^"\\]|\\.)*)"'
 LITERAL = re.compile(r"^\s*" + LIT + r"\s*$")
+# A string or a comment, whichever comes first: the `//` in a text (`https://`) starts no comment.
+LIT_OR_COMMENT = re.compile(LIT + r"|//[^\n]*")
+# An address and nothing else: data (the tests' downloads), not a text to translate.
+ADDRESS = re.compile(r"\w+://\S*")
 
 # Calls whose n-th argument (0-based) is a label: (index, context; None = the first argument).
 SINKS = {
@@ -171,8 +175,10 @@ def unesc_rust(s):
 
 
 def literal(s, span):
-    m = LITERAL.match(re.sub(r"//[^\n]*", "", s[span[0]:span[1]]))
-    return unesc_rust(m.group(1)) if m else None
+    arg = LIT_OR_COMMENT.sub(lambda m: "" if m.group(1) is None else m.group(0),
+                             s[span[0]:span[1]])
+    m = LITERAL.match(arg)
+    return unesc_rust(m.group(1)) if m and not ADDRESS.fullmatch(m.group(1)) else None
 
 
 def code_note(lines, *line_nos):
@@ -515,6 +521,12 @@ fn dialog(ui: &mut Ui) {
     caption(3, "Saved as");
     shared_head(ui, "Speed");
     self.note(ui, "A method's label");
+    let c = crate::i18n::tn(
+        n,
+        // i18n: shown after a scan, e.g. "3 files" (a comma, a quote and a (bracket in a note)
+        "{n} file found",
+        "{n} files found",
+    );
 }
 ''',
     "b.rs": '''
@@ -547,6 +559,14 @@ def self_test():
     missing = want - found
     if missing:
         print(f"extract.py self-test: labels given through helpers not found: {sorted(missing)}")
+    # A plural whose translator note holds a comma keeps its plural form: the comma of a `//`
+    # comment is not an argument separator.
+    plural = next((c for c in call_pattern(sinks["a.rs"]).finditer(s) if c.group(1) == "tn"), None)
+    spans = split_args(s, plural.end() - 1)[0] if plural else []
+    forms = [literal(s, sp) for sp in spans[1:3]] if len(spans) >= 3 else []
+    if forms != ["{n} file found", "{n} files found"]:
+        print(f"extract.py self-test: a plural with a comma in its note lost its forms: {forms}")
+        return False
     return not missing
 
 

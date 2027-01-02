@@ -14149,6 +14149,10 @@ menu	Classic	კლასიკური
 #, machine
 menu	Clear all &filters	ყველა &ფილტრის გასუფთავება
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	მისამართის კოპირება
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	მაგნიტური ბმულის კოპირება
 #. menu command in the main window

@@ -12870,6 +12870,10 @@ menu	Classic	كلاسيكي
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	Clear all &filters	مسح كل ال&فلاتر
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	نسخ العنوان
+#. menu command in the main window
 menu	Copy magnet link	نسخ الرابط المغناطيسي
 #. menu command in the main window
 menu	Create new queue	إنشاء قائمة انتظار جديدة

@@ -28,7 +28,9 @@ The **Q** column shows which downloads are in a queue. Under **Queues** in the c
 - **Downloads → Start queue** and **Downloads → Stop queue** list them too.
 - Or right-click a queue under **Queues** and choose **Start now** or **Stop**.
 
-A running queue starts its downloads in list order, a few at a time (four by default). When one fails, it moves to the end of the queue and is tried again 30 seconds later. The queue stops when nothing is left to download.
+A running queue starts its downloads in list order, a few at a time (four by default). When one fails, it moves to the end of the queue and is usually tried again 30 seconds later. The queue stops when nothing is left to download.
+
+If a YouTube video fails with an error that suggests yt-dlp may be out of date, the queue waits 2 minutes before trying that video again. Further attempts wait 5 minutes, then 15, then 30 minutes each. Other downloads can start while it waits. The download's log keeps the reason it failed, and the progress window shows it while MDM checks for a newer yt-dlp.
 
 ## The Scheduler window
 
@@ -115,6 +117,8 @@ If the phone stopped MDM's notifications, the downloads still run, without them.
   - **Force processes to terminate** closes programs that would otherwise hold Windows up.
 
 Hang up, Exit and Turn off wait until no download is running or finishing any more, the ones outside the queue too, so nothing is cut off halfway. Finishing counts every step MDM takes after the last byte: the file written and named, its archive tested or extracted, the file moved. Until then MDM shows **Waiting for 2 downloads to finish** (the number goes down as they finish), and **Cancel** stops it all. The 30-second countdown starts once the last one is done; a download that starts during it (a queue's next file) makes MDM wait again. A download that fails or that you stop counts as done, and downloads waiting in a queue that isn't running don't count.
+
+A queue that runs because MDM started (**Start download on Mister Download Manager startup**) does these only if it finished a download since. With nothing left to download, MDM simply stays open.
 
 ## Files in the queue
 

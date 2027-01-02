@@ -46,9 +46,10 @@ another. To keep the page one tap away, add it to the phone's home screen (the b
 - **Add**: a download's address or a magnet link, or a `.torrent` file from the phone. Pick a
   **Category** (or let the file's type pick it), and **When**: **Start now**, or wait in a queue.
   A torrent is added with all its files, once MDM has read them (a magnet link can take a moment).
-- **The list**: every download with its progress, speed and size, with **All**, **Unfinished**
-  and **Finished**. **Pause** and **Start** each one; **×** removes it from the list, and with
-  **Delete the file too**, deletes its file from the computer.
+- **The list** shows each download's progress, speed and size. While a download runs, you also
+  see about how much time is left if MDM knows the file size and current speed. Switch between
+  **All**, **Unfinished** and **Finished**. Use **Pause** and **Start** on each download.
+  **×** removes it from the list, and **Delete the file too** also deletes its file from the computer.
 - **The queues**: start and stop each one.
 - The bar at the top shows the total speed and the free space where your downloads go.
 

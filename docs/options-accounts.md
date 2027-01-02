@@ -2,7 +2,7 @@
 
 [← Back to Options](options.md)
 
-The **Accounts** page of **Options** holds your debrid service accounts: Real-Debrid, AllDebrid, Premiumize, TorBox and Mega-Debrid. A debrid service downloads a file host's link with your own paid account and gives MDM a direct link, without the host's waits and speed caps. Open **Downloads → Options** and click the **Accounts** tab (on the second row of tabs). The page itself says it: this support is experimental, built from the services' public API documentation and not yet confirmed with real accounts.
+The **Accounts** page of **Options** holds your debrid service accounts: Real-Debrid, AllDebrid, Premiumize, TorBox, Debrid-Link and Mega-Debrid. A debrid service downloads a file host's link with your own paid account and gives MDM a direct link, without the host's waits and speed caps. Open **Downloads → Options** and click the **Accounts** tab (on the second row of tabs). The page itself says it: this support is experimental, built from the services' public API documentation and not yet confirmed with real accounts.
 
 ![Options on its Accounts page: debrid service accounts](images/help/options-accounts.webp)
 *Accounts: your debrid accounts.*
@@ -15,7 +15,7 @@ The **Accounts** page of **Options** holds your debrid service accounts: Real-De
 2. Sign in one of these ways:
    - **Sign in in the browser** (Real-Debrid, AllDebrid and TorBox): MDM shows a code (**Copy code** copies it) and **Open the page** opens the service's page. Type the code there and allow MDM; the window notices on its own.
    - **User name** and **Password**, then **Sign in** (Mega-Debrid). After a few wrong passwords the service blocks the connection for some minutes.
-   - Or paste your API token or key, then **Use the token**. **Find my token** opens the service's page that shows it. Premiumize signs in this way only.
+   - Or paste your API token or key, then **Use the token**. **Find my token** opens the service's page that shows it. Premiumize and Debrid-Link sign in this way only.
 3. MDM checks the account and shows its name and whether it is premium. **OK** keeps it.
 
 Every way is explained in [Add your account](debrid.md#add-your-account).

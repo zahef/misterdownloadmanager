@@ -21,8 +21,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * The phone's browser, what outlives its screen: the settings (kept here, read on every
  * request), the tabs ([BrowserTabs]), the history, the block lists and the app's words. The
- * screen is [BrowserActivity]; the app reaches the browser through [call] (Platform's
- * `browser`, crates/app/src/phonebrowser.rs).
+ * screen is [BrowserActivity].
+ *
+ * In the browser's own process only ([MdmApp]), which alone writes these files. MDM's process
+ * reaches it through [BrowserLink], and is asked through [AppLink].
  */
 object Browser {
     const val TAG = "mdm-browser"
@@ -35,13 +37,14 @@ object Browser {
 
     private lateinit var app: Context
 
-    /** The app's context, once [init] ran (both screens run it first): the browser's icons are read with it. */
+    /** The app's context, once [init] ran (the screen and [BrowserLine] run it first): the browser's icons are read with it. */
     val context: Context get() = app
     private lateinit var prefs: SharedPreferences
     private val main = Handler(Looper.getMainLooper())
 
+    @Synchronized
     fun init(context: Context) {
-        if (::app.isInitialized) return
+        if (::prefs.isInitialized) return
         app = context.applicationContext
         prefs = app.getSharedPreferences("browser", Context.MODE_PRIVATE)
         siteShields = prefs.getStringSet("shieldsDown", emptySet())!!.toHashSet()
@@ -148,16 +151,12 @@ object Browser {
     }
 
     /**
-     * MDM found that this phone leaves pages black (`on`), or that it was wrong. Written before it
-     * returns, never on the main thread: the app may hang and be closed the next moment (#3694).
+     * MDM found that this phone leaves pages black. Written before it returns, never on the main
+     * thread: the browser may hang and be ended the next moment (#3694).
      */
-    fun foundDrawing(on: Boolean) {
+    fun foundDrawing() {
         synchronized(drawingLock) {
-            // Taking it back takes back MDM's own choice, never one the person made meanwhile.
-            if (!on && !softwareFound) return
-            val e = prefs.edit()
-            if (on) e.putString("drawing", DrawChoice.found(drawingVersion)) else e.remove("drawing")
-            e.commit()
+            prefs.edit().putString("drawing", DrawChoice.found(drawingVersion)).commit()
         }
     }
 
@@ -193,7 +192,12 @@ object Browser {
     /** Something the screen shows changed (a setting, the lists): it draws again. */
     var onChange: (() -> Unit)? = null
 
-    fun changed() = main.post { onChange?.invoke() }
+    fun changed() {
+        main.post { onChange?.invoke() }
+        AppLink.figures(FIGURES.mapNotNull { k -> get(k)?.let { k to it } }.toMap())
+    }
+
+    private val FIGURES = listOf("adblock", "search", "home", "listsUpdated", "listRules", "listsStatus")
 
     // ---- the app's words ----
 
@@ -224,7 +228,8 @@ object Browser {
     /** The words again (the browser opening: the app's language may have changed). */
     fun loadTexts() {
         try {
-            val o = JSONObject(BrowserNative.nativeTexts())
+            // MDM has ended meanwhile: the words it gave last stay.
+            val o = JSONObject(AppLink.texts() ?: return)
             val m = HashMap<String, String>()
             for (k in o.keys()) if (!k.startsWith("__")) m[k] = o.getString(k)
             nightMode = when (o.optString("__look")) {
@@ -242,6 +247,20 @@ object Browser {
         }
     }
 
+    /**
+     * `times` (ms since 1970) as MDM's own pages say them ("Today 10:42"), in its language, not the
+     * phone's. Asked together: the history shows hundreds.
+     */
+    fun times(times: List<Long>): List<String> {
+        val said = AppLink.times(JSONArray(times).toString())?.let { JSONArray(it) }
+        if (said == null) {
+            // MDM has ended meanwhile, or is busy: plain dates, in the language it had.
+            val plain = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT, locale)
+            return times.map { plain.format(java.util.Date(it)) }
+        }
+        return times.indices.map { said.optString(it) }
+    }
+
     /** `english` in the interface's language (crates/app/src/phonebrowser.rs lists them all). */
     fun tr(english: String): String = texts[english] ?: english
 
@@ -252,49 +271,6 @@ object Browser {
         return s
     }
 
-    // ---- the app's calls (Platform's `browser`) ----
-
-    fun call(context: Context, op: String, a: String?, b: String?): String = when (op) {
-        "open" -> {
-            open(context, a, Motion.of(b))
-            "ok:"
-        }
-        "get" -> get(a.orEmpty())?.let { "ok:$it" } ?: "none"
-        "set" -> {
-            set(a.orEmpty(), b.orEmpty())
-            "ok:"
-        }
-        // Settings → Browser: the browser's own settings page (a = "clear": its clear-data question too).
-        "settings" -> {
-            val i = Intent(context, BrowserActivity::class.java).putExtra(EXTRA_SHOW, if (a == "clear") "clear" else "settings")
-            start(context, i, Motion.PUSH)
-            "ok:"
-        }
-        "updateLists" -> {
-            Lists.update(force = true)
-            "ok:"
-        }
-        "clearData" -> {
-            main.post { clearData() }
-            "ok:"
-        }
-        "clearHistory" -> {
-            History.clear()
-            "ok:"
-        }
-        // Download video's "Signed in, try again" (crates/app/src/signin.rs): the cookies the
-        // browser's normal tabs (never the private ones) send to `a`, that address's site only.
-        "cookies" -> CookieManager.getInstance().getCookie(a.orEmpty())?.takeIf { it.isNotBlank() }?.let { "ok:$it" } ?: "none"
-        else -> "err:unknown browser call $op"
-    }
-
-    /** The browser on screen, `url` in a new tab (null: as it was left), coming in as `motion` says. */
-    fun open(context: Context, url: String?, motion: Motion) {
-        val i = Intent(context, BrowserActivity::class.java)
-        if (url != null) i.putExtra(EXTRA_URL, url)
-        start(context, i, motion)
-    }
-
     /**
      * How the browser last came in from the app's screen, a section or a push: its Back leaves
      * the same way. Coming back to it (Motion.RETURN, after Download video) keeps what it was.
@@ -302,17 +278,23 @@ object Browser {
     var entry = Motion.SECTION
         private set
 
-    /** The browser's screen started by `i`, with `motion`'s animations. */
-    private fun start(context: Context, i: Intent, motion: Motion) {
+    /** The browser's screen was started by `intent` ([BrowserLink], in MDM's process). */
+    fun cameBy(intent: Intent?) {
+        val motion = Motion.of(intent?.getStringExtra(Motion.EXTRA) ?: return)
         if (motion != Motion.RETURN) entry = motion
-        if (context !is android.app.Activity) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        main.post {
-            // The interface's language may have changed since the browser last showed: its
-            // reading direction picks the side a push comes from.
-            loadTexts()
-            context.startActivity(i, motion.options(context, rtl))
-        }
     }
+
+    // ---- the tabs kept for the next start ----
+
+    /** The usual tabs saved; `now`: on the storage before it returns (this process is ending). */
+    fun keepTabs(now: Boolean = false) {
+        val e = prefs.edit()
+        // None open yet in this process (its settings alone): the saved ones stay.
+        if (BrowserTabs.all().isNotEmpty()) e.putString("tabs", BrowserTabs.saved())
+        if (now) e.commit() else e.apply()
+    }
+
+    val keptTabs: String? get() = prefs.getString("tabs", null)
 
     /**
      * Cookies, site data, cache, the history and the tabs' pages forgotten: once WebView has
@@ -332,10 +314,8 @@ object Browser {
             destroy()
         }
         History.clear()
-        // Download video's sign-ins (crates/app/src/signin.rs, in the app's data folder, which
-        // crates/android makes filesDir/mdm): each site's cookies kept for yt-dlp go with the
-        // browser's.
-        File(app.filesDir, "mdm/video-sign-ins").deleteRecursively()
+        // Download video's sign-ins: MDM's process wrote them, and removes them.
+        AppLink.forgetSignIns()
         changed()
     }
 
@@ -531,7 +511,7 @@ object Browser {
         private fun fetch(url: String, to: File): Boolean {
             for ((i, wait) in TRIES_MS.withIndex()) {
                 if (wait > 0) Thread.sleep(wait)
-                val why = BrowserNative.nativeFetchList(url, to.path) ?: return true
+                val why = AppLink.fetchList(url, to.path) ?: return true
                 Log.w(TAG, "the block list $url (try ${i + 1} of ${TRIES_MS.size}): $why")
             }
             return false

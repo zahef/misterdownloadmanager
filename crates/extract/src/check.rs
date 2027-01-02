@@ -21,6 +21,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use zip::result::ZipError;
 
+use crate::external::UTF8;
 use crate::volumes::{MultiFile, OnDisk, VolumeKind, on_disk, volume_key};
 use crate::{Error, Format, Limits};
 
@@ -116,6 +117,12 @@ pub fn test(archive: &Path, how: &Test<'_>) -> Result<Verdict, Error> {
         }
     }
     match said {
+        // A 7-Zip that reads no RAR says of a good one what it says of a damaged one (#3951).
+        Said::Damaged { entries, said, .. }
+            if entries.is_empty() && crate::external::no_rar(tool, archive, how.cancel)? =>
+        {
+            Err(Error::Damaged(said))
+        }
         Said::Whole => Ok(Verdict::Whole),
         Said::Password => Err(Error::NeedsPassword),
         Said::CantTest(why) | Said::Refused(why) => Err(Error::Damaged(why)),
@@ -134,7 +141,9 @@ pub fn test(archive: &Path, how: &Test<'_>) -> Result<Verdict, Error> {
                     // site's own ZIP writer): every file of it reads back with its own CRC, and
                     // extracts, so it is no damage (#3448).
                     Ok(found) if found.reads_whole() && !ended => {
-                        tracing::info!("archive test: every file reads back whole, though: {said}");
+                        tracing::info!(
+                            "archive test: every file reads back whole, though: {said:?}"
+                        );
                         return Ok(Verdict::Whole);
                     }
                     Ok(found) if covers(&found.bad, &entries) => found.ranges(),
@@ -193,7 +202,7 @@ fn run_7zip(
     let archive = std::path::absolute(archive).unwrap_or_else(|_| archive.to_owned());
     let dir = archive.parent().map(Path::to_path_buf).unwrap_or_default();
     let mut cmd = Command::new(tool);
-    cmd.args(["t", "-y", "-bso0", "-bse2", "-bsp1", "-p", "--"])
+    cmd.args(["t", "-y", "-bso0", "-bse2", "-bsp1", UTF8, "-p", "--"])
         .arg(&archive)
         // Its own folder: never the one MDM was started in (its install folder, #834).
         .current_dir(&dir);
@@ -1086,6 +1095,31 @@ mod tests {
         }
     }
 
+    /// A damaged entry named beyond English is named and placed as well, by 7-Zip as by MDM.
+    #[test]
+    fn a_damaged_zip_entry_keeps_its_name() {
+        use std::io::Write;
+        let name = "Übung отчёт 第205集.bin";
+        let t = tempfile::tempdir().unwrap();
+        let p = t.path().join("names.zip");
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&p).unwrap());
+        z.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        z.write_all(&noise(50_000, 5)).unwrap();
+        z.finish().unwrap();
+        let dir = zip::ZipArchive::new(std::fs::File::open(&p).unwrap())
+            .unwrap()
+            .central_directory_start();
+        spoil(&p, 5_000, 64);
+        for tool in [None, crate::find_7zip()] {
+            let Verdict::Damaged(d) = tested(&p, tool.as_deref()).unwrap() else {
+                panic!("damaged ({tool:?})")
+            };
+            assert_eq!(d.entries, [name], "{tool:?}");
+            assert_eq!(d.ranges, Some(vec![(0, dir)]), "{tool:?}");
+        }
+    }
+
     /// A ZIP whose entries overlap (2000 entries over one block of 16 MB of zeros: 32 GB to read
     /// back from 16 KB) is damaged as a whole without being read, by MDM or 7-Zip, in one file
     /// or split: its directory only, at once, as extraction refuses it.
@@ -1343,5 +1377,34 @@ mod tests {
             progress: None,
         };
         assert!(matches!(test(&good, &how), Err(Error::Cancelled)));
+    }
+
+    /// #3951: a 7-Zip built without RAR says of a good one what it says of a damaged one: not
+    /// tested. One that reads RAR, that can't be asked, or that names a damaged file: damaged.
+    #[test]
+    fn a_rar_that_7zip_cant_read_is_not_tested() {
+        use crate::tests::{CANT_OPEN, FORMATS, FORMATS_NO_RAR, fake_7zip};
+        let t = tempfile::tempdir().unwrap();
+        let p = t.path().join("good.rar");
+        std::fs::write(&p, b"Rar!\x1A\x07\x01\x00").unwrap();
+        let tool = |name: &str, formats, said| fake_7zip(&t.path().join(name), formats, said);
+        let without = tool("without", Some(FORMATS_NO_RAR), CANT_OPEN);
+        let r = tested(&p, Some(&without));
+        assert!(matches!(r, Err(Error::Damaged(_))), "not tested: {r:?}");
+        // The same words of a 7z are damage: this 7-Zip reads those.
+        let sz = t.path().join("a.7z");
+        std::fs::write(&sz, [b'7', b'z', 0xBC, 0xAF, 0x27, 0x1C, 0, 4]).unwrap();
+        let r = tested(&sz, Some(&without));
+        assert!(matches!(r, Ok(Verdict::Damaged(_))), "{r:?}");
+        let crc = "ERROR: CRC Failed : a.txt\n";
+        for tool in [
+            tool("with", Some(FORMATS), CANT_OPEN),
+            tool("mute", None, CANT_OPEN),
+            tool("empty", Some("Formats:\n\n"), CANT_OPEN),
+            tool("named", Some(FORMATS_NO_RAR), crc),
+        ] {
+            let r = tested(&p, Some(&tool));
+            assert!(matches!(r, Ok(Verdict::Damaged(_))), "{r:?} ({tool:?})");
+        }
     }
 }

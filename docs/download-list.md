@@ -155,6 +155,9 @@ browser only on Windows).
 Right-click the list's blank space for **Add new download**, **Select all**, **Arrange files**,
 **Clear all filters**, **Delete All Completed** and **Delete Missing**.
 
+Right-click a download → **Copy address** to copy its link. With several downloads selected, you get
+one link per line, in the list's order. It is greyed out for downloads through a debrid account.
+
 ## Opening a download
 
 - **Double-click** or press **Enter** on an unfinished download to see its progress window.
@@ -392,7 +395,7 @@ system of a USB drive formatted as FAT32 takes files of at most 4 GB; use exFAT 
 
 ## Statistics
 
-**Downloads → Statistics...** (also in the **Help** menu) shows what MDM has downloaded for you:
+**Downloads → Statistics...** shows what MDM has downloaded for you:
 how much, how fast, from where and how reliably. Choose a period at the top: **Today**, **Last 7
 days**, **Last 30 days**, **This year** or **All time**.
 

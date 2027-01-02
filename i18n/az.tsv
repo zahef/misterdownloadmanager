@@ -14149,6 +14149,10 @@ menu	Classic	Klassik
 #, machine
 menu	Clear all &filters	Bütün &filtrləri təmizlə
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Ünvanı kopyala
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Maqnit keçidini kopyala
 #. menu command in the main window

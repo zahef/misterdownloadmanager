@@ -17,7 +17,6 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
-import android.text.format.DateUtils
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
@@ -138,14 +137,18 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
     override fun onCreate(savedInstanceState: Bundle?) {
         // MDM's Look (light, dark or as the phone is) for the browser's bars too (#2478): set
         // before the screen is made, so that it is made once, in its colours.
-        if (Platform.ready()) {
+        Browser.init(this)
+        val app = AppLink.hello()
+        if (app != null) {
             Browser.loadTexts()
             delegate.localNightMode = Browser.nightMode
         }
         super.onCreate(savedInstanceState)
-        if (!Platform.ready()) {
-            // Android made this screen again in a new process (it ended the app's while the
-            // browser was in front): the app starts first, and opens the browser again.
+        // Made again by Android: the page it was started for is among the kept tabs.
+        if (savedInstanceState != null) intent.removeExtra(Browser.EXTRA_URL)
+        if (app == null) {
+            // Android made this screen again after it ended both of MDM's processes: the app
+            // starts first, and opens the browser again.
             startActivity(
                 Intent(this, MainActivity::class.java)
                     .putExtra(Browser.EXTRA_OPEN, true)
@@ -154,7 +157,12 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
             finish()
             return
         }
-        Browser.init(this)
+        if (app == AppLink.CLOSED) {
+            // It stood still too often: MDM's screen says so, and it opens when asked for.
+            finish()
+            return
+        }
+        Browser.cameBy(intent)
         Browser.Lists.start()
         k = Tokens(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -236,6 +244,7 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        Browser.cameBy(intent)
         val url = intent.getStringExtra(Browser.EXTRA_URL)
         // The browser itself asked for (a link, its tab): Back from the settings now goes to its page.
         if (url != null || intent.getStringExtra(Browser.EXTRA_SHOW) == null) backToApp = false
@@ -251,6 +260,9 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
 
     override fun onResume() {
         super.onResume()
+        // On its way out (onCreate): MDM's screen comes, and says what there is to say.
+        if (isFinishing) return
+        BrowserWatch.cameToFront()
         // Back from MDM, whose Look may have changed meanwhile: the bars drawn again in it
         // (Android hands the change to onConfigurationChanged).
         Browser.loadTexts()
@@ -262,15 +274,19 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
         }
         // Back from Download video (opened here): what it added, with View.
         if (::snack.isInitialized) {
-            BrowserNative.nativeNotice()?.let { snackbar(it, tr("View")) { toApp("downloads") } }
+            AppLink.openedAgain()?.let { snackbar(it, null, null) }
+            AppLink.notice()?.let { snackbar(it, tr("View")) { toApp("downloads") } }
         }
     }
 
     override fun onPause() {
         inFront = false
-        stopLooking()
-        BrowserTabs.current?.web?.onPause()
-        saveTabs()
+        BrowserWatch.wentAway()
+        if (::root.isInitialized) {
+            stopLooking()
+            BrowserTabs.current?.web?.onPause()
+            Browser.keepTabs()
+        }
         super.onPause()
     }
 
@@ -655,7 +671,7 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
      * are. Another of the app's sections: no push.
      */
     private fun toApp(tab: String) {
-        BrowserNative.nativeShowTab(tab)
+        AppLink.send("showTab", tab)
         toMdm(Motion.SECTION)
     }
 
@@ -904,23 +920,19 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
     /** What [PageLook] found of `w`'s page, on its own thread: what must be kept is written first, the page follows on the main one. */
     private fun decided(from: PageLook<PagePlace>, w: PageView, v: PageLook.Verdict) {
         Log.i(Browser.TAG, "page look: $v")
-        when (v) {
-            PageLook.Verdict.KEEP, PageLook.Verdict.HUNG -> Browser.foundDrawing(true)
-            PageLook.Verdict.NOT_HUNG -> Browser.foundDrawing(false)
-            else -> Unit
-        }
+        if (v == PageLook.Verdict.KEEP) Browser.foundDrawing()
         runOnUiThread {
-            if (v == PageLook.Verdict.KEEP || v == PageLook.Verdict.HUNG || v == PageLook.Verdict.NOT_HUNG) {
+            if (v == PageLook.Verdict.KEEP) {
                 BrowserTabs.drawAll(Browser.softwareDrawing)
                 if (look === from) tried = null
-                if (v == PageLook.Verdict.KEEP && !isDestroyed) {
+                if (!isDestroyed) {
                     snackbar(tr("Pages stayed black on this phone, so MDM now draws them without the graphics chip."), tr("Settings")) { settingsPage(push = true) }
                 }
                 Browser.changed()
             } else if (look === from) {
                 when (v) {
                     PageLook.Verdict.TRY -> { tried = w; w.software(true) }
-                    PageLook.Verdict.BACK, PageLook.Verdict.AGAIN -> { tried = null; w.software(Browser.softwareDrawing) }
+                    PageLook.Verdict.BACK, PageLook.Verdict.AGAIN, PageLook.Verdict.HUNG -> { tried = null; w.software(Browser.softwareDrawing) }
                     else -> Unit
                 }
             }
@@ -1299,8 +1311,9 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
         if (list.isEmpty()) {
             body.addView(k.label(tr("No pages yet"), 16f, k.muted).apply { gravity = Gravity.CENTER; setPadding(0, k.dp(64), 0, 0) }, k.matchWrap())
         }
-        for (e in list.take(300)) {
-            body.addView(k.row(Glyph.Kind.HISTORY, e.title.ifBlank { e.url }, DateUtils.getRelativeTimeSpanString(e.at).toString() + "  " + (Browser.host(e.url) ?: "")) {
+        val shown = list.take(300)
+        for ((e, at) in shown.zip(Browser.times(shown.map { it.at }))) {
+            body.addView(k.row(Glyph.Kind.HISTORY, e.title.ifBlank { e.url }, at + "  " + (Browser.host(e.url) ?: "")) {
                 closeOverlay(back = true)
                 val t = BrowserTabs.current
                 if (t == null || t.private) show(openTab(e.url, false, null)) else load(t, e.url)
@@ -1330,7 +1343,7 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
             Browser.Lists.updating -> tr("Updating…")
             // Blocking is off (above): nothing tries again until it is on, or Update now.
             Browser.Lists.status == "failed" -> tr("The block lists couldn't be downloaded.")
-            updated != null -> tr("Updated {when}, {n} rules", "when" to DateUtils.getRelativeTimeSpanString(updated * 1000), "n" to (rules ?: "0"))
+            updated != null -> tr("Updated {when}, {n} rules", "when" to Browser.times(listOf(updated * 1000)).first(), "n" to (rules ?: "0"))
             else -> tr("Not downloaded yet")
         }
         val now = if (Browser.Lists.updating) null else pillButton(tr("Update now"), k.grid, k.text) { Browser.Lists.update(force = true) }
@@ -1462,7 +1475,7 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
                 sheetRow(s, Glyph.Kind.COPY, tr("Copy address")) { copy(url) }
                 // MDM's Add link for the page's address, never where this edition doesn't download.
                 if (offered(url)) sheetRow(s, Glyph.Kind.MDM, tr("Add to MDM")) {
-                    BrowserNative.nativeAddLink(url)
+                    AppLink.send("addLink", url)
                     toMdm()
                 }
             }
@@ -1671,23 +1684,12 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
      * a link added in the app is, with the page's cookies and agent; MDM comes to the front.
      */
     override fun download(tab: BrowserTab, url: String, userAgent: String?, disposition: String?, mime: String?, length: Long) {
-        val why = BrowserNative.nativeRefused(url) ?: BrowserNative.nativeRefused(tab.url)
+        val why = AppLink.refused(url) ?: AppLink.refused(tab.url)
         if (why != null) {
             snackbar(why, null, null)
             return
         }
-        val name = BrowserTab.fileName(url, disposition, mime)
-        val json = JSONObject()
-            .put("url", url)
-            .put("name", name)
-            .put("mime", mime ?: JSONObject.NULL)
-            .put("size", length)
-            .put("page", tab.url)
-            .put("cookies", tab.cookies(url) ?: JSONObject.NULL)
-            .put("user_agent", userAgent ?: tab.userAgent())
-            .put("private", tab.private)
-            .put("ask", true)
-        val err = BrowserNative.nativeDownload(json.toString())
+        val err = tab.handOver(url, userAgent, disposition, mime, length)
         if (err != null) snackbar(err, null, null) else toMdm()
     }
 
@@ -1744,7 +1746,12 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
             .put("cookies", tab.cookies(url) ?: JSONObject.NULL)
             .put("user_agent", tab.userAgent())
             .put("private", tab.private)
-        val err = BrowserNative.nativeDownload(json.toString())
+        val err = AppLink.send("download", json.toString())
+        if (err == null && AppLink.waits) {
+            // MDM had ended: its screen starts, and takes the download.
+            toMdm()
+            return
+        }
         if (err != null) snackbar(err, null, null) else snackbar(tr("Downloading {name}", "name" to name), tr("View")) { toApp("downloads") }
     }
 
@@ -1761,7 +1768,7 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
             .put("cookies", t.cookies(stream ?: t.url) ?: JSONObject.NULL)
             .put("user_agent", t.userAgent())
             .put("private", t.private)
-        val err = BrowserNative.nativeVideo(json.toString())
+        val err = AppLink.send("video", json.toString())
         if (err != null) snackbar(err, null, null) else toMdm()
     }
 
@@ -1774,13 +1781,13 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
         if (tab !== BrowserTabs.current || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
             return "failed: not in front"
         }
-        val next = JSONObject(BrowserNative.nativeClickNLoad(path, body, origin, if (tab.private) 1 else 0))
+        val next = JSONObject(AppLink.clickNLoad(path, body, origin, tab.private))
         if (next.optBoolean("show")) {
             toMdm()
         } else if (!next.isNull("say")) {
             val offer = next.optBoolean("offer")
             snackbar(next.getString("say"), if (offer) tr("Show") else null) {
-                BrowserNative.nativeClickNLoadShown()
+                AppLink.clickNLoadShown()
                 toMdm()
             }
         }
@@ -1793,7 +1800,7 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
      * another of the app's sections.
      */
     private fun toMdm(motion: Motion = Motion.PUSH) {
-        saveTabs()
+        Browser.keepTabs()
         if (isTaskRoot) {
             // Nothing under the browser (it came first in its task): MDM's screen starts.
             startActivity(
@@ -1934,12 +1941,8 @@ class BrowserActivity : AppCompatActivity(), TabScreen {
 
     // ---- the tabs kept for the next start ----
 
-    private fun saveTabs() {
-        getSharedPreferences("browser", MODE_PRIVATE).edit().putString("tabs", BrowserTabs.saved()).apply()
-    }
-
     private fun restoreTabs() {
-        val saved = getSharedPreferences("browser", MODE_PRIVATE).getString("tabs", null) ?: return
+        val saved = Browser.keptTabs ?: return
         try {
             val a = JSONArray(saved)
             var current: BrowserTab? = null

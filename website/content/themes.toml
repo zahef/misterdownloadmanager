@@ -66,3 +66,10 @@ name = "Emerald"
 feel = "A white canvas, one near-black ink, emerald fills with near-black text, 6-point corners."
 shot = "images/help/site-theme-emerald.webp"
 tag = true
+
+[[theme]]
+id = "glass"
+name = "Glass"
+feel = "Frosted panes over a deep, cool canvas, translucent hairlines and hover tints, a soft periwinkle accent, 8-point corners."
+shot = "images/help/site-theme-glass.webp"
+tag = true

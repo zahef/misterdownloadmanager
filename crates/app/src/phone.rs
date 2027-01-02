@@ -1750,30 +1750,33 @@ impl App {
                     ui.add_space(h);
                 } else {
                     // Nothing running, paused or failed: a card saying so, and Add link — the
-                    // one thing left to do (MDM's green: it starts a download).
-                    let idle_h = 104.0;
-                    let card = winui::rect(egui::Rect::from_min_size(
-                        at.min,
-                        egui::vec2(card_w, idle_h),
-                    ));
-                    ui.painter().rect_filled(card, 16.0, t.container);
-                    let x0 = kit::start_x(card, 16.0);
+                    // one thing left to do (MDM's green: it starts a download). As tall as its
+                    // text, in full, and the button under it: a long language or a large font
+                    // takes more lines, which ran under the button of a card of one height
+                    // (#2736).
                     let text_w = (card_w - 32.0).max(40.0);
                     // i18n: the phone's Home page, once nothing is left to download
                     let title = crate::i18n::t("Everything is downloaded");
                     // i18n: the phone's Home page, under "Everything is downloaded"
                     let sub = crate::i18n::t("Add a link to start another download.");
                     let tg =
-                        kit::layout(ui, title, Type::TitleMedium.font(), t.on_surface, text_w, 1);
+                        kit::layout(ui, title, Type::TitleMedium.font(), t.on_surface, text_w, 0);
                     let sg = kit::layout(
                         ui,
                         sub,
                         Type::BodySmall.font(),
                         t.on_surface_variant,
                         text_w,
-                        2,
+                        0,
                     );
-                    let tg_h = tg.size().y;
+                    let (tg_h, sg_h) = (tg.size().y, sg.size().y);
+                    let idle_h = 14.0 + tg_h + 2.0 + sg_h + 12.0 + 40.0 + 16.0;
+                    let card = winui::rect(egui::Rect::from_min_size(
+                        at.min,
+                        egui::vec2(card_w, idle_h),
+                    ));
+                    ui.painter().rect_filled(card, 16.0, t.container);
+                    let x0 = kit::start_x(card, 16.0);
                     kit::draw_from_start(ui, tg, x0, card.min.y + 14.0);
                     kit::draw_from_start(ui, sg, x0, card.min.y + 14.0 + tg_h + 2.0);
                     // i18n: the phone's main button: add a download by its address (opens Add a link)
@@ -4063,6 +4066,15 @@ impl App {
             .collect()
     }
 
+    /// The finished downloads' files, for Android's media library (android.rs `media`).
+    #[cfg(target_os = "android")]
+    pub(crate) fn finished_files(&self) -> impl Iterator<Item = (u64, &std::path::Path)> {
+        self.items
+            .iter()
+            .filter(|i| i.status == model::Status::Complete && i.live.is_none())
+            .map(|i| (i.id, i.dest.as_path()))
+    }
+
     /// The downloads running now, for the notifications' thread (android.rs `notices`), which
     /// reads their jobs while the window draws nothing.
     #[cfg(any(target_os = "android", feature = "android-core"))]
@@ -4096,11 +4108,7 @@ impl App {
     /// when it came while the app was starting. An app that has ticked keeps its own clock.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub(crate) fn scheduler_since(&mut self, since: chrono::NaiveDateTime) {
-        use chrono::Timelike;
-        if self.clock.is_none() {
-            self.clock = Some(since.time().num_seconds_from_midnight());
-            self.clock_day = Some(since.date());
-        }
+        self.clock.get_or_insert(since);
     }
 
     /// The queue named `name` started by the user (the alarm's notice tapped, #2515), as its
@@ -4522,6 +4530,58 @@ mod page_stack_tests {
             assert!(
                 under.is_none_or(|u| u == was_under),
                 "pass {n}: {was_under}"
+            );
+        }
+    }
+
+    /// The bottom of `text` where it is drawn in `out` (all its lines).
+    fn text_bottom(out: &egui::FullOutput, text: &str) -> f32 {
+        out.shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == text => {
+                    Some(t.pos.y + t.galley.rect.max.y)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("{text:?} isn't drawn"))
+    }
+
+    /// Home with nothing left to download: the card is as tall as its text and its button, on a
+    /// wide window and on one so narrow that the text takes more lines, as a long language or a
+    /// large font makes it (German and Chinese ran under Add link, #2736).
+    #[test]
+    fn the_idle_cards_text_ends_above_its_button() {
+        for width in [400.0, 220.0, 160.0] {
+            let ctx = egui::Context::default();
+            let mut app = app();
+            let full = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 800.0));
+            let mut chosen = None;
+            let mut out = None;
+            for _ in 0..2 {
+                let input = egui::RawInput {
+                    screen_rect: Some(full),
+                    ..Default::default()
+                };
+                let mut o = ctx.run_ui(input, |ui| app.phone_home(ui, full, &mut chosen));
+                o.textures_delta.clear();
+                out = Some(o);
+            }
+            let out = out.unwrap();
+            let button = ctx
+                .read_response(egui::Id::unique("phone-home-add"))
+                .expect("Add link isn't there")
+                .rect;
+            let title = text_bottom(&out, crate::i18n::t("Everything is downloaded"));
+            let sub = text_bottom(
+                &out,
+                crate::i18n::t("Add a link to start another download."),
+            );
+            assert!(
+                title < button.min.y && sub < button.min.y,
+                "{width} wide: the title ends at {title}, the line under it at {sub}, \
+                 the button starts at {}",
+                button.min.y
             );
         }
     }

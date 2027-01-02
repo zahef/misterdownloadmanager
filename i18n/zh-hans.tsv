@@ -13713,6 +13713,10 @@ menu	Classic	经典
 #, machine
 menu	Clear all &filters	清除所有筛选器(&F)
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	复制地址
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	复制磁力链接
 #. menu command in the main window

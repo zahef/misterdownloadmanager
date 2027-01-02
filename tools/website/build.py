@@ -61,8 +61,11 @@ REPO = "https://github.com/anefzaoui/misterdownloadmanager"
 # <!--@amo--> for its Add to Firefox button.
 AMO = "https://addons.mozilla.org/firefox/addon/mister-download-manager/"
 # The extension's listing in the Chrome Web Store (crates/ipc/src/extension.rs STORE_ID), for
-# Chrome, Edge, Brave, Opera and Vivaldi: {{CWS}} in pages; <!--@stores--> is both buttons.
+# Chrome, Brave, Opera and Vivaldi: {{CWS}} in pages; <!--@stores--> is every store's button.
 CWS = "https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp"
+# Its listing in Microsoft Edge Add-ons (crates/ipc/src/extension.rs EDGE_STORE_ID), for Edge:
+# {{EDGE}} in pages, and <!--@edge--> for its Add to Edge button.
+EDGE_ADDONS = "https://microsoftedge.microsoft.com/addons/detail/mister-download-manager/hboeebimpjfagammfmiepdadlgmoddag"
 # The creator's GitHub Sponsors page: the header, the footer and the home page's Support MDM
 # (the app's Help menu and About, the extension's popup and .github/FUNDING.yml point there too).
 SPONSORS = "https://github.com/sponsors/anefzaoui"
@@ -697,10 +700,16 @@ def amo_button(extra_class: str = "") -> str:
 
 
 def cws_button(extra_class: str = "") -> str:
-    """Add to Chrome: the extension's listing in the Chrome Web Store (Edge, Brave, Opera and
+    """Add to Chrome: the extension's listing in the Chrome Web Store (Brave, Opera and
     Vivaldi install from it too), drawn as Add to Firefox is."""
     return (f'<a class="btn btn-line store-btn{extra_class}" href="{CWS}">'
             '<img src="/assets/browsers/chrome.svg" width="22" height="22" alt=""> Add to Chrome</a>')
+
+
+def edge_button(extra_class: str = "") -> str:
+    """Add to Edge: the extension's listing in Microsoft Edge Add-ons, drawn as the others are."""
+    return (f'<a class="btn btn-line store-btn{extra_class}" href="{EDGE_ADDONS}">'
+            '<img src="/assets/browsers/edge.svg" width="22" height="22" alt=""> Add to Edge</a>')
 
 
 # The stores' users and ratings (tallies.stores(), read at every build; the last known when a
@@ -762,8 +771,8 @@ def stores_checked() -> str:
 
 
 def store_pick(key: str) -> str:
-    """A store's button with its rating and users under it."""
-    button = cws_button() if key == "chrome" else amo_button()
+    """A store's button with its rating and users under it (Edge's has none yet: a new listing)."""
+    button = {"chrome": cws_button, "edge": edge_button, "firefox": amo_button}[key]()
     return f'<div class="store-pick">{button}{store_score(key)}</div>'
 
 
@@ -774,9 +783,9 @@ def stores_asof() -> str:
 
 
 def store_buttons() -> str:
-    """Both stores' buttons side by side, each with its rating and users: Firefox's, then the
-    Chrome Web Store's; the day the figures were read under them."""
-    return f'<div class="store-set"><div class="store-btns">{store_pick("firefox")}{store_pick("chrome")}</div>{stores_asof()}</div>'
+    """The stores' buttons side by side, each with its rating and users: Firefox's, the Chrome
+    Web Store's, then Edge's; the day the figures were read under them."""
+    return f'<div class="store-set"><div class="store-btns">{store_pick("firefox")}{store_pick("chrome")}{store_pick("edge")}</div>{stores_asof()}</div>'
 
 
 # ---- The coming release, the stars, the Android app's two editions -----------------------------
@@ -2140,7 +2149,8 @@ def figures() -> list[tuple[str, str, str, str]]:
 OFFICIAL = [
     ("GitHub Releases", f"{REPO}/releases", "Every file of every version, with SHA256SUMS.txt and its signature"),
     ("misterdownloadmanager.com", "/download.html", "This website: its download links lead to GitHub Releases"),
-    ("Chrome Web Store", CWS, "The browser extension, for Chrome, Edge, Brave, Opera and Vivaldi"),
+    ("Chrome Web Store", CWS, "The browser extension, for Chrome, Brave, Opera and Vivaldi"),
+    ("Microsoft Edge Add-ons", EDGE_ADDONS, "The browser extension for Edge"),
     ("Firefox Add-ons", AMO, "The browser extension for Firefox"),
     ("WinGet", "/download.html#winget", "Windows' package manager installs the setup from GitHub Releases"),
     ("SourceForge mirror", SOURCEFORGE, "An automatic, exact copy of the GitHub releases; SourceForge shows ads around its downloads"),
@@ -2660,7 +2670,7 @@ def fill(text: str) -> str:
     text = text.replace("{{STATS_API}}", esc(STATS_API))
     text = text.replace("<!--@split-->", split_button()).replace("<!--@gh-->", gh_pill("btn btn-ghost btn-big gh-big"))
     text = text.replace("<!--@stores-->", store_buttons()).replace("<!--@amo-->", store_pick("firefox"))
-    text = text.replace("<!--@cws-->", store_pick("chrome")).replace("<!--@stores-asof-->", stores_asof())
+    text = text.replace("<!--@cws-->", store_pick("chrome")).replace("<!--@edge-->", store_pick("edge")).replace("<!--@stores-asof-->", stores_asof())
     # Our own rating in the structured data only where the page shows it (rate_sheet).
     software_ld = dict(SOFTWARE_LD)
     # The author with his photo and every profile (sameAs), as /contributors.html has him.
@@ -2674,7 +2684,7 @@ def fill(text: str) -> str:
     if "<!--@rate-->" in text and rating_ld():
         software_ld["aggregateRating"] = rating_ld()
     text = text.replace("<!--@rate-->", rate_sheet())
-    text = text.replace("{{AMO}}", AMO).replace("{{CWS}}", CWS)
+    text = text.replace("{{AMO}}", AMO).replace("{{CWS}}", CWS).replace("{{EDGE}}", EDGE_ADDONS)
     if "<!--@features-->" in text:
         text = text.replace("<!--@features-->", manifest(feature_list()))
     text = coming_marks(text.replace("<!--@coming-->", coming_banner()))

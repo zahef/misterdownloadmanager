@@ -420,7 +420,7 @@ def save_webp(img, path: Path, lossy: int = 0) -> None:
 
 
 # Right-to-left languages, whose windows are mirrored: an arrow's `start` is their right.
-RTL = {"ar", "fa", "he", "ur"}
+RTL = {"ar", "fa", "he", "ug", "ur"}
 
 
 def build(shots: list[dict], lang: str = "en") -> None:

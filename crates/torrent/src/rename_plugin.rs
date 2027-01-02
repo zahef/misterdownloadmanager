@@ -279,7 +279,7 @@ fn save_disk_map(session_dir: &Path, map: &HashMap<String, String>) {
 
 /// Extract the original single-file relative path from bencoded `.torrent` bytes.
 pub fn original_single_file_path(torrent: &[u8]) -> Option<PathBuf> {
-    let meta = librqbit::torrent_from_bytes(torrent).ok()?;
+    let meta = crate::parse_torrent(torrent).ok()?;
     let info = meta.info.data.validate().ok()?;
     let mut non_padding = info
         .iter_file_details()
@@ -294,7 +294,7 @@ pub fn original_single_file_path(torrent: &[u8]) -> Option<PathBuf> {
 
 /// Every file's path as the torrent names it (padding files too, by index), none renamed.
 pub fn original_files(torrent: &[u8]) -> Vec<PathBuf> {
-    librqbit::torrent_from_bytes(torrent)
+    crate::parse_torrent(torrent)
         .ok()
         .and_then(|meta| {
             let info = meta.info.data.validate().ok()?;
@@ -309,7 +309,7 @@ pub fn original_files(torrent: &[u8]) -> Vec<PathBuf> {
 
 /// Extract the original torrent name from bencoded `.torrent` bytes.
 pub fn original_torrent_name(torrent: &[u8]) -> Option<String> {
-    let meta = librqbit::torrent_from_bytes(torrent).ok()?;
+    let meta = crate::parse_torrent(torrent).ok()?;
     let info = meta.info.data.validate().ok()?;
     info.name().map(|n| n.to_string())
 }

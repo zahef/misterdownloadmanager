@@ -133,23 +133,23 @@ jobs:
         shell: bash
         run: if [ "$RUNNER_OS" = Linux ] && [ -n "${ImageOS:-}" ]; then echo "tag=-$ImageOS" >> "$GITHUB_OUTPUT"; fi
 
-      # Restored everywhere, saved from main only (the step after the tests): a pull request's
-      # own copy (up to 6 GB on Windows) counted against the repository's 10 GB as well.
+      # Cargo's downloads. Restored everywhere, saved from main only (the step after the tests).
+      # Not `target`: up to 6 GB for each system, they pushed each other and every small cache
+      # (MDM's ffmpeg for Android, Gradle) out of the repository's 10 GB. What is compiled comes
+      # from the compiled-code cache below.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cargo-cache
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            target
           key: ${{ runner.os }}-${{ runner.arch }}${{ matrix.target }}${{ steps.image.outputs.tag }}-cargo-${{ hashFiles('Cargo.lock') }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}${{ matrix.target }}${{ steps.image.outputs.tag }}-cargo-
 
       # The compiled-code cache (.github/actions/sccache): read by pull requests, written by main,
       # the nightly and manual runs; without its secrets, nothing. Every leg, each with its own
-      # folder in the bucket. It serves what GitHub's `target` cache above misses (a changed
-      # Cargo.lock, a stale copy) and doesn't replace it: on x64 Windows without `target`, a warm
-      # run with 99.8 % hits still took 32 minutes, against 28 with it (#2821).
+      # folder in the bucket. No `target` cache beside it (above): with one, a warm run on x64
+      # Windows took 28 minutes, without it 32, at 99.8 % hits (#2821), and it was seldom there.
       - id: sccache
         uses: ./.github/actions/sccache
         with:
@@ -237,7 +237,6 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            target
           key: ${{ runner.os }}-${{ runner.arch }}${{ matrix.target }}${{ steps.image.outputs.tag }}-cargo-${{ hashFiles('Cargo.lock') }}
 
       # Safari's extension (macOS): its native half relays to the helper from inside the
@@ -284,7 +283,7 @@ jobs:
           rustup toolchain install $toolchain --profile minimal --component rust-src
           if ($LASTEXITCODE) { throw "rustup failed" }
 
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/registry
           key: ${{ runner.os }}-win7-cargo-registry-${{ hashFiles('Cargo.lock') }}
@@ -494,7 +493,6 @@ jobs:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            target
           key: ${{ runner.os }}-${{ runner.arch }}${{ steps.image.outputs.tag }}-cargo-${{ hashFiles('Cargo.lock') }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}${{ steps.image.outputs.tag }}-cargo-
 

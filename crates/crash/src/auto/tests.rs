@@ -131,9 +131,10 @@ fn id() -> String {
 #[test]
 fn a_real_freeze_sends_only_its_fields() {
     let m = issue_2549();
-    // The text report has all of it; the payload none of the personal part.
-    assert!(m.text.contains("استعد"));
-    assert!(m.text.contains("holiday.mp4"));
+    // The log names a window and a file; neither the text report nor the payload does.
+    assert!(m.text.contains("INFO main saving to "));
+    assert!(!m.text.contains("استعد"));
+    assert!(!m.text.contains("holiday.mp4"));
     let p = payload(&m, &id(), true).expect("sent");
     assert_eq!(p.kind, "freeze");
     assert_eq!(p.signature, "freeze in CoreUIComponents.dll+0x1aa2a");

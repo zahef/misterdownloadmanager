@@ -14150,6 +14150,10 @@ menu	Classic	Klasické
 #, machine
 menu	Clear all &filters	Vymazat všechny &filtry
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Kopírovat adresu
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Kopírovat magnet odkaz
 #. menu command in the main window

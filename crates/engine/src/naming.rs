@@ -205,13 +205,17 @@ pub fn means_nothing(name: &str) -> bool {
     ext.is_none() || is_script_name(name) || looks_hashed(stem)
 }
 
-/// A stem that is a hash or a random token, not words (#345, #2730): 24 characters or more of
-/// letters, digits and `=`, with at most two `-` or `_`; and either hex digits only
-/// (`5664c3610ae92f1b9c0a3dc88d94ece2`), or letters of which fewer than one in four is a vowel
-/// (a base64 token, `SFp1NUcrZFRk…`). Words carry vowels (about two letters in five), so a long
-/// name run together (`MicrosoftEdgeEnterpriseX64`, `WINDOWS10PROX64ENGLISHISO`) stays a name.
-/// The browser extension's `looksHashed` is the same test.
+/// A stem that is a hash or a random token, not words (#345, #2730, #3949): a standard UUID
+/// (`8-4-4-4-12` hex digits), or 24 characters or more of letters, digits and `=`, with at most
+/// two `-` or `_`; and either hex digits only (`5664c3610ae92f1b9c0a3dc88d94ece2`), or letters of
+/// which fewer than one in four is a vowel (a base64 token, `SFp1NUcrZFRk…`). Words carry vowels
+/// (about two letters in five), so a long name run together (`MicrosoftEdgeEnterpriseX64`,
+/// `WINDOWS10PROX64ENGLISHISO`) stays a name. The browser extension's `looksHashed` is the same
+/// test.
 fn looks_hashed(stem: &str) -> bool {
+    if is_uuid(stem) {
+        return true;
+    }
     let shaped = stem.chars().count() >= 24
         && stem
             .chars()
@@ -229,6 +233,16 @@ fn looks_hashed(stem: &str) -> bool {
         .filter(|c| matches!(c.to_ascii_lowercase(), 'a' | 'e' | 'i' | 'o' | 'u'))
         .count();
     vowels * 4 < letters
+}
+
+/// Whether `stem` is a canonical hyphenated UUID (`8-4-4-4-12` ASCII hex digits).
+fn is_uuid(stem: &str) -> bool {
+    let b = stem.as_bytes();
+    b.len() == 36
+        && [8, 13, 18, 23].iter().all(|&i| b[i] == b'-')
+        && b.iter()
+            .enumerate()
+            .all(|(i, &c)| [8, 13, 18, 23].contains(&i) || c.is_ascii_hexdigit())
 }
 
 /// A page's title as a file's stem: what a file name can't hold becomes a space, spaces are
@@ -2104,12 +2118,34 @@ mod tests {
             "MicrosoftEdgeEnterpriseX64Video.mp4"
         );
         assert!(means_nothing("5664c3610ae92f1b9c0a3dc88d94ece2.mkv"));
+        // A UUID (8-4-4-4-12 hex digits) is also a meaningless token (#3949).
+        assert_eq!(
+            named(
+                "http://x/f87443ad-d031-48e2-8944-f532e6acd05f.mp4",
+                t("Talk")
+            ),
+            "Talk.mp4"
+        );
+        assert_eq!(
+            named(
+                "http://x/f87443ad-d031-48e2-8944-f532e6acd05f.mp4",
+                Answer {
+                    disposition: Some("attachment; filename=\"original.mp4\""),
+                    title: Some("Talk"),
+                    ..Answer::default()
+                }
+            ),
+            "original.mp4"
+        );
+        assert!(means_nothing("F87443AD-D031-48E2-8944-F532E6ACD05F.mp4"));
         for name in [
             "MicrosoftEdgeEnterpriseX64.msi",
             "VirtualBoxGuestAdditions7012.iso",
             "WINDOWS10PROX64ENGLISHISO.iso",
             "WhatsAppDesktopInstallerX64.exe",
             "DaVinciResolveStudioSetup.zip",
+            "f87443ad-d031-48e2-8944-f532e6acd05g.mp4",
+            "my-video-clip-from-summer-2026-final.mp4",
         ] {
             assert!(!means_nothing(name), "{name}");
         }

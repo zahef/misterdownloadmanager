@@ -220,8 +220,11 @@ mod server {
         pub(crate) notes: tokio::sync::broadcast::Sender<String>,
         /// Open WebSockets: the downloads are looked at only while there are some.
         pub(crate) sockets: AtomicUsize,
-        /// Look now (a call changed something, a WebSocket opened).
+        /// Look now (a call changed something, a WebSocket opens).
         pub(crate) nudge: tokio::sync::Notify,
+        /// Whether the downloads were looked at since a WebSocket opened: what changes are told
+        /// against. A WebSocket opens only then ([`Inner::looked_at`]).
+        looked: tokio::sync::watch::Sender<bool>,
     }
 
     #[derive(Default)]
@@ -229,6 +232,9 @@ mod server {
         pub(crate) config: Config,
         pub(crate) status: Option<Status>,
         tasks: Vec<tokio::task::JoinHandle<()>>,
+        /// The sockets of `tasks`. A stopped task lets go of its port only a moment later, so a
+        /// restart on the same address goes on with the socket it has.
+        sockets: Vec<std::net::TcpListener>,
         /// Counts the restarts: a connection (a WebSocket) still open from before one is closed.
         pub(crate) generation: u64,
     }
@@ -286,6 +292,7 @@ mod server {
                 notes,
                 sockets: AtomicUsize::new(0),
                 nudge: tokio::sync::Notify::new(),
+                looked: tokio::sync::watch::Sender::new(false),
             });
             rt.spawn(watch(Arc::downgrade(&inner)));
             Server { inner }
@@ -331,10 +338,20 @@ mod server {
     }
 
     impl Inner {
+        /// Wait until the downloads were looked at, the caller's WebSocket already counted in
+        /// `sockets`: whatever happens once its program knows it is open is then told. An app
+        /// that doesn't answer is waited for no longer than a call would.
+        pub(crate) async fn looked_at(&self) {
+            self.nudge.notify_one();
+            let mut looked = self.looked.subscribe();
+            let _ = tokio::time::timeout(ANSWER_WAIT, looked.wait_for(|l| *l)).await;
+        }
+
         fn restart(this: &Arc<Inner>, st: &mut State) {
             for t in st.tasks.drain(..) {
                 t.abort();
             }
+            let old = std::mem::take(&mut st.sockets);
             st.generation += 1;
             this.paced.lock().unwrap().clear();
             if !st.config.on {
@@ -353,11 +370,17 @@ mod server {
             }
             let mut failure = None;
             let mut addrs = Vec::new();
+            let mut sockets = Vec::new();
             for ip in ips {
                 if !mdm_remote::may_bind(ip) {
                     continue;
                 }
-                let l = match std::net::TcpListener::bind((ip, st.config.port)) {
+                let at = SocketAddr::new(ip, st.config.port);
+                let bound = match old.iter().find(|s| s.local_addr().is_ok_and(|a| a == at)) {
+                    Some(s) => s.try_clone(),
+                    None => std::net::TcpListener::bind(at),
+                };
+                let (l, socket) = match bound.and_then(|s| Ok((s.try_clone()?, s))) {
                     Ok(l) => l,
                     Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
                         failure = Some(Status::PortInUse(st.config.port));
@@ -398,6 +421,7 @@ mod server {
                     }
                 }));
                 addrs.push(addr);
+                sockets.push(socket);
             }
             {
                 let mut info = this.info.lock().unwrap();
@@ -415,6 +439,7 @@ mod server {
                 return;
             }
             tracing::info!("aria2 RPC: listening on {addrs:?}");
+            st.sockets = sockets;
             st.status = Some(Status::Listening(addrs));
         }
 
@@ -499,9 +524,15 @@ mod server {
         loop {
             let Some(this) = weak.upgrade() else { return };
             if this.sockets.load(Ordering::SeqCst) == 0 {
-                seen = None;
-                let _ = tokio::time::timeout(Duration::from_secs(5), this.nudge.notified()).await;
-                continue;
+                // Said before `sockets` is read again: a WebSocket counted meanwhile either waits
+                // for the next look, or is seen here and keeps what was seen.
+                this.looked.send_replace(false);
+                if this.sockets.load(Ordering::SeqCst) == 0 {
+                    seen = None;
+                    let _ =
+                        tokio::time::timeout(Duration::from_secs(5), this.nudge.notified()).await;
+                    continue;
+                }
             }
             let backend = this.backend.clone();
             let snap = tokio::task::spawn_blocking(move || backend.ask(mdm_ipc::aria2::Ask::List))
@@ -516,6 +547,7 @@ mod server {
                 }
                 seen = Some(crate::notify::Seen::of(&s));
             }
+            this.looked.send_replace(seen.is_some());
             let _ = tokio::time::timeout(Duration::from_secs(1), this.nudge.notified()).await;
         }
     }

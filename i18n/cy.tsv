@@ -14149,6 +14149,10 @@ menu	Classic	Clasur
 #, machine
 menu	Clear all &filters	Clirio'r holl &hidlwyr
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Copïo cyfeiriad
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Copïo dolen magnet
 #. menu command in the main window

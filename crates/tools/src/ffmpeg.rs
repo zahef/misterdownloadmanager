@@ -962,8 +962,10 @@ fn version_folder(root: &Path, version: &str) -> Result<PathBuf, Error> {
 
 /// Unpack a tar.xz's `bin/` (Linux's and macOS's builds: `ffmpeg`, `ffprobe`, their licences)
 /// into `root/<version>/`: plain files directly in a `bin` folder, by their own name (nothing can
-/// climb out, no link is followed); the programs made runnable. `exe`: the program that must be
-/// there (`ffmpeg`).
+/// climb out, no link is followed); the programs made runnable. On macOS those files lose the mark
+/// of a downloaded file, which stops them from starting (the archive's checksum matched before it
+/// is unpacked); no other file in the folder does. `exe`: the program that must be there
+/// (`ffmpeg`).
 fn unpack_tar_xz(archive: &Path, root: &Path, version: &str, exe: &str) -> Result<PathBuf, Error> {
     let folder = version_folder(root, version)?;
     // The whole archive is decompressed in memory: MDM's own builds are about 50 MB unpacked.
@@ -974,6 +976,7 @@ fn unpack_tar_xz(archive: &Path, root: &Path, version: &str, exe: &str) -> Resul
     )
     .map_err(|e| Error::BadRelease(format!("xz: {e}")))?;
     let mut tar = tar::Archive::new(std::io::Cursor::new(tar_bytes));
+    let mut written = Vec::new();
     for entry in tar.entries()? {
         let mut entry = entry?;
         if !entry.header().entry_type().is_file() {
@@ -1003,7 +1006,9 @@ fn unpack_tar_xz(archive: &Path, root: &Path, version: &str, exe: &str) -> Resul
             use std::os::unix::fs::PermissionsExt as _;
             std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755))?;
         }
+        written.push(dest);
     }
+    crate::folder::clear_mark(&written);
     let exe = folder.join(exe);
     if !exe.is_file() {
         return Err(Error::Missing("ffmpeg in the build".into()));
@@ -1478,6 +1483,36 @@ mod tests {
         let mut xz = Vec::new();
         lzma_rs::xz_compress(&mut std::io::Cursor::new(raw), &mut xz).unwrap();
         std::fs::write(path, xz).unwrap();
+    }
+
+    /// A marked ffmpeg is one macOS doesn't start (#3710): what came out of the checked archive
+    /// has no mark, and a file that was in the folder without coming from it keeps its own.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn what_a_tar_xz_unpacks_has_no_mark() {
+        use crate::folder::mark;
+        let dir = tempfile::tempdir().unwrap();
+        let archive = dir.path().join("b.tar.xz");
+        tar_xz_of(
+            &archive,
+            &[
+                ("b/bin/ffmpeg", "ffmpeg", 0o755),
+                ("b/bin/ffprobe", "ffprobe", 0o755),
+            ],
+        );
+        // Written over a marked file, a file keeps the mark: the same as one macOS marks as it
+        // is made.
+        let folder = dir.path().join("9.1");
+        std::fs::create_dir_all(&folder).unwrap();
+        for name in ["ffmpeg", "ffprobe", "other"] {
+            std::fs::write(folder.join(name), "old").unwrap();
+            mark::put(&folder.join(name));
+        }
+        let exe = unpack_tar_xz(&archive, dir.path(), "9.1", "ffmpeg").unwrap();
+        assert_eq!(std::fs::read_to_string(&exe).unwrap(), "ffmpeg");
+        assert!(!mark::is_on(&exe), "ffmpeg can't start");
+        assert!(!mark::is_on(&folder.join("ffprobe")), "ffprobe can't start");
+        assert!(mark::is_on(&folder.join("other")), "not from the archive");
     }
 
     /// Linux's and macOS's builds (#2737): only the plain files of a `bin` folder come out of the

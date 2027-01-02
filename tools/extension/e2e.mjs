@@ -1458,6 +1458,22 @@ async function arrived(file, size, sub = "Compressed", ms = 45000) {
   }
 }
 
+// The extension asks the app for its rules now: Chromium's worker is told to; Firefox does when
+// the popup asks how it is (`state`, as it opens). A download would ask too, once the stored copy
+// is a minute old, but is decided by the answer (#3599), and a page's magnet links follow the
+// stored copy until then.
+async function askRulesNow(t) {
+  if (t.session.inExtension) return t.session.inExtension("refreshRules().then(() => true)");
+  const popup = await t.session.tab(`${t.session.base}popup.html`);
+  try {
+    await until("the rules asked anew", 20000, () =>
+      popup.evaluate(`browser.runtime.sendMessage({ type: "state" }).then((s) => Boolean(s && s.connected))`).catch(() => false),
+    );
+  } finally {
+    await popup.close();
+  }
+}
+
 // The lab server's request log for `p` (a path), oldest first.
 async function requests(p) {
   const log = await (await fetch(`${LAB}/_log`)).json();
@@ -1752,11 +1768,13 @@ foreach ($w in $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Ch
 // and yt-dlp reads it (Download Now enabled). Before, a player playing from a blob: sent the page
 // itself, and yt-dlp, not knowing the site, answered "Unsupported URL". The window's address,
 // and what yt-dlp asked the lab for.
-async function streamLookedUp(trigger, manifest, page, cookie) {
+// `since: "the popup"`: the look-up may have begun before `trigger` (the caller cleared the log
+// before it), and the window shares it.
+async function streamLookedUp(trigger, manifest, page, cookie, { since = "" } = {}) {
   const pid = appPid();
   appWindows(pid, VIDEO_WINDOW);
   await until("the Download video window closed", 5000, () => !appWindows(pid).includes(VIDEO_WINDOW));
-  await clearLog();
+  if (!since) await clearLog();
   await trigger();
   await until("the Download video window", 15000, () => appWindows(pid).includes(VIDEO_WINDOW)).catch(async (e) => {
     const asked = (await (await fetch(`${LAB}/_log`)).json()).map((x) => `${x.path} ${x.status}`);
@@ -1787,7 +1805,9 @@ async function streamLookedUp(trigger, manifest, page, cookie) {
   const first = got.find((x) => full(x) === manifest);
   if (!first) throw new Error(`yt-dlp didn't ask for ${manifest}: ${got.map(full).join(", ")}`);
   if (got.some((x) => x.path === "/page")) throw new Error("yt-dlp was given the page too");
-  if (!(first.cookie || "").includes(cookie)) throw new Error(`${manifest} without the cookie ${cookie}: ${first.cookie}`);
+  if (!address.endsWith(manifest)) throw new Error(`the window got ${address}, not ${manifest}`);
+  const bare = got.filter((x) => full(x) === manifest).find((x) => !(x.cookie || "").includes(cookie));
+  if (bare) throw new Error(`${manifest} without the cookie ${cookie}: ${bare.cookie}`);
   return `${address.replace(LAB, "")} read by yt-dlp${ready ? "" : "?"} (cookie, referrer)`;
 }
 const appPid = () => {
@@ -3168,7 +3188,7 @@ async function throughProxy(t, label, wantMdm) {
   proxyLog.length = 0;
   const file = `e2e-proxy-${t.name}-${label}.xz`;
   await clickLink(t, `http://${PROXY_HOST}:${PORT}/gen/1M/${file}`);
-  if (wantMdm) await arrived(file, 1 << 20, "");
+  if (wantMdm) await arrived(file, 1 << 20);
   else await sleep(8000);
   await keptNothing(t.dl);
   return proxyLog.filter((e) => e.target.includes(file)).length;
@@ -3866,7 +3886,7 @@ const CASES = {
       proxyLog.length = 0;
       const file = `e2e-proxy-${t.name}-${label}.xz`;
       await clickLink(t, `http://${PROXY_HOST}:${PORT}/gen/1M/${file}`);
-      if (wantMdm) await arrived(file, 1 << 20, "");
+      if (wantMdm) await arrived(file, 1 << 20);
       else await sleep(8000);
       await keptNothing(t.dl);
       return proxyLog.filter((e) => e.target.includes(file)).length;
@@ -4153,19 +4173,10 @@ const CASES = {
         await popup.close();
       }
     }
-    // On: the extension learns it at its next question for the rules (Chromium: asked now;
-    // Firefox: once its copy is a minute old).
+    // On: the extension learns it at its next question for the rules (asked now).
     await panelSettings({ torrent_handler: true });
     try {
-      if (t.session.inExtension) await t.session.inExtension("refreshRules().then(() => true)");
-      else {
-        await sleep(61000);
-        const primer = `e2e-primer-${t.name}.torrent`;
-        await clickLink(t, link(primer));
-        await until(`${primer} in the browser's folder`, 20000, () => fs.existsSync(path.join(t.dl, primer)));
-        await sleep(2000);
-        fs.rmSync(path.join(t.dl, primer), { force: true });
-      }
+      await askRulesNow(t);
       await clearLog();
       const on = `e2e-show-on-${t.name}.torrent`;
       await clickLink(t, link(on));
@@ -4191,6 +4202,8 @@ const CASES = {
       await keptNothing(t.dl);
     } finally {
       await panelSettings({ torrent_handler: false });
+      // Not left on for the cases after.
+      await askRulesNow(t).catch(() => {});
     }
     return `off: the browser kept ${off}, MDM's log says why (${why.split(": ").slice(-1)[0].slice(0, 60)}...); on: Add torrent fetched it, the browser kept nothing`;
   },
@@ -4215,7 +4228,7 @@ const CASES = {
     const closeStray = () => {
       if (WIN && appWindows(appPid()).includes("Add torrent")) appWindows(appPid(), "Add torrent");
     };
-    if (t.session.inExtension) await t.session.inExtension("refreshRules().then(() => true)");
+    await askRulesNow(t);
     try {
       await clickTrusted(offPage, true);
       if (await t.session.evaluate("window.__mdmPrevented !== false")) {
@@ -4238,19 +4251,9 @@ const CASES = {
         }
       }
       await panelSettings({ torrent_handler: true });
-      // The extension learns it at its next question for the rules (Chromium: asked now;
-      // Firefox: once its copy is a minute old, at the next download it sees, as in `torrents`),
-      // and page.js from the stored copy that question writes.
-      if (t.session.inExtension) await t.session.inExtension("refreshRules().then(() => true)");
-      else {
-        await sleep(61000);
-        const p = `/gen/16K/tracker-${t.name}/download.php`;
-        const primer = `e2e-magnet-primer-${t.name}.torrent`;
-        await clickLink(t, `${p}?id=42&cd=${encodeURIComponent(primer)}&type=${encodeURIComponent("application/x-bittorrent")}`);
-        await until(`${primer} in the browser's folder`, 20000, () => fs.existsSync(path.join(t.dl, primer)));
-        await sleep(2000);
-        fs.rmSync(path.join(t.dl, primer), { force: true });
-      }
+      // The extension learns it at its next question for the rules (asked now), and page.js from
+      // the stored copy that question writes.
+      await askRulesNow(t);
       await clickTrusted(onPage);
       if (WIN) {
         const pid = appPid();
@@ -4264,7 +4267,7 @@ const CASES = {
       }
       // #2669: "Leave magnet links to another program" ticked, the switch above still on: the
       // plain click stays the browser's again.
-      // Chromium asks for the rules at once; Firefox's copy would take a minute (as above).
+      // Chromium only.
       if (t.session.inExtension) {
         await panelSettings({ torrent_no_magnets: true });
         await t.session.inExtension("refreshRules().then(() => true)");
@@ -4279,7 +4282,7 @@ const CASES = {
     } finally {
       closeStray();
       await panelSettings({ torrent_handler: false, torrent_no_magnets: false });
-      if (t.session.inExtension) await t.session.inExtension("refreshRules().then(() => true)").catch(() => {});
+      await askRulesNow(t).catch(() => {});
     }
     return "off: plain click ignored, right-click opened Add torrent; on: plain click opened Add torrent; magnets left to another program: plain click ignored";
   },
@@ -5609,26 +5612,34 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
       ["dash2", "/dash2/manifest?id=lab"],
     ];
     for (const [kind, manifest] of kinds) {
-      await t.session.navigate(`${LAB}/page?${kind}=1`);
-      const state = await until("the stream player", 15000, () => t.session.evaluate("document.body.dataset.stream || ''"));
-      if (state !== "done") throw new Error(`the page's ${kind} player: ${state}`);
-      const page = await t.session.evaluate("location.href");
-      const v = await rect(t.session, "#player");
+      // Each way on a page of its own: the Download video window shares the look-up already made
+      // for the same video from the same page (#2256), and yt-dlp is then asked nothing to check.
+      const open = async (way) => {
+        await t.session.navigate(`${LAB}/page?${kind}=1&way=${way}`);
+        const state = await until("the stream player", 15000, () => t.session.evaluate("document.body.dataset.stream || ''"));
+        if (state !== "done") throw new Error(`the page's ${kind} player: ${state}`);
+        return { page: await t.session.evaluate("location.href"), v: await rect(t.session, "#player") };
+      };
+      let { page, v } = await open("button");
       // The button over the player: its menu, then "All qualities and subtitles…" (openInMdm).
       done.push(await named(`${kind} button`, () => streamLookedUp(async () => {
         const b = await hover(t.session, v);
         if (!b) throw new Error("no button over the stream's player");
-        await openInMdm(t.session, appPid());
+        await openInMdm(t.session, appPid(), b, v);
       }, manifest, page, cookie)));
       // The right-click menu on the player (Firefox: its menu can be driven headless).
       if (t.session.menu) {
+        ({ page, v } = await open("menu"));
         done.push(await named(`${kind} menu`, () => streamLookedUp(async () => {
           const r = await t.session.menu((v.l + v.r) / 2, (v.t + v.b) / 2, "Download with Mister Download Manager");
           if (!String(r).startsWith("chosen")) throw new Error(`the right-click menu: ${r}`);
           if (process.env.E2E_DEBUG) console.error("menu:", r);
         }, manifest, page, cookie)));
       }
-      // The toolbar button's media list.
+      // The toolbar button's media list. Opening the popup looks the page's video up itself (its
+      // video card, #3118), and the window shares that look-up: the log is cleared before it.
+      ({ page } = await open("list"));
+      await clearLog();
       const popup = await t.session.tab(`${t.session.base}popup.html?page=${encodeURIComponent(page)}`);
       try {
         const name = manifest.split("?")[0].split("/").pop();
@@ -5640,6 +5651,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
           manifest,
           page,
           cookie,
+          { since: "the popup" },
         )));
       } finally {
         await popup.close();
@@ -7668,7 +7680,12 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     if (!b) throw new Error("no button over the stream's player");
     const before = new Set((await mdmList()).map((d) => d.id));
     const mdm = async () => (await (await fetch(`${LAB}/_log`)).json()).filter(guarded);
-    const refused = async () => (await mdm()).filter((x) => x.status !== 200).map((x) => `${x.path} ${x.status} (origin ${x.origin || "none"}, referer ${x.referer || "none"})`);
+    // The add-on reads a playlist itself, from its own context, to tell a preview from the video
+    // (#3630): a site that checks the page refuses that, and the add-on goes on without it. It is
+    // a browser's request (Sec-Fetch-Mode cors, zstd accepted) with neither header; MDM's own
+    // requests are every other one.
+    const addOns = (x) => x.path.endsWith(".m3u8") && x.sec_fetch_mode === "cors" && !x.origin && !x.referer && /\bzstd\b/.test(x.accept_encoding || "");
+    const refused = async () => (await mdm()).filter((x) => x.status !== 200 && !addOns(x)).map((x) => `${x.path} ${x.status} (origin ${x.origin || "none"}, referer ${x.referer || "none"})`);
     // The look-up: its chip names the best quality (a failed one names none).
     let last = null;
     const pill = await until("the best quality on the button's chip", 60000, async () => {
@@ -7680,6 +7697,14 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     // Its menu: the sound's "original" line, one stream, downloaded by MDM's engine to its end
     // (no merge: the lab's tracks carry sound only, which yt-dlp's merge with some ffmpeg
     // builds refuses, whatever the request).
+    // The look-up can outlast the button, which fades 1.5 s after the pointer rests: the pointer
+    // back over the video until the arrow is there to click.
+    let turn = 0;
+    await until("the button's arrow", 8000, async () => {
+      const at = await t.session.pill(MORE_AT);
+      if (!at) await t.session.mouse((v.l + v.r) / 2 + (turn++ % 2), (v.t + v.b) / 2);
+      return at;
+    });
     await clickArrow(t.session);
     const m = await until("the qualities in the menu", 30000, async () => {
       const p = await t.session.picks("row");
@@ -7700,7 +7725,7 @@ thumb.addEventListener("mouseleave", () => { preview.classList.add("off"); docum
     });
     // Every request of MDM's (yt-dlp's look-up and the engine's playlists and segments): 200,
     // with the page's Origin and Referer.
-    const asked = await mdm();
+    const asked = (await mdm()).filter((x) => !addOns(x));
     const segments = asked.filter((x) => x.path.endsWith(".ts"));
     const bad = await refused();
     if (bad.length) throw new Error(`refused: ${bad.join(", ")}`);

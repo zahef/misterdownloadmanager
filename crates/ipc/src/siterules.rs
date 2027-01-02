@@ -170,34 +170,54 @@ pub fn matches(url: &Url, pattern: &str) -> bool {
         return false;
     }
     let server = rest.split(['/', '?', '#']).next().unwrap_or("");
-    // A port after the name, outside an IPv6 address's brackets.
-    let (name, port) = match server.rsplit_once(':') {
-        Some((name, port))
-            if !port.is_empty()
-                && port.bytes().all(|b| b.is_ascii_digit())
-                && (!name.contains(':') || name.ends_with(']')) =>
-        {
-            (name, port.parse::<u16>().ok())
-        }
-        _ => (server, None),
+    let Some((name, port)) = name_and_port(server) else {
+        return false;
     };
     let name = name.trim_end_matches('.');
     // "" names nothing, nor does "**" (a typo of "*", which names every site).
     if name.is_empty() || name.len() > 1 && name.bytes().all(|b| b == b'*') {
         return false;
     }
-    if port.is_some_and(|p| Some(p) != url.port_or_known_default()) {
+    if port.is_some() && port != port_of(url) {
         return false;
     }
-    // A name typed as people read it (`bücher.de`), as an address spells it (`xn--bcher-kva.de`).
-    let name: Vec<String> = name
+    glob(name_in_address(name).as_bytes(), host.as_bytes())
+}
+
+/// A server as typed: its name, and the port after it if it has one (outside an IPv6 address's
+/// brackets). None: a port no address can have (`example.com:99999`), so it names no server.
+pub fn name_and_port(server: &str) -> Option<(&str, Option<u16>)> {
+    match server.rsplit_once(':') {
+        Some((name, port))
+            if !port.is_empty()
+                && port.bytes().all(|b| b.is_ascii_digit())
+                && (!name.contains(':') || name.ends_with(']')) =>
+        {
+            Some((name, Some(port.parse().ok()?)))
+        }
+        _ => Some((server, None)),
+    }
+}
+
+/// The port `url` goes to: FTP over TLS has a usual one the URL's own reading doesn't know.
+pub fn port_of(url: &Url) -> Option<u16> {
+    url.port_or_known_default().or(match url.scheme() {
+        "ftps" => Some(990),
+        "ftpes" => Some(21),
+        _ => None,
+    })
+}
+
+/// A name typed as people read it (`bücher.de`), as an address spells it (`xn--bcher-kva.de`).
+pub fn name_in_address(name: &str) -> String {
+    let labels: Vec<String> = name
         .split('.')
         .map(|label| match url::Host::parse(label) {
             Ok(url::Host::Domain(d)) if !label.is_ascii() && !label.contains('*') => d,
             _ => label.to_owned(),
         })
         .collect();
-    glob(name.join(".").as_bytes(), host.as_bytes())
+    labels.join(".")
 }
 
 /// `*` matches any run of bytes (none included), every other byte itself.
@@ -416,6 +436,12 @@ mod tests {
         assert!(matches(&url("http://[::1]:8080/x"), "[::1]"));
         assert!(matches(&url("http://[::1]:8080/x"), "[::1]:8080"));
         assert!(!matches(&url("http://[::1]:8080/x"), "[::1]:9"));
+        // A port no address can have names nothing, not every port.
+        assert!(!matches(&http, "example.com:99999"));
+        // FTP over TLS has usual ports of its own.
+        assert!(matches(&url("ftps://example.com/x"), "example.com:990"));
+        assert!(!matches(&url("ftps://example.com/x"), "example.com:21"));
+        assert!(matches(&url("ftpes://example.com/x"), "example.com:21"));
     }
 
     /// The first rule that matches and sets a setting gives it, whatever comes after: a wildcard

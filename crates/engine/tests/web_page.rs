@@ -404,7 +404,10 @@ async fn an_answer_far_smaller_than_the_browsers_file_is_not_saved() {
         let url = s.url(&format!("/gen/117M/file?seed={seed}&html_after=1&{faults}"));
         let (out, files) = handed_over(&url, name, 117 << 20, None).await;
         match out {
-            Err(Error::NotTheFile { size, sent }) => {
+            Err(Error::NotTheFile {
+                size: Some(size),
+                sent,
+            }) => {
                 assert_eq!(size, 117 << 20, "{faults}");
                 assert!(sent > 0 && sent < 100, "{faults}: {sent}");
             }
@@ -456,4 +459,281 @@ async fn the_look_says_it_is_not_the_file() {
         "{:?}",
         probed.map(|(i, _)| i.size)
     );
+}
+
+/// #3829: a one-time export link (e.g. `.xlsx`) whose second request returns 200 OK with a short
+/// plain-text refusal (with `text/plain`, `application/octet-stream`, or no `Content-Type`) must
+/// fail with `Error::NotTheFile` and never save the refusal text as the `.xlsx` file.
+#[tokio::test]
+async fn a_one_time_export_short_text_refusal_is_not_saved_as_xlsx() {
+    let s = server().await;
+    for (seed, faults, expected_size) in [
+        (10, "html_after=1&html_body=text", Some(20 << 10)),
+        (
+            11,
+            "html_after=1&html_body=text&html_type=application/octet-stream",
+            None,
+        ),
+        (12, "html_after=1&html_body=text&html_type=none", None),
+    ] {
+        let url = s.url(&format!("/gen/20K/export.xlsx?seed={seed}&{faults}"));
+        let browsers = reqwest::get(&url).await.unwrap();
+        assert!(browsers.status().is_success());
+        drop(browsers);
+
+        let dir = tempfile::tempdir().unwrap();
+        let req = Request {
+            url: url.parse().unwrap(),
+            headers: Default::default(),
+            dest: Destination::File(dir.path().join("export.xlsx")),
+        };
+        let opts = Options {
+            expected_type: Some(
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet".to_owned(),
+            ),
+            expected_size,
+            retry_delay: std::time::Duration::from_millis(50),
+            ..Options::default()
+        };
+        let out = Download::start(req, opts)
+            .wait()
+            .await
+            .map(|o| std::fs::read(o.path).unwrap());
+        let files: Vec<String> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert!(
+            matches!(out, Err(Error::NotTheFile { .. })),
+            "{faults}: expected Err(NotTheFile), got {:?}",
+            out.map(|b| String::from_utf8_lossy(&b).into_owned())
+        );
+        assert!(files.is_empty(), "{faults}: nothing saved: {files:?}");
+    }
+}
+
+/// #3829 false-positive guards: valid small files (including an all-ASCII PDF), unknown-size
+/// chunked files, gzip-compressed responses, mislabeled Content-Type binary files, and
+/// `PAGE_LIKE_EXTENSIONS` (`.xls` HTML table) must all keep downloading normally.
+#[tokio::test]
+async fn valid_small_ascii_pdf_chunked_compressed_and_mislabeled_files_still_download() {
+    use tokio::net::TcpListener;
+
+    async fn serve_once(raw_response: Vec<u8>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut buf = [0u8; 1024];
+                let _ = stream.read(&mut buf).await;
+                let _ = stream.write_all(&raw_response).await;
+                let _ = stream.shutdown().await;
+            }
+        });
+        format!("http://{addr}/file")
+    }
+
+    // 1. Small valid `.xlsx` / `.zip` (starts with `PK\x05\x06`, 22 bytes).
+    let small_zip =
+        b"PK\x05\x06\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+            .to_vec();
+    let mut resp = format!(
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\r\nConnection: close\r\n\r\n",
+        small_zip.len()
+    )
+    .into_bytes();
+    resp.extend_from_slice(&small_zip);
+    let url = serve_once(resp).await;
+    let (out, _) = get(&url, Some("small.xlsx"), None).await;
+    assert_eq!(out.unwrap(), small_zip, "small valid xlsx");
+
+    // 2. Small, 100%-ASCII valid `.pdf` (`%PDF-1.4...`).
+    let ascii_pdf = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n".to_vec();
+    let mut resp = format!(
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/pdf\r\nConnection: close\r\n\r\n",
+        ascii_pdf.len()
+    )
+    .into_bytes();
+    resp.extend_from_slice(&ascii_pdf);
+    let url = serve_once(resp).await;
+    let (out, _) = get(&url, Some("small.pdf"), Some("application/pdf")).await;
+    assert_eq!(out.unwrap(), ascii_pdf, "small 100%-ASCII valid pdf");
+
+    // 3. Unknown-size (chunked, `expected_size: None`) valid `.xlsx` vs chunked short text refusal.
+    let mut chunked_zip = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n".to_vec();
+    chunked_zip.extend_from_slice(format!("{:x}\r\n", small_zip.len()).as_bytes());
+    chunked_zip.extend_from_slice(&small_zip);
+    chunked_zip.extend_from_slice(b"\r\n0\r\n\r\n");
+    let url = serve_once(chunked_zip).await;
+    let (out, _) = get(&url, Some("chunked.xlsx"), None).await;
+    assert_eq!(out.unwrap(), small_zip, "chunked valid xlsx");
+
+    let refusal = b"Access denied\n";
+    let mut chunked_refusal = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Type: application/octet-stream\r\nConnection: close\r\n\r\n".to_vec();
+    chunked_refusal.extend_from_slice(format!("{:x}\r\n", refusal.len()).as_bytes());
+    chunked_refusal.extend_from_slice(refusal);
+    chunked_refusal.extend_from_slice(b"\r\n0\r\n\r\n");
+    let url = serve_once(chunked_refusal).await;
+    let (out, _) = get(&url, Some("chunked.xlsx"), None).await;
+    assert!(
+        matches!(out, Err(Error::NotTheFile { size: None, .. })),
+        "chunked short text refusal: {out:?}"
+    );
+
+    // 4. Compressed response (`Content-Encoding: gzip`).
+    let s = server().await;
+    let (out, _) = get(
+        &s.url("/gen/20K/archive.xlsx?coding=gzip"),
+        Some("archive.xlsx"),
+        None,
+    )
+    .await;
+    assert!(out.is_ok(), "gzip compressed xlsx: {:?}", out.err());
+
+    // 5. Valid binary `.pdf` served with wrong `Content-Type: text/plain`.
+    let mut resp = format!(
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n",
+        ascii_pdf.len()
+    )
+    .into_bytes();
+    resp.extend_from_slice(&ascii_pdf);
+    let url = serve_once(resp).await;
+    let (out, _) = get(&url, Some("mislabeled.pdf"), Some("application/pdf")).await;
+    assert_eq!(out.unwrap(), ascii_pdf, "mislabeled Content-Type pdf");
+
+    // 6. `PAGE_LIKE_EXTENSIONS` (`.xls` HTML table sent as `application/vnd.ms-excel`) still downloads.
+    let xls_html = b"<html><table><tr><td>1</td></tr></table></html>".to_vec();
+    let mut resp = format!(
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/vnd.ms-excel\r\nConnection: close\r\n\r\n",
+        xls_html.len()
+    )
+    .into_bytes();
+    resp.extend_from_slice(&xls_html);
+    let url = serve_once(resp).await;
+    let (out, _) = get(&url, Some("report.xls"), None).await;
+    assert_eq!(out.unwrap(), xls_html, "PAGE_LIKE_EXTENSIONS .xls");
+
+    // 7. Small ASCII PDF starting with UTF-8 BOM still downloads.
+    let mut bom_pdf = b"\xEF\xBB\xBF".to_vec();
+    bom_pdf.extend_from_slice(&ascii_pdf);
+    let mut resp = format!(
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/pdf\r\nConnection: close\r\n\r\n",
+        bom_pdf.len()
+    )
+    .into_bytes();
+    resp.extend_from_slice(&bom_pdf);
+    let url = serve_once(resp).await;
+    let (out, _) = get(&url, Some("bom.pdf"), Some("application/pdf")).await;
+    assert_eq!(out.unwrap(), bom_pdf, "UTF-8 BOM ASCII pdf");
+
+    // 8. Small `.txt` file with wrong `expected_type: application/pdf` still downloads.
+    let plain_txt = b"Hello, plain text!\n".to_vec();
+    let mut resp = format!(
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n",
+        plain_txt.len()
+    )
+    .into_bytes();
+    resp.extend_from_slice(&plain_txt);
+    let url = serve_once(resp).await;
+    let (out, _) = get(&url, Some("notes.txt"), Some("application/pdf")).await;
+    assert_eq!(out.unwrap(), plain_txt, "explicit .txt with wrong MIME");
+
+    // 9. `browser_final` fallback succeeds when one-time small `.xlsx` returns 200 + short text.
+    let link = s.url("/gen/20K/export.xlsx?seed=13&html_after=1&html_body=text");
+    let browsers = reqwest::get(&link).await.unwrap();
+    assert!(browsers.status().is_success());
+    drop(browsers);
+    let dir = tempfile::tempdir().unwrap();
+    let req = Request {
+        url: link.parse().unwrap(),
+        headers: Default::default(),
+        dest: Destination::File(dir.path().join("export.xlsx")),
+    };
+    let opts = Options {
+        expected_type: Some(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet".to_owned(),
+        ),
+        expected_size: Some(20 << 10),
+        browser_final: Some(s.url("/gen/20K/export.xlsx?seed=13").parse().unwrap()),
+        retry_delay: std::time::Duration::from_millis(50),
+        ..Options::default()
+    };
+    let out = Download::start(req, opts).wait().await;
+    assert!(out.is_ok(), "browser_final fallback: {:?}", out.err());
+
+    // 10. `expected_size: Some(14)` with 14-byte refusal clears `size` to `None` (no contradictory message).
+    let short_ref = b"Access denied\n";
+    let mut resp = format!(
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n",
+        short_ref.len()
+    )
+    .into_bytes();
+    resp.extend_from_slice(short_ref);
+    let url = serve_once(resp).await;
+    let dir = tempfile::tempdir().unwrap();
+    let req = Request {
+        url: url.parse().unwrap(),
+        headers: Default::default(),
+        dest: Destination::File(dir.path().join("refusal.xlsx")),
+    };
+    let opts = Options {
+        expected_size: Some(short_ref.len() as u64),
+        retry_delay: std::time::Duration::from_millis(50),
+        ..Options::default()
+    };
+    let out = Download::start(req, opts).wait().await;
+    assert!(
+        matches!(
+            out,
+            Err(Error::NotTheFile {
+                size: None,
+                sent: 14
+            })
+        ),
+        "size <= sent should become None: {out:?}"
+    );
+}
+
+/// #3829: a small UTF-8 SVG served under `.png`/`.jpg`/`.gif` (with optional UTF-8 BOM and
+/// leading whitespace, starting with `<svg` or `<?xml`) must still download.
+#[tokio::test]
+async fn a_small_svg_named_as_raster_image_still_downloads() {
+    use tokio::net::TcpListener;
+
+    async fn serve_once(raw_response: Vec<u8>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut buf = [0u8; 1024];
+                let _ = stream.read(&mut buf).await;
+                let _ = stream.write_all(&raw_response).await;
+                let _ = stream.shutdown().await;
+            }
+        });
+        format!("http://{addr}/image")
+    }
+
+    let svg = b"<svg xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"1\" height=\"1\"/></svg>"
+        .to_vec();
+    let mut resp = format!(
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: image/svg+xml\r\nConnection: close\r\n\r\n",
+        svg.len()
+    )
+    .into_bytes();
+    resp.extend_from_slice(&svg);
+    let url = serve_once(resp).await;
+    let (out, _) = get(&url, Some("icon.png"), Some("image/png")).await;
+    assert_eq!(out.unwrap(), svg, "small <svg> named .png");
+
+    let xml_svg = b"\xEF\xBB\xBF  \n<?xml version=\"1.0\"?><svg></svg>".to_vec();
+    let mut resp = format!(
+        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: image/jpeg\r\nConnection: close\r\n\r\n",
+        xml_svg.len()
+    )
+    .into_bytes();
+    resp.extend_from_slice(&xml_svg);
+    let url = serve_once(resp).await;
+    let (out, _) = get(&url, Some("logo.jpg"), Some("image/jpeg")).await;
+    assert_eq!(out.unwrap(), xml_svg, "BOM + <?xml SVG named .jpg");
 }

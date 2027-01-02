@@ -53,6 +53,12 @@ updates:
       # The font parser egui's epaint uses: MDM checks fonts with the same one (#953, #1412),
       # so it moves with egui.
       - dependency-name: skrifa
+      # AccessKit's crates are patched too: they move with egui and winit.
+      - dependency-name: "accesskit*"
+      - dependency-name: windows-link
+      # jni 0.22.5 brings a second, unpatched windows-link, which Windows 7's build can't use.
+      - dependency-name: jni
+        versions: ["0.22.5"]
     groups:
       crates:
         applies-to: version-updates

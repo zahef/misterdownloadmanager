@@ -3,8 +3,8 @@
 //! English on purpose: it is read by whoever fixes the bug, whatever language MDM speaks.
 //!
 //! Nothing personal on purpose: the home folder shows as `~`, and MDM's state is counts only (no
-//! addresses or file names). A panic's message and the log can hold text the user typed; the
-//! report window shows all of it before anything is sent.
+//! addresses or file names); the log loses the names in it ([`without_names`]). A panic's message
+//! can hold text the user typed; the report window shows all of it before anything is sent.
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -206,7 +206,7 @@ pub fn text(input: &Input, home: Option<&Path>) -> String {
     if !input.log_tail.is_empty() {
         let _ = writeln!(s, "-- What MDM was doing (its log) --");
         for l in &input.log_tail {
-            let _ = writeln!(s, "{l}");
+            let _ = writeln!(s, "{}", without_names(l));
         }
         let _ = writeln!(s);
     }
@@ -789,6 +789,48 @@ fn duration(secs: u64) -> String {
     }
 }
 
+/// A line of the log as a report has it. The log on the computer names files and addresses, for
+/// its owner; a report ends up in a public issue, and says it has none (docs/crash-reports.md).
+/// What is in quotes goes, so a name, a relative path, or another program's words, is logged with
+/// `{:?}`. A full path or an address takes the rest of the line with it: nothing tells where a name
+/// with spaces ends.
+fn without_names(line: &str) -> String {
+    let mut out = String::new();
+    let (mut quoted, mut escaped, mut before) = (false, false, ' ');
+    for (i, c) in line.char_indices() {
+        if quoted {
+            if c == '"' && !escaped {
+                quoted = false;
+                out.push_str("…\"");
+            }
+            escaped = c == '\\' && !escaped;
+            continue;
+        }
+        if !before.is_ascii_alphanumeric() && starts_a_place(&line[i..]) {
+            return out + "…";
+        }
+        out.push(c);
+        quoted = c == '"';
+        before = c;
+    }
+    if quoted {
+        out.push('…');
+    }
+    out
+}
+
+/// Whether `s` starts with a path or an address (from its first slash), a magnet link, a torrent's
+/// hash (a magnet link in itself), or a name in two pairs of quotes, as librqbit logs a file's.
+fn starts_a_place(s: &str) -> bool {
+    s.strip_prefix(['/', '\\'])
+        .is_some_and(|r| r.starts_with(|c: char| !c.is_whitespace()))
+        || s.get(..7)
+            .is_some_and(|m| m.eq_ignore_ascii_case("magnet:"))
+        || s.get(..40)
+            .is_some_and(|h| h.bytes().all(|b| b.is_ascii_hexdigit()))
+        || s.starts_with("\"\"")
+}
+
 /// The home folder as `~` (in paths of either kind of separator).
 pub fn scrub(text: &str, home: Option<&Path>) -> String {
     let Some(home) = home.map(|h| h.display().to_string()) else {
@@ -938,6 +980,50 @@ mod tests {
         let mut none = input.clone();
         none.notes.session = Some(Session::default());
         assert!(!text(&none, None).contains("Drawing with"));
+    }
+
+    /// What docs/crash-reports.md says a report doesn't hold: the log's lines that name a file or
+    /// an address keep what they say of MDM, and lose the name.
+    #[test]
+    fn the_log_in_a_report_names_no_file_and_no_address() {
+        for (logged, reported) in [
+            (
+                r#"browser integration: Firefox keeps "a \"b\" c.pdf" from "mail.test": its type isn't in Options"#,
+                r#"browser integration: Firefox keeps "…" from "…": its type isn't in Options"#,
+            ),
+            ("move: /home/me/My film.mkv moved to /mnt/x", "move: …"),
+            (r"extract: C:\7z.exe x D:\My film.zip", "extract: C:…"),
+            (r"list backup: \\nas\me\list.json read", "list backup: …"),
+            (
+                "the page declares its video page=https://x.test/my film video=https://x.test/a",
+                "the page declares its video page=https:…",
+            ),
+            (
+                "looked up (Magnet:?xt=urn:btih:0&dn=my film)",
+                "looked up (…",
+            ),
+            (
+                "torrents: 0123456789abcdef0123456789ABCDEF01234567, finished",
+                "torrents: …",
+            ),
+            (
+                r#"error writing to file 0 (""a/my film.mkv""): no space left"#,
+                "error writing to file 0 (…",
+            ),
+            (r#"skipped "a\\": a folder"#, r#"skipped "…": a folder"#),
+            (r#"cut short: "my fi"#, r#"cut short: "…"#),
+            (
+                "MDM 0.6.1 (07284f1d2): 1/2, and/or / at crates/app/src/crash.rs:1:20 (main)",
+                "MDM 0.6.1 (07284f1d2): 1/2, and/or / at crates/app/src/crash.rs:1:20 (main)",
+            ),
+        ] {
+            assert_eq!(without_names(logged), reported);
+            let input = Input {
+                log_tail: vec![logged.into()],
+                ..Default::default()
+            };
+            assert!(text(&input, None).contains(&format!("(its log) --\n{reported}\n")));
+        }
     }
 
     fn freeze_with(a: &Analysis, cpu_ms: u64) -> Input<'_> {

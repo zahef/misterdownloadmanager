@@ -21,7 +21,7 @@ The `.rpm` is built and checked on Fedora, and it asks for the libraries by Fedo
 MDM connects itself to the browsers installed on your computer each time it starts (the .rpm also installs the browsers' helper files for everyone, in `/etc` and `/usr/lib`). Then add the extension to each browser:
 
 1. Start MDM once. Its **Add Mister Download Manager to your browser** window lists the browsers it found; **Add the extension** opens the store's page in that browser.
-2. In Firefox, click **Add to Firefox** on [the add-on's page](https://addons.mozilla.org/firefox/addon/mister-download-manager/). In Chrome, Brave, Edge, Opera or Vivaldi, click **Add to Chrome** on [the extension's page in the Chrome Web Store](https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp).
+2. In Firefox, click **Add to Firefox** on [the add-on's page](https://addons.mozilla.org/firefox/addon/mister-download-manager/). In Edge, click **Get** on [its page in Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/mister-download-manager/hboeebimpjfagammfmiepdadlgmoddag). In Chrome, Brave, Opera or Vivaldi, click **Add to Chrome** on [the extension's page in the Chrome Web Store](https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp).
 3. Click a download link in the browser: MDM opens **Download File Info**.
 
 A browser installed as a **Flatpak**, or **Chromium as a Snap**, can't reach MDM: install the browser from your distribution's packages or from its maker's site instead. See [Flatpak and Snap browsers](browser-help.md#linux-sandbox).

@@ -1,9 +1,10 @@
 //! Proxy auto-config (Options → Proxy / Socks → "Use automatic configuration script"): the
 //! script's `FindProxyForURL(url, host)` decides the proxy for each address. It runs in a small
 //! JavaScript engine (QuickJS), with the helper functions PAC scripts expect written here (our
-//! own, from the PAC definition) and DNS answered by the system. An answer is kept per script and
-//! the address the script was given (a script decides by path, scheme or port too, not only by
-//! host; an https address is cut to `https://host:port/`, as browsers give it one). The script
+//! own, from the PAC definition) and DNS answered by the system. An answer is kept for a minute,
+//! per script and the address the script was given (a script decides by path, scheme or port too,
+//! not only by host; an https address is cut to `https://host:port/`, as browsers give it one):
+//! it may decide by the time of day or the network as well. The script
 //! comes from the network: it gets the language only (no files, no modules), limited memory and a
 //! limited time.
 
@@ -29,6 +30,11 @@ pub enum Route {
 /// The routes for `url` under `script`: its answer's entries that MDM can use, in order (the
 /// first is taken). Err if the script doesn't run.
 pub fn routes(script: &Arc<str>, url: &Url) -> Result<Vec<Route>, String> {
+    routes_at(script, url, Instant::now())
+}
+
+/// [`routes`], asked at `now`.
+fn routes_at(script: &Arc<str>, url: &Url, now: Instant) -> Result<Vec<Route>, String> {
     use std::hash::{Hash, Hasher};
     let host = url.host_str().unwrap_or("").to_ascii_lowercase();
     // What the script is given (and answers for): an https address is cut to its scheme, host
@@ -39,7 +45,9 @@ pub fn routes(script: &Arc<str>, url: &Url) -> Result<Vec<Route>, String> {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     script.hash(&mut h);
     let key = (h.finish(), asked.clone());
-    if let Some(r) = CACHE.lock().unwrap().as_ref().and_then(|c| c.get(&key)) {
+    if let Some((at, r)) = CACHE.lock().unwrap().as_ref().and_then(|c| c.get(&key))
+        && now.duration_since(*at) < KEPT
+    {
         return Ok(r.clone());
     }
     let answer = run(script, asked.as_str(), &host)?;
@@ -51,7 +59,7 @@ pub fn routes(script: &Arc<str>, url: &Url) -> Result<Vec<Route>, String> {
     if cache.len() >= CACHE_MAX {
         cache.clear();
     }
-    cache.insert(key, r.clone());
+    cache.insert(key, (now, r.clone()));
     Ok(r)
 }
 
@@ -67,10 +75,14 @@ fn script_address(url: &Url) -> Url {
     asked
 }
 
-type Answers = HashMap<(u64, Url), Vec<Route>>;
+type Answers = HashMap<(u64, Url), (Instant, Vec<Route>)>;
 static CACHE: Mutex<Option<Answers>> = Mutex::new(None);
 /// The most answers kept at once.
 const CACHE_MAX: usize = 4096;
+/// How long an answer is kept: long enough that one download's requests, or the https links of one
+/// site, ask once; short enough that a script that answers by the time of day or the network is
+/// soon followed.
+const KEPT: Duration = Duration::from_secs(60);
 
 /// `FindProxyForURL`'s answer: `PROXY a:8080; SOCKS b:1080; DIRECT` → routes, unknown kinds
 /// skipped. An empty answer means direct.
@@ -327,6 +339,29 @@ mod tests {
             vec![Route::Direct],
             "another address on the same host has its own answer"
         );
+    }
+
+    /// A script may answer by the time of day or the network (timeRange, isResolvable,
+    /// myIpAddress): an answer is kept for a while, not until MDM ends.
+    #[test]
+    fn a_script_is_asked_again_after_a_while() {
+        // Each run answers with a later time than the run before.
+        let script: Arc<str> = Arc::from(
+            r#"
+            function FindProxyForURL(url, host) {
+                var begun = Date.now();
+                while (Date.now() === begun) {}
+                return "PROXY at-" + Date.now() + ".test:8080";
+            }"#,
+        );
+        let url = Url::parse("https://x.test/a.bin").unwrap();
+        let asked = Instant::now();
+        let ask = |after: Duration| routes_at(&script, &url, asked + after).unwrap();
+        let first = ask(Duration::ZERO);
+        assert_eq!(ask(KEPT - Duration::from_secs(1)), first, "still kept");
+        let second = ask(KEPT);
+        assert_ne!(second, first, "asked again");
+        assert_eq!(ask(KEPT * 2 - Duration::from_secs(1)), second, "kept anew");
     }
 
     /// An https address reaches the script as `https://host:port/`, no path, query or fragment,

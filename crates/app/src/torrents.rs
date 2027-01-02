@@ -3942,6 +3942,10 @@ mod tests {
     /// whatever the stopped start does late: Stop; Stop, Resume; Stop, Resume, Stop.
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn a_torrent_stopped_while_it_starts_ends_as_last_clicked() {
+        #[cfg(not(windows))]
+        use crate::unix::torrent_file_identity_at as identity_at;
+        #[cfg(windows)]
+        use crate::win32::torrent_file_identity_at as identity_at;
         use futures::FutureExt;
         let data = format!("mdm-torrent-stop-tests-{}", std::process::id());
         mdm_ipc::set_data_dir(std::env::temp_dir().join(data));
@@ -3950,11 +3954,15 @@ mod tests {
         let (host, rt) = (Host::new(None), tokio::runtime::Handle::current());
         *host.cell.lock().await = Some(pair.session.clone());
         let phase = || pair.session.stats(&pair.hash).ok().map(|s| s.phase);
+        // What the run said last: a wait that fails says it too (#4050).
+        let said = std::cell::RefCell::new(String::new());
         let within = async |clicks: i32, what: &str, done: &dyn Fn() -> bool| {
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
             while !done() {
                 let late = std::time::Instant::now() > deadline;
-                assert!(!late, "{clicks} clicks: not {what} but {:?}", phase());
+                let (phase, said) = (phase(), said.borrow());
+                assert!(!late, "{clicks} clicks: not {what} but {phase:?} {said}");
+                drop(said);
                 // sleep-ok: a pause between polls, under the deadline above
                 tokio::time::sleep(std::time::Duration::from_millis(10)).await;
             }
@@ -4001,10 +4009,25 @@ mod tests {
             assert_eq!(started, clicks < 3, "{clicks} clicks");
             pair.session.remove(&pair.hash, false).await.unwrap();
             if clicks == 2 {
-                // Complete, started by hand to share: stopped, it leaves the session.
-                std::fs::copy(pair.tmp.path().join("source/a.bin"), &file).unwrap();
+                // Complete, started by hand to share: stopped, it leaves the session. Its bytes
+                // written into the file MDM made, not `std::fs::copy`: on macOS that brings the
+                // source's dates along, the file is then no longer known as MDM's own, and the
+                // start waits for an answer to "Use existing torrent files" (#4050).
+                let made = identity_at(&file).unwrap();
+                let whole = std::fs::read(pair.tmp.path().join("source/a.bin")).unwrap();
+                {
+                    use std::io::Write;
+                    let mut f = std::fs::OpenOptions::new().write(true).open(&file).unwrap();
+                    f.write_all(&whole).unwrap();
+                }
+                assert_eq!(identity_at(&file).unwrap(), made, "still the file MDM made");
                 let run = start();
-                within(clicks, "shared", &|| run.snapshot().state == State::Done).await;
+                let shared = || {
+                    let s = run.snapshot();
+                    said.replace(format!("({:?}, error {:?})", s.state, s.error));
+                    s.state == State::Done
+                };
+                within(clicks, "shared", &shared).await;
                 run.cancel();
                 within(clicks, "out of the session", &|| phase().is_none()).await;
             }

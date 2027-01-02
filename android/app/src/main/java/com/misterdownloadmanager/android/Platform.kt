@@ -10,6 +10,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -21,6 +22,7 @@ import android.util.Base64
 import android.util.Log
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
+import org.json.JSONArray
 import java.io.File
 import java.lang.ref.WeakReference
 import java.security.KeyStore
@@ -127,6 +129,12 @@ object Platform {
                 it.askNotifications()
                 "ok:"
             } ?: "err:no activity"
+            // Files or folders (`a`, one a line) that came, changed or went: the gallery and the
+            // photo picker know at once, not at Android's next scan (#2736).
+            "mediaChanged" -> {
+                MediaLibrary.look(app, a.orEmpty().lines().filter { it.isNotEmpty() })
+                "ok:"
+            }
             // A network that reaches the internet: 1, else 0.
             "online" -> "ok:" + if (Notify.online(app)) "1" else "0"
             // The active network: metered (1) or not (0), and its kind, "1,mobile" / "0,wifi"
@@ -168,12 +176,13 @@ object Platform {
                 "ok:"
             }
             // The phone's browser (crates/app/src/phonebrowser.rs): open it, its settings.
-            "browser" -> Browser.call(activity.get() ?: app, a.orEmpty(), b, c)
+            "browser" -> BrowserLink.call(activity.get() ?: app, a.orEmpty(), b, c)
             // No screen and nothing runs any more (MainActivity.onDestroy kept the app for its
             // downloads): the process ends, the running downloads' notifications with it.
             "exit" -> {
                 Notices.clearRunning(app)
                 Transfers.stop(app)
+                BrowserLink.end()
                 Process.killProcess(Process.myPid())
                 "ok:"
             }
@@ -222,6 +231,27 @@ object Platform {
             "list" -> "ok:" + secrets.list(service).joinToString("\n")
             else -> "err:unknown keychain op $op"
         }
+    }
+}
+
+/** Android's media library, asked to look at files now. */
+object MediaLibrary {
+    /** As many of a folder's files as are named one by one before Android 10. */
+    private const val MOST = 2000
+
+    /** [paths]: files, gone ones too, or folders with all they hold. */
+    fun look(context: Context, paths: List<String>) {
+        if (paths.isEmpty()) return
+        // Android 10 and later go through a folder themselves.
+        val files = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) paths else paths.flatMap(::filesOf)
+        if (files.isNotEmpty()) MediaScannerConnection.scanFile(context, files.toTypedArray(), null, null)
+    }
+
+    /** The files in the folder [path], or [path] itself when it is none. */
+    internal fun filesOf(path: String): List<String> {
+        val at = File(path)
+        if (!at.isDirectory) return listOf(path)
+        return at.walkTopDown().filter { it.isFile }.take(MOST).map { it.path }.toList()
     }
 }
 
@@ -321,7 +351,8 @@ object Locks {
 /**
  * A page, a file or a folder handed to the app Android picks for it (`Platform.call("open")`):
  * `url` a web page, `view` a file by the app set for its type, `chooser` a file with the
- * system's choice of apps (Open with), `folder` the system's Downloads (Android has no folder
+ * system's choice of apps (Open with), `share` a file and `share-many` several (a JSON list of
+ * paths) to the share sheet, `folder` the system's Downloads (Android has no folder
  * view to give a file to). Files go as content: addresses (the manifest's FileProvider).
  */
 object Opener {
@@ -342,6 +373,16 @@ object Opener {
     } catch (e: IllegalArgumentException) {
         // Outside the folders the FileProvider serves.
         null
+    }
+
+    /**
+     * The one type that covers `types`, for sharing files together: theirs when they are the
+     * same, `image/&#42;` for pictures of several kinds, else any.
+     */
+    fun commonType(types: List<String>): String {
+        types.distinct().singleOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
+        val kind = types.map { it.substringBefore('/') }.distinct().singleOrNull()
+        return if (kind.isNullOrEmpty()) "*/*" else "$kind/*"
     }
 
     fun open(context: Context, asked: String, path: String) {
@@ -381,6 +422,17 @@ object Opener {
                 val send = Intent(Intent.ACTION_SEND)
                     .setType(view.type)
                     .putExtra(Intent.EXTRA_STREAM, view.data)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                Intent.createChooser(send, null)
+            }
+            // Several finished downloads' files at once (`target`: a JSON list of their paths).
+            "share-many" -> {
+                val paths = JSONArray(target)
+                val views = (0 until paths.length()).mapNotNull { viewIntent(context, paths.getString(it)) }
+                if (views.isEmpty()) throw IllegalStateException("no app on this phone opens it")
+                val send = Intent(Intent.ACTION_SEND_MULTIPLE)
+                    .setType(commonType(views.map { it.type.orEmpty() }))
+                    .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(views.mapNotNull { it.data }))
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 Intent.createChooser(send, null)
             }

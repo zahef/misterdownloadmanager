@@ -19,6 +19,8 @@ pub mod bgutil;
 pub mod chosen;
 pub mod cookiefile;
 pub mod cover;
+// A manifest sent with a media file's type, read as a manifest all the same.
+mod dashtype;
 pub mod declared;
 // The Deno earlier versions of MDM installed for YouTube (#1448, #1470), until its Node.js is in
 // place (#1570).

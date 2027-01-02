@@ -14149,6 +14149,10 @@ menu	Classic	傳統
 #, machine
 menu	Clear all &filters	清除所有篩選器(&F)
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	複製位址
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	複製磁力連結
 #. menu command in the main window

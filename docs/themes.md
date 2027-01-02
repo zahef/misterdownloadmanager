@@ -14,10 +14,10 @@ for the classic look ([Dark mode](getting-started.md#dark-mode)).
 
 The built-in themes are **Classic** (MDM's own look, the default), **Native** (your system's
 accent colour and contrast), **High contrast**, and the style themes **Metro**, **Adwaita**,
-**Breeze**, **Luna**, **Aero**, **Aqua** and **Emerald**, each with its own control shapes and
-icons, and on Windows its own title bar. [Getting started](getting-started.md#themes) describes
-each one; the website's [Themes page](https://misterdownloadmanager.com/themes.html) shows them
-all, light and dark.
+**Breeze**, **Luna**, **Aero**, **Aqua**, **Emerald** and **Glass**, each with its own control
+shapes and icons, and on Windows its own title bar. [Getting started](getting-started.md#themes)
+describes each one; the website's [Themes page](https://misterdownloadmanager.com/themes.html)
+shows them all, light and dark.
 
 ## Where theme files go
 
@@ -265,9 +265,11 @@ frame the same way, in place of macOS's own: macOS's title and its three coloure
 hidden, and MDM draws the theme's bar, buttons and frame across the whole window. The window still
 moves by its bar and resizes from its edges as any Mac window does, and keeps macOS's shadow; a
 double-click on the bar does what System Settings → Desktop & Dock says for title bars (zoom,
-minimize or nothing), and a right-click opens MDM's window menu. macOS rounds every window's
-corners itself (about 10 points), so a theme's corners can be rounder there but not squarer: a
-square corner, such as Metro's red Close tile, shows macOS's rounding. The dialogs keep macOS's
+minimize or nothing), and a right-click opens MDM's window menu. The `aqua` look has its buttons
+where a Mac's are, at the left: Close, Minimize, Maximize; the others keep theirs at the right.
+macOS rounds every window's corners itself (about 10 points), so a theme's corners can be rounder
+there but not squarer: a square corner, such as Metro's red Close tile, shows macOS's rounding.
+The dialogs keep macOS's
 title bar for now, and Classic, Native and High contrast keep it everywhere.
 
 For now the colours are read for the `windows11`, `metro`, `adwaita`, `breeze`, `aero`, `luna` and

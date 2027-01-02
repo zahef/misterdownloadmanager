@@ -1019,7 +1019,7 @@ jobs:
           $v = "${{ github.ref_name }}".TrimStart("v")
           $title = "Mister Download Manager ${{ github.ref_name }}"
           $stores = "**The browser add-on:** [Add to Firefox](https://addons.mozilla.org/firefox/addon/mister-download-manager/) " +
-            "(Zen, LibreWolf too) · [Add to Chrome, Edge, Brave, Opera, Vivaldi](https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp). " +
+            "(Zen, LibreWolf too) · [Add to Chrome, Brave, Opera, Vivaldi](https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp) · [Add to Edge](https://microsoftedge.microsoft.com/addons/detail/mister-download-manager/hboeebimpjfagammfmiepdadlgmoddag). " +
             "The stores' copy updates itself; ``-extension-chromium.zip`` is only for a Chromium browser that can't use its store.`n`n"
           # Last, "Thanks to": everyone who opened a pull request or an issue, or commented, on
           # GitHub since the previous release (by version) was published, with their avatars and

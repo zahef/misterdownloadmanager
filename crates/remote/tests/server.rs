@@ -2,7 +2,7 @@
 //! checks every request goes through, and commands reaching the app marked as remote.
 
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use mdm_remote::{Config, Remote, Status};
 
@@ -267,6 +267,65 @@ fn pair_then_control() {
     assert_eq!(remote.status(), Status::Off);
     std::thread::sleep(Duration::from_millis(300));
     assert!(std::net::TcpListener::bind(("127.0.0.1", port)).is_ok());
+}
+
+/// A change while it listens: the port stays MDM's, with the new settings. A move or off lets go
+/// of it.
+#[test]
+fn a_change_keeps_the_port() {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    let (remote, base, _seen, _dir) = start(&rt);
+    let listening = remote.status();
+    let port = reqwest::Url::parse(&base).unwrap().port().unwrap();
+    let config = |port, host: &str| Config {
+        on: true,
+        port,
+        listen: "127.0.0.1".into(),
+        hosts: vec![host.into()],
+        ..Default::default()
+    };
+    // The only worker is busy meanwhile: no stopped listener lets go of its port yet.
+    let (done, busy) = std::sync::mpsc::channel::<()>();
+    rt.spawn(async move { busy.recv() });
+    for host in ["mdm.example", "other.example"] {
+        remote.apply(config(port, host));
+        assert_eq!(remote.status(), listening);
+    }
+    drop(done);
+    let until = Instant::now() + Duration::from_secs(10);
+    // Each stopped listener ends (it is two tasks: its server, and what accepts for it); then
+    // the last settings answer.
+    while rt.metrics().num_alive_tasks() > 2 {
+        assert!(Instant::now() < until, "a stopped listener goes on");
+        std::thread::yield_now();
+    }
+    rt.block_on(async {
+        for (host, answer) in [("mdm.example", 421), ("other.example", 200)] {
+            let r = client(&remote).get(&base).header("host", host).send();
+            assert_eq!(r.await.unwrap().status(), answer, "{host}");
+        }
+    });
+    // A port another program holds is reported as such.
+    let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let taken = other.local_addr().unwrap().port();
+    remote.apply(config(taken, "other.example"));
+    assert_eq!(remote.status(), Status::PortInUse(taken));
+    remote.apply(config(0, "mdm.example"));
+    // Another port, then off: each lets go of the one before.
+    for next in [config(0, "other.example"), Config::default()] {
+        let Status::Listening(addrs) = remote.status() else {
+            panic!("{:?}", remote.status());
+        };
+        remote.apply(next);
+        while std::net::TcpListener::bind(addrs[0]).is_err() {
+            assert!(Instant::now() < until, "it still holds {addrs:?}");
+            std::thread::yield_now();
+        }
+    }
 }
 
 #[test]

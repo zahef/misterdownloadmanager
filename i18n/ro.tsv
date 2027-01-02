@@ -14149,6 +14149,10 @@ menu	Classic	Clasic
 #, machine
 menu	Clear all &filters	Ștergeți toate &filtrele
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Copiați adresa
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Copiați linkul magnet
 #. menu command in the main window

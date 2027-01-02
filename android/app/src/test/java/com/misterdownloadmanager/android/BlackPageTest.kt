@@ -68,8 +68,8 @@ class BlackPageTest {
             ::after,
         ) { v ->
             verdicts += v to now
-            if (v == Verdict.TRY || v == Verdict.KEEP || v == Verdict.HUNG) software = true
-            if (v == Verdict.BACK || v == Verdict.AGAIN || v == Verdict.NOT_HUNG) software = false
+            if (v == Verdict.TRY || v == Verdict.KEEP) software = true
+            if (v == Verdict.BACK || v == Verdict.AGAIN || v == Verdict.HUNG) software = false
         }
 
         fun run(until: Long): Phone {
@@ -82,9 +82,8 @@ class BlackPageTest {
             return this
         }
 
-        /** The page started and shown at once, two minutes gone by. */
+        /** The page shown at once, two minutes gone by. */
         fun shown(): Phone {
-            look.start()
             look.shown()
             return run(120_000)
         }
@@ -232,12 +231,11 @@ class BlackPageTest {
             p.picture = { { if (p.now < at) black else drawn } }
             assertEquals("drawn at $at ms", emptyList<Verdict>(), p.shown().names())
         }
-        // Not shown yet: black for as long as the site takes.
+        // Not shown yet: black for as long as the site takes, and not looked at.
         val p = Phone().apply { picture = { { black } } }
-        p.look.start()
         p.run(60_000)
         assertEquals(emptyList<Verdict>(), p.names())
-        assertEquals(0, p.asked)
+        assertEquals(0, p.pictures + p.asked)
         p.picture = { { drawn } }
         p.look.shown()
         assertEquals(emptyList<Verdict>(), p.run(120_000).names())
@@ -260,35 +258,38 @@ class BlackPageTest {
     }
 
     @Test
-    fun `a drawing thread that hangs is found, shown page or not, and the choice made at once`() {
-        for (shown in listOf(true, false)) {
-            val p = Phone().apply { picture = { null } }
-            p.look.start()
-            if (shown) p.look.shown()
-            p.run(60_000)
-            assertEquals("shown: $shown", listOf(Verdict.HUNG), p.names())
-            assertEquals("asked once, never waited for again", 1, p.pictures)
-            assertTrue("${p.verdicts}", p.verdicts[0].second <= 8_000)
-        }
+    fun `a drawing thread that hangs keeps nothing, and is asked no more`() {
+        val p = Phone().apply { picture = { null } }.shown()
+        assertEquals(listOf(Verdict.HUNG), p.names())
+        assertFalse("the chip stays", p.software)
+        assertEquals("asked once, never waited for again", 1, p.pictures)
+        // An answer after all changes nothing.
+        p.held.single()(black)
+        p.run(200_000)
+        assertEquals(listOf(Verdict.HUNG), p.names())
+        assertTrue(p.look.isOver)
     }
 
     @Test
-    fun `the main thread hanging with it hides nothing`() {
+    fun `one that hangs at any later look keeps nothing either, and a page being tried gets the chip back`() {
+        // Black with the chip until the hang, as on a phone with both faults.
+        var tried = false
+        for (at in 1..6) {
+            val p = Phone()
+            p.picture = { if (p.pictures >= at) null else ({ if (p.software) drawn else black }) }
+            p.shown()
+            if (Verdict.KEEP in p.names()) continue
+            tried = tried || Verdict.TRY in p.names()
+            assertEquals("at look $at: ${p.verdicts}", Verdict.HUNG, p.names().last())
+            assertFalse("at look $at: ${p.verdicts}", p.software)
+        }
+        assertTrue(tried)
+    }
+
+    @Test
+    fun `the main thread hanging with it keeps nothing`() {
         val p = Phone().apply { place = { null }; picture = { null } }.shown()
         assertEquals(listOf(Verdict.HUNG), p.names())
-        // The main thread alone, the drawing thread answering: not the chip.
-        val busy = Phone().apply { place = { null }; picture = { { black } }; says = { null } }
-        busy.look.start()
-        assertEquals(emptyList<Verdict>(), busy.run(60_000).names())
-    }
-
-    @Test
-    fun `an answer after all takes the choice back`() {
-        val p = Phone().apply { picture = { null } }.shown()
-        p.look.stop()
-        p.held.single()(drawn)
-        p.run(130_000)
-        assertEquals(listOf(Verdict.HUNG, Verdict.NOT_HUNG), p.names())
         assertFalse(p.software)
     }
 
@@ -300,7 +301,6 @@ class BlackPageTest {
         p.shown()
         assertEquals(listOf(Verdict.TRY, Verdict.AGAIN, Verdict.KEEP), p.names())
         val left = Phone().apply { picture = { { black } } }
-        left.look.start()
         left.look.shown()
         left.run(4_000)
         left.look.stop()

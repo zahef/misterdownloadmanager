@@ -71,7 +71,8 @@ pub struct Hash {
 impl Hash {
     /// A hash typed or pasted by the user: hex, optionally `algo:` / `algo=` first
     /// (`sha256:…`, `md5=…`); without a name the length decides (8 CRC32, 32 MD5, 40 SHA-1,
-    /// 64 SHA-256, 128 SHA-512). Spaces and a trailing file name (`… *file.iso`) are ignored.
+    /// 64 SHA-256, 128 SHA-512). Spaces, also between groups of up to 8 digits, and a trailing
+    /// file name (`… *file.iso`) are ignored.
     pub fn parse(text: &str) -> Option<Hash> {
         let text = text.trim();
         let (name, rest) = match text.split_once([':', '=']) {
@@ -80,14 +81,23 @@ impl Hash {
             }
             _ => (None, text),
         };
-        let digits: String = rest
+        let name = name.as_deref();
+        let first = rest.split_whitespace().next()?;
+        // Written in groups: the words as long as the first one, up to the file's name.
+        let groups: String = rest
             .split_whitespace()
-            .next()?
-            .chars()
-            .filter(|c| !c.is_whitespace())
+            .take_while(|w| w.len() == first.len() && w.chars().all(|c| c.is_ascii_hexdigit()))
             .collect();
-        let value = hex::decode(&digits).ok()?;
-        let algo = match name.as_deref() {
+        (first.len() <= 8)
+            .then(|| Hash::from_hex(name, &groups))
+            .flatten()
+            .or_else(|| Hash::from_hex(name, first))
+    }
+
+    /// The user's hash of these hex `digits`, by its algorithm's `name` or else its length.
+    fn from_hex(name: Option<&str>, digits: &str) -> Option<Hash> {
+        let value = hex::decode(digits).ok()?;
+        let algo = match name {
             Some("crc32") => Algo::Crc32,
             Some("md5") => Algo::Md5,
             Some("sha1") => Algo::Sha1,
@@ -359,6 +369,38 @@ mod tests {
         assert_eq!(sha.algo, Algo::Sha256);
         assert!(Hash::parse("md5:abc").is_none());
         assert!(Hash::parse("not a hash").is_none());
+    }
+
+    /// Spaces inside a hash are ignored: one written in groups is the whole hash, never its
+    /// first group alone (a SHA-256 in groups of 8 was taken for a CRC32).
+    #[test]
+    fn user_hashes_written_in_groups() {
+        let whole = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+        let sha = Hash::parse(whole);
+        assert_eq!(sha.as_ref().unwrap().algo, Algo::Sha256);
+        for size in [2, 4, 8] {
+            let groups: Vec<&str> = (0..whole.len())
+                .step_by(size)
+                .map(|i| &whole[i..i + size])
+                .collect();
+            let text = groups.join(" ");
+            for text in [
+                text.clone(),
+                format!("sha256: {text}"),
+                format!("{text}  *file.iso"),
+            ] {
+                assert_eq!(Hash::parse(&text), sha, "{text}");
+            }
+        }
+        // A file name that reads as hex is still a file name.
+        for (text, algo) in [
+            ("9e107d9d372bb6826bd81d3542a419d6  deadbeef", Algo::Md5),
+            ("414fa339  deadbeef", Algo::Crc32),
+            ("crc32: 414fa339 deadbeef cafebabe 12345678", Algo::Crc32),
+        ] {
+            assert_eq!(Hash::parse(text).map(|h| h.algo), Some(algo), "{text}");
+        }
+        assert!(Hash::parse("md5: e3b0c442 98fc1c14").is_none());
     }
 
     #[test]

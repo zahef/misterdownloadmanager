@@ -14149,6 +14149,10 @@ menu	Classic	បែបបុរាណ
 #, machine
 menu	Clear all &filters	ជម្រះ &តម្រងទាំងអស់
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	ចម្លងអាសយដ្ឋាន
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	ចម្លង​តំណ​ម៉ាញេទិក
 #. menu command in the main window

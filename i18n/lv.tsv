@@ -14150,6 +14150,10 @@ menu	Classic	Klasisks
 #, machine
 menu	Clear all &filters	Notīrīt visus filtrus(&f)
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Kopēt adresi
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Kopēt magnētsaiti
 #. menu command in the main window

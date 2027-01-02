@@ -331,6 +331,9 @@ overflow-checks = false
 # 10 ms to look, about a hundred times a second for as long as MDM runs (#3542), and it keeps the
 # app's connection after a dump MDM lived through (#3407).
 minidumper = { path = "third_party/minidumper" }
+# crash-handler 0.8.1 (what catches a crash) as published, with one change: 32-bit Android starts
+# (third_party/crash-handler, its Cargo.toml says how; #3566).
+crash-handler = { path = "third_party/crash-handler" }
 # Windows 7's build (docs/windows-7.md): windows-link, through which windows-rs (windows-core,
 # windows-result...) names each function's DLL, with one change that acts on Rust's win7 targets
 # only: what it links from Windows 8's combase.dll comes from ole32.dll, which Windows 7 has.

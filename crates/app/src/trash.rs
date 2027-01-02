@@ -29,8 +29,25 @@ fn test_trash() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// Which files have a bin to go to, for one delete question (asked on the window's thread,
-/// before it opens): Windows keeps one on its fixed drives only (a network share, a USB stick
+/// A promise already made by the question, or a file of this many bytes to weigh off the
+/// window's thread (#3874). A promised file never falls back to a permanent delete.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Decision {
+    Known(bool),
+    Check(u64),
+}
+
+impl Decision {
+    pub fn resolve(self, bins: &mut Bins, file: &Path) -> bool {
+        match self {
+            Self::Known(answer) => answer,
+            Self::Check(size) => bins.take(file, size),
+        }
+    }
+}
+
+/// Which files have a bin to go to, for one delete question or batch (asked in the background
+/// before it opens or is recorded). Windows keeps one on fixed drives only (a share, a USB stick
 /// and a CD have none, and a file sent there would go for good), and only if it is on for that
 /// drive and the file fits in it, with a margin (its settings, in the registry:
 /// `crate::win32::bin_room`); Linux's Trash is the home folder's, for the files on its file
@@ -42,6 +59,16 @@ fn test_trash() -> Option<PathBuf> {
 #[derive(Default)]
 pub struct Bins(std::collections::HashMap<PathBuf, Option<u64>>);
 
+/// A test's own file reports which thread asked about it, without asking the drive.
+#[cfg(test)]
+pub(crate) struct BinProbe {
+    pub file: PathBuf,
+    pub checked: std::sync::mpsc::Sender<std::thread::ThreadId>,
+}
+
+#[cfg(test)]
+pub(crate) static BIN_PROBES: std::sync::Mutex<Vec<BinProbe>> = std::sync::Mutex::new(Vec::new());
+
 impl Bins {
     /// Bins that know `folder`'s room already (tests: no real drive asked).
     #[cfg(test)]
@@ -51,6 +78,11 @@ impl Bins {
 
     /// Whether `file`, of `size` bytes (the list's: no file is looked at), goes to the bin.
     pub fn take(&mut self, file: &Path, size: u64) -> bool {
+        #[cfg(test)]
+        if let Some(probe) = BIN_PROBES.lock().unwrap().iter().find(|p| p.file == file) {
+            let _ = probe.checked.send(std::thread::current().id());
+            return true;
+        }
         if test_trash().is_some() {
             return true;
         }

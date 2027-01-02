@@ -727,7 +727,7 @@ async fn file_start(
         .url
         .filter(|u| u.len() <= MAX_URL)
         .and_then(|u| url::Url::parse(u.trim()).ok())
-        .filter(|u| matches!(u.scheme(), "http" | "https" | "ftp" | "ftps"))
+        .filter(mdm_engine::supported)
         .map(String::from);
     let id = crate::files::id_of(&device, &sha, b.size);
     let inner = s.inner.clone();
@@ -767,10 +767,7 @@ async fn file_start(
     };
     let room = tokio::task::spawn_blocking({
         let dir = dir.clone();
-        move || {
-            let at = dir.ancestors().find(|d| d.is_dir()).map(Path::to_owned)?;
-            mdm_engine::disk::volume_of(&at).map(|v| v.free)
-        }
+        move || mdm_engine::disk::volume_of(&dir).map(|v| v.free)
     })
     .await
     .ok()

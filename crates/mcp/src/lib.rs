@@ -31,8 +31,8 @@ const NO_WINDOW: &str = "Mister Download Manager runs without a window (headless
 const INSTRUCTIONS: &str = "Controls Mister Download Manager, the download manager running on \
     this computer. list_downloads shows its downloads with their ids (and optional id, status, \
     category, queue, or search filtering); pause_downloads, resume_downloads and \
-    remove_downloads act on those ids; add_download adds an address (http, https, ftp, ftps \
-    or a magnet link), and opens the app's Download video window for a video's page (a YouTube \
+    remove_downloads act on those ids; add_download adds an address (http, https, ftp, ftps, \
+    ftpes or a magnet link), and opens the app's Download video window for a video's page (a YouTube \
     or Vimeo video, ...), where the user picks the quality; download_video opens that window \
     for any web page's video, also one add_download doesn't know as a video's page; \
     start_queue starts a download queue (the main queue by default, or by name); stop_queue \
@@ -60,7 +60,7 @@ pub struct ListArgs {
 
 #[derive(Deserialize, JsonSchema)]
 pub struct AddArgs {
-    /// The address: http, https, ftp or ftps, or a magnet link (the app then asks the user
+    /// The address: http, https, ftp, ftps or ftpes, or a magnet link (the app then asks the user
     /// which of the torrent's files to take). A video's page (a YouTube watch address, a Vimeo
     /// video, ...) opens the app's Download video window, where the user picks the quality.
     pub url: String,
@@ -268,7 +268,7 @@ impl Server {
         if !addable(&url) {
             return Err(format!(
                 "{url:?} isn't an address Mister Download Manager downloads: it takes http, \
-                 https, ftp and ftps addresses and magnet links."
+                 https, ftp, ftps and ftpes addresses and magnet links."
             ));
         }
         if url::Url::parse(&url).is_ok_and(|u| mdm_ipc::pages::is_video_page(&u)) {
@@ -518,8 +518,9 @@ fn addable(url: &str) -> bool {
     {
         return true;
     }
-    url::Url::parse(url)
-        .is_ok_and(|u| matches!(u.scheme(), "http" | "https" | "ftp" | "ftps") && u.has_host())
+    url::Url::parse(url).is_ok_and(|u| {
+        matches!(u.scheme(), "http" | "https" | "ftp" | "ftps" | "ftpes") && u.has_host()
+    })
 }
 
 /// The list answer cut to what was asked for, newest (highest id) first, with how many match.
@@ -670,6 +671,8 @@ mod tests {
     fn adds_only_what_the_app_downloads() {
         assert!(addable("https://example.com/a.zip"));
         assert!(addable("ftp://example.com/a.zip"));
+        assert!(addable("ftps://example.com/a.zip"));
+        assert!(addable("ftpes://example.com/a.zip"));
         assert!(addable("MAGNET:?xt=urn:btih:abc"));
         assert!(!addable("file:///etc/passwd"));
         assert!(!addable("javascript:alert(1)"));

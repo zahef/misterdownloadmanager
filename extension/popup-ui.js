@@ -42,6 +42,7 @@ const ICONS = {
   pause: { d: ["M5.75 3.75v8.5", "M10.25 3.75v8.5"] },
   play: { d: ["M5 3.4v9.2a.5.5 0 0 0 .76.43l7.4-4.6a.5.5 0 0 0 0-.86l-7.4-4.6A.5.5 0 0 0 5 3.4z"] },
   more: { d: [], dots: [[3.5, 8, 1.15], [8, 8, 1.15], [12.5, 8, 1.15]] },
+  rightClick: { d: ["M3.5 6a4.5 4.5 0 0 1 9 0v4a4.5 4.5 0 0 1-9 0z", "M8 1.5V7", "M3.5 7h9"], dots: [[10, 4.75, 1.1]] },
   copy: { d: ["M6 5.5h6a1 1 0 0 1 1 1v6.75a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1z", "M3 10.5V3a1 1 0 0 1 1-1h6.5"] },
   share: { d: ["M8 9.75V1.75", "M5 4.5l3-2.75 3 2.75", "M5.25 6.75H4a1 1 0 0 0-1 1v5.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-5.5a1 1 0 0 0-1-1h-1.25"] },
   link: { d: ["M6.6 9.4l2.8-2.8", "M7.4 4.6l1.15-1.15a2.5 2.5 0 0 1 3.55 3.55L10.95 8.15", "M8.6 11.4l-1.15 1.15a2.5 2.5 0 0 1-3.55-3.55L5.05 7.85"] },
@@ -85,11 +86,14 @@ function icon(name, size = 16) {
 
 // ---- numbers in the browser's language ------------------------------------------------------
 
+// The part of a unit from which a number is written in it: the unit below would round to 1,024.
+const NEXT_UNIT = 1023.95 / 1024;
+
 // A size in the browser's language (its own unit names): "48.7 MB".
 function sizeText(bytes, lang = uiLang()) {
   const n = Math.max(0, Number(bytes) || 0);
   const units = [["gigabyte", 1 << 30], ["megabyte", 1 << 20], ["kilobyte", 1 << 10]];
-  const [unit, per] = units.find(([, u]) => n >= u) || ["byte", 1];
+  const [unit, per] = units.find(([, u]) => n >= u * NEXT_UNIT) || ["byte", 1];
   try {
     return new Intl.NumberFormat(lang, { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: 1 }).format(n / per);
   } catch {
@@ -101,7 +105,7 @@ function sizeText(bytes, lang = uiLang()) {
 function speedText(bps, lang = uiLang()) {
   const n = Math.max(0, Number(bps) || 0);
   const units = [["gigabyte-per-second", 1 << 30], ["megabyte-per-second", 1 << 20], ["kilobyte-per-second", 1 << 10]];
-  const [unit, per] = units.find(([, u]) => n >= u) || ["byte-per-second", 1];
+  const [unit, per] = units.find(([, u]) => n >= u * NEXT_UNIT) || ["byte-per-second", 1];
   try {
     return new Intl.NumberFormat(lang, { style: "unit", unit, unitDisplay: "short", maximumFractionDigits: 1 }).format(n / per);
   } catch {
@@ -225,7 +229,7 @@ function actionsOf(d, { local = true, share = false } = {}) {
     folder: local && (done || state === "paused" || state === "failed" || running || state === "gone"),
     copyFile: local && done,
     share: local && share && done,
-    copyLink: /^(https?|ftps?|magnet):/i.test(String(d.url || "")),
+    copyLink: /^(https?|ftps?|ftpes|magnet):/i.test(String(d.url || "")),
     pause: running,
     resume: state === "paused" || state === "waiting" || state === "failed",
     again: local && Boolean(d.redownload) && !running,

@@ -12,7 +12,9 @@ MACTOOL="${MACTOOL:-$WORK/mactool}"
 
 log() { echo "[$(date +%H:%M:%S)] $*"; }
 # <seconds> <command...>: the command, ended after that long (exit 142 when it was).
-to() { local s=$1; shift; perl -e 'alarm shift; exec @ARGV or die "exec: $!"' "$s" "$@"; }
+# `exec {program} @ARGV`: with one word only, a plain `exec @ARGV` splits it at its spaces (MDM's own
+# path has some, so a start without arguments never ran).
+to() { local s=$1; shift; perl -e 'alarm shift; exec { $ARGV[0] } @ARGV or die "exec: $!"' "$s" "$@"; }
 
 mactool_build() {
   [ -x "$MACTOOL" ] && return 0

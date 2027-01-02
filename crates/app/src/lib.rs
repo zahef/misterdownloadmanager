@@ -529,40 +529,30 @@ pub enum Start {
     /// or again while the window was hidden (`renderer::start_again`): the main window is hidden,
     /// without marking an OS session login.
     Hidden,
-    /// Started with the session where a window can't be hidden (a desktop with a dock or a
-    /// taskbar on Wayland), or again while the window was minimized
-    /// ([`renderer::START_MINIMIZED`]): minimized.
+    /// Started again while the window was minimized ([`renderer::START_MINIMIZED`]): minimized.
     Minimized,
 }
 
 /// How a start shows the main window: `at_login` when the startup entry started it, `hidden`
-/// when started hidden from host, `can_hide` where a window can be hidden ([`can_hide`]).
-fn start_mode(at_login: bool, hidden: bool, can_hide: bool) -> Start {
-    match (at_login, hidden, can_hide) {
-        (true, _, true) => Start::Session,
-        (true, _, false) => Start::Minimized,
-        (false, true, true) => Start::Hidden,
-        (false, true, false) => Start::Minimized,
-        (false, false, _) => Start::Shown,
+/// when started hidden from host.
+fn start_mode(at_login: bool, hidden: bool) -> Start {
+    match (at_login, hidden) {
+        (true, _) => Start::Session,
+        (false, true) => Start::Hidden,
+        (false, false) => Start::Shown,
     }
 }
 
-/// Whether a window can be hidden here (`unix::can_hide_main_window`).
-fn can_hide() -> bool {
-    #[cfg(target_os = "linux")]
-    return unix::can_hide_main_window();
-    #[cfg(not(target_os = "linux"))]
-    true
-}
-
 /// Whether the main window can wait hidden in the notification area (Options' tooltip): a tray
-/// shows MDM's icon (Linux: a tray host is there, #59) and the window can be hidden.
+/// shows MDM's icon (Linux: a tray host is there, #59).
 pub fn can_start_in_tray() -> bool {
-    can_hide() && tray::available()
+    tray::available()
 }
 
 /// The desktop program (`main.rs`).
 pub fn main() -> std::process::ExitCode {
+    #[cfg(target_os = "linux")]
+    mdm_ipc::restore_env();
     // Setup's check that MDM can run here (#2544): before anything of the app starts, so it
     // opens no window and never touches the data folder.
     if selfcheck::asked() {
@@ -878,9 +868,8 @@ fn app() -> eframe::Result {
         }
     }
     // Started with the session (#226) or from host (#1333): in the notification area, not in
-    // front, where a window can be hidden (Linux: known once the window system is chosen above,
-    // with the saved choice).
-    let start = match start_mode(at_login, from_host, can_hide()) {
+    // front.
+    let start = match start_mode(at_login, from_host) {
         // Started again while the window was minimized (a lost graphics card).
         Start::Shown if args.iter().any(|a| a == renderer::START_MINIMIZED) => Start::Minimized,
         start => start,
@@ -1021,13 +1010,8 @@ fn app() -> eframe::Result {
         )));
         // The look-ups the command channel answered and answers, the window's too.
         app.borrow_mut().share_lookups(menu);
-        // MDM started itself again after its graphics device was lost (renderer.rs
-        // `start_again`, #2278): the downloads the last copy ran go on.
-        // Shared as running until the first tick starts them: a copy that ends before then
-        // hands them on again.
-        let interrupted = interrupted::take();
-        interrupted::share_running(interrupted.iter().copied());
-        app.borrow_mut().resume_at_start(interrupted);
+        // The downloads running at exit, or at a graphics reset (renderer.rs `start_again`).
+        app.borrow_mut().resume_at_start(interrupted::take());
         // The session's end saves as an Exit saves, and MDM ends. Windows (shut down, restart,
         // sign out, an installer's Restart Manager): before Windows is answered. Linux (logout,
         // shutdown): logind's SIGTERM at the next frame (`Shared::logic`, heard since the start:
@@ -1230,15 +1214,13 @@ mod tests {
     }
 
     /// Started with the session (#226) or from host (#1333): hidden (the tray decided by
-    /// the app), or minimized where a window can't be hidden; a start by the user shows the window.
+    /// the app); a start by the user shows the window.
     #[test]
     fn a_start_with_the_session_waits_in_the_tray() {
-        assert_eq!(start_mode(true, false, true), Start::Session);
-        assert_eq!(start_mode(true, false, false), Start::Minimized);
-        assert_eq!(start_mode(false, true, true), Start::Hidden);
-        assert_eq!(start_mode(false, true, false), Start::Minimized);
-        assert_eq!(start_mode(false, false, true), Start::Shown);
-        assert_eq!(start_mode(false, false, false), Start::Shown);
+        assert_eq!(start_mode(true, false), Start::Session);
+        assert_eq!(start_mode(true, true), Start::Session);
+        assert_eq!(start_mode(false, true), Start::Hidden);
+        assert_eq!(start_mode(false, false), Start::Shown);
     }
 
     /// `--version` and `--help` alone print and end, as the command line's (#2650): they never

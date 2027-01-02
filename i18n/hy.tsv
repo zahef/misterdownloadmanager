@@ -14149,6 +14149,10 @@ menu	Classic	Դասական
 #, machine
 menu	Clear all &filters	Մաքրել բոլոր &ֆիլտրերը
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Պատճենել հասցեն
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Պատճենել մագնիսական հղումը
 #. menu command in the main window

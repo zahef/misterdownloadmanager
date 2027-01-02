@@ -335,10 +335,47 @@ impl CaptureRules {
 /// Download panels' list)? A name without `*` takes its subdomains too (#532, #1049), and `*`
 /// matches anything ([`panel_site_matches`], #759).
 pub fn site_listed(sites: &str, host: &str) -> bool {
-    sites.split_whitespace().any(|p| {
-        panel_site_matches(host, p)
-            || (!p.starts_with('*') && panel_site_matches(host, &format!("*.{p}")))
+    sites.split_whitespace().map(site_name).any(|p| {
+        panel_site_matches(host, &p)
+            || (!p.is_empty() && !p.starts_with('*') && panel_site_matches(host, &format!("*.{p}")))
     })
+}
+
+/// A site of a list, as typed, in the form an address's host has: lower case, without a pasted
+/// address's scheme, port and path or the root's dot, and a name in its own script as browsers send
+/// it (`https://Bücher.de/` is `xn--bcher-kva.de`). A part holding a `*` stays as typed.
+fn site_name(typed: &str) -> String {
+    let site = typed.trim().to_ascii_lowercase();
+    let site = site.split_once("://").map_or(site.as_str(), |(_, r)| r);
+    let site = site.split('/').next().unwrap_or("");
+    let site = match site.rsplit_once(':') {
+        // Not an IPv6 address's last part, nor `*:8080`, which would be every site.
+        Some((name, port))
+            if !name.contains([':', '*']) && port.bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            name
+        }
+        _ => site,
+    };
+    let name = site
+        .trim_end_matches('.')
+        .split('.')
+        .map(|part| match url::Host::parse(part) {
+            // Not one that turns into only dots or a `*`: `*.。` would be every site.
+            Ok(url::Host::Domain(name))
+                if !part.is_ascii()
+                    && !part.contains('*')
+                    && !name.contains('*')
+                    && name.contains(|c: char| c != '.') =>
+            {
+                name
+            }
+            _ => part.to_owned(),
+        })
+        .collect::<Vec<_>>()
+        .join(".");
+    // Some scripts' full stops become a `.` only here.
+    name.trim_end_matches('.').to_owned()
 }
 
 /// An http(s) address (a referrer may be empty, or a page of the browser's own).
@@ -393,7 +430,7 @@ pub fn remove_site(sites: &str, host: &str) -> String {
     let host = host.trim().to_ascii_lowercase();
     sites
         .split_whitespace()
-        .filter(|p| p.contains('*') || !host_matches(&host, p))
+        .filter(|p| p.contains('*') || !host_matches(&host, &site_name(p)))
         .collect::<Vec<_>>()
         .join(" ")
 }
@@ -593,18 +630,13 @@ pub fn host_matches(host: &str, pattern: &str) -> bool {
 /// like `*.youtube.*`, `youtube.*` or `*dailymotion*` (#759) and, for `*.example.com`,
 /// matching both the domain and its subdomains.
 pub fn panel_site_matches(host: &str, pattern: &str) -> bool {
-    let pattern = pattern.trim().to_ascii_lowercase();
-    let pattern = pattern
-        .split_once("://")
-        .map_or(pattern.as_str(), |(_, r)| r);
-    let pattern = pattern.split('/').next().unwrap_or("");
-    let pattern = pattern.trim_end_matches('.');
+    let pattern = site_name(pattern);
     if pattern.is_empty() {
         return false;
     }
     match pattern.strip_prefix("*.") {
-        Some(base) => wildcard(base, host) || wildcard(pattern, host),
-        None => wildcard(pattern, host),
+        Some(base) => wildcard(base, host) || wildcard(&pattern, host),
+        None => wildcard(&pattern, host),
     }
 }
 
@@ -882,6 +914,48 @@ mod tests {
         );
         // host_matches itself stays exact for its other users (debrid, servers' logins).
         assert!(!host_matches("www.example.com", "example.com"));
+    }
+
+    /// A site pasted as an address, or typed in its own script, is the site by its name: its
+    /// subdomains too. The browser add-on's `siteListed` answers the same, checked with the same
+    /// table in tools/extension/test.mjs.
+    #[test]
+    fn a_listed_site_is_its_name_however_it_is_typed() {
+        for (listed, host, covered) in [
+            ("example.com", "dl.example.com", true),
+            ("https://example.com", "example.com", true),
+            ("https://example.com", "dl.example.com", true),
+            ("https://example.com/downloads/", "www.example.com", true),
+            ("HTTPS://Example.com.", "dl.example.com", true),
+            ("https://*.example.com", "dl.example.com", true),
+            ("https://example.com", "notexample.com", false),
+            ("https://example.com", "example.com.other.test", false),
+            ("bücher.de", "xn--bcher-kva.de", true),
+            ("https://BÜCHER.de/", "dl.xn--bcher-kva.de", true),
+            ("bücher.de", "bucher.de", false),
+            ("*.пример.рф", "files.xn--e1afmkfd.xn--p1ai", true),
+            ("*.пример.*", "xn--e1afmkfd.test", true),
+            ("*.example.*", "dl.example.org", true),
+            ("*example*", "myexamples.test", true),
+            ("1.2", "1.0.0.2", false),
+            ("https://nas.test:8443/files/", "dl.nas.test", true),
+            ("nas.test:8443", "nas.test", true),
+            ("*:8443", "example.com", false),
+            ("https://", "example.com", false),
+            ("/", "example.com", false),
+            ("。", "example.com", false),
+            ("*.。", "example.com", false),
+            ("example.com。", "dl.example.com", true),
+            ("＊", "example.com", false),
+            ("１２７", "0.0.0.127", false),
+        ] {
+            assert_eq!(site_listed(listed, host), covered, "{listed} {host}");
+        }
+        // The video button's "Turn on" finds it, as it is typed.
+        assert_eq!(
+            remove_site("a.test bücher.de", "xn--bcher-kva.de"),
+            "a.test"
+        );
     }
 
     /// `example.com.` (the root's dot) is `example.com`: a listed site is not stepped around

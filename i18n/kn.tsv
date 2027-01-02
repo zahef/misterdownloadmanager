@@ -14150,6 +14150,10 @@ menu	Classic	ಕ್ಲಾಸಿಕ್
 #, machine
 menu	Clear all &filters	ಎಲ್ಲಾ ಫಿಲ್ಟರ್‌ಗಳನ್ನು ತೆರವುಗೊಳಿಸಿ(&f)
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	ವಿಳಾಸ ನಕಲಿಸಿ
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	ಮ್ಯಾಗ್ನೆಟ್ ಲಿಂಕ್ ನಕಲಿಸಿ
 #. menu command in the main window

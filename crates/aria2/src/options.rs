@@ -410,7 +410,13 @@ pub fn read_add(opts: Option<&Value>) -> Result<AddOptions, String> {
             "dir" => {
                 let d = line(name, &s, MAX_PATH)?;
                 if !d.is_empty() {
-                    let p = PathBuf::from(&d);
+                    // aria2's programs write `/` on Windows too: its own separators in the list.
+                    let d = if cfg!(windows) {
+                        d.replace('/', "\\")
+                    } else {
+                        d
+                    };
+                    let p = PathBuf::from(d);
                     if !p.is_absolute() {
                         return Err("dir: a folder's whole path".into());
                     }
@@ -533,6 +539,16 @@ mod tests {
         assert!(size("x", "-1").is_err());
         assert!(size("x", "1.5M").is_err());
         assert!(size("x", "99999999999999999999M").is_err());
+    }
+
+    /// aria2's programs write a folder with `/` on Windows too, as MDM's own answers do; a
+    /// download's place has Windows' separators (#3848).
+    #[test]
+    #[cfg(windows)]
+    fn a_folder_takes_either_slash() {
+        let o = read_add(Some(&json!({ "dir": "D:/Files/new" }))).unwrap();
+        let dir = o.dir.unwrap();
+        assert_eq!(dir.as_os_str(), r"D:\Files\new");
     }
 
     #[test]

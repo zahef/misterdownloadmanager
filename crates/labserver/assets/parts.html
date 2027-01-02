@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset=utf-8>
+<meta name=viewport content="width=device-width, initial-scale=1">
+<title>A folder in parts</title>
+<p>This page starts eight downloads, one every two seconds.</p>
+<script>
+  // As a site that gives a big folder as several zip files: each from a hidden frame.
+  let n = 0;
+  function next() {
+    n += 1;
+    const f = document.createElement('iframe');
+    f.hidden = true;
+    f.src = `/gen/1M/part-${n}.zip?seed=${n}`;
+    document.body.append(f);
+    if (n < 8) setTimeout(next, 2000);
+  }
+  addEventListener('load', next);
+</script>

@@ -14149,6 +14149,10 @@ menu	Classic	ຄລາສສິກ
 #, machine
 menu	Clear all &filters	ລຶບ &ຕົວກອງທັງໝົດ
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	ສຳເນົາທີ່ຢູ່
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	ສຳເນົາລິ້ງແມັກເນັດ
 #. menu command in the main window

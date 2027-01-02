@@ -48,6 +48,10 @@ several at once, on Windows, Linux and macOS.
 MDM opens where you left it, with the same branches open and the same category shown. **View →
 Hide categories** gives the list the whole window.
 
+<!--@coming 0.6.2-->
+
+Right-click a download → **Copy address** to copy its link, one per line when several are selected.
+
 ## See where each one went
 
 The list's **Save To** column shows the folder each download is saved in, so a file you sent

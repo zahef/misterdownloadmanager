@@ -639,6 +639,11 @@ pub(crate) async fn dash_protected() -> Response {
     text("application/dash+xml", mpd(true))
 }
 
+/// `/dash/sound.mpd`: `/dash/manifest.mpd` sent with a media file's type.
+pub(crate) async fn dash_as_sound() -> Response {
+    text("audio/vnd.3gpp.mpd", mpd(false))
+}
+
 /// Widevine's DASH key system.
 const WIDEVINE: &str = "urn:uuid:edef8ba9-79d6-4ace-a3c8-27dcd51d21ed";
 

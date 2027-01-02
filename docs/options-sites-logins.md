@@ -12,7 +12,7 @@ The **Sites Logins** page of **Options** keeps the user names and passwords for 
 The list, **User names and passwords for servers/sites**, shows each **Site/path**, its **User** and its **Password** (as stars). MDM uses a site's login for every download from it.
 
 1. Click **New**.
-2. Type the **Site/path**: the site (`files.example.com`), with a path if the login is only for part of it (`files.example.com/team/`).
+2. Type the **Site/path**: the site (`files.example.com`), with a path if the login is only for part of it (`files.example.com/team/`). With a port (`nas.local:5001`), the login is used on that port only; without one, on every port.
 3. Type the **User** and **Password**, and click **OK**.
 
 **Edit** and **Remove** change or delete the selected row. A login typed in **Add URL** (**Use authorization**) takes priority for that one download.

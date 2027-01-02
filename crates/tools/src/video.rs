@@ -1774,7 +1774,8 @@ pub struct VideoJob {
     recorder: Arc<Recorder>,
     /// What it leaves under its name, noted as it ends; and the name while it runs.
     own: crate::ownfiles::OwnFiles,
-    name: Arc<Name>,
+    // A thumbnail or subtitles alone work in a temporary folder and have no media to resume.
+    name: Option<Arc<Name>>,
 }
 
 /// A live stream's recording, stopped and saved ([`VideoJob::save`]): yt-dlp is ended as a Stop
@@ -3035,7 +3036,7 @@ fn merged_streams(dir: &Path, stem: &str, ids: &[&str]) -> Vec<(PathBuf, u64)> {
 
 /// A private file for the looked-up page (its links are signed; removed when the run ends), in
 /// the helpers' temporary folder ([`crate::workdir::temp_dir`]).
-fn info_file() -> PathBuf {
+pub(crate) fn info_file() -> PathBuf {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
     crate::workdir::temp_dir().join(format!(
@@ -3210,6 +3211,7 @@ fn supervise(
     cover: bool,
     ext_subs: &ExternalSubsRun,
     name: &Name,
+    companion: Option<&Companion>,
 ) {
     // The first run only: a run after it looks the page up afresh (links expire).
     let mut preloaded = preloaded;
@@ -3351,14 +3353,14 @@ fn supervise(
                     lacks_a_picture(progress, &f, q, &tracks);
                     return;
                 }
-                done(progress, saved, f, problems, chapter_files, name);
+                done(progress, saved, f, problems, chapter_files, name, companion);
                 return;
             }
             Attempt::Save(said) => {
                 // Every process of yt-dlp's ended first: until then its ffmpeg holds the file.
                 end(child);
                 match finish_recording(&ours, said, recorder.ffmpeg.as_deref(), progress) {
-                    Saved::Done(f) => done(progress, saved, f, Vec::new(), Vec::new(), name),
+                    Saved::Done(f) => done(progress, saved, f, Vec::new(), Vec::new(), name, None),
                     Saved::Stopped => {
                         let mut p = progress.lock().unwrap();
                         p.speed = 0.0;
@@ -3434,7 +3436,7 @@ fn supervise(
                         ),
                     );
                     tracing::info!(
-                        "YouTube refused a video's streams with the browser's cookies ({error}); trying without them"
+                        "YouTube refused a video's streams with the browser's cookies ({error:?}); trying without them"
                     );
                 } else if servers::format_unavailable(&error) && rerouted && !looked_again {
                     looked_again = true;
@@ -3563,6 +3565,72 @@ fn mend_ffmpeg(
     false
 }
 
+/// #4010: only a picture or subtitles. The helper works under its own name in an empty
+/// folder, so its media recovery, subtitle search and retries never touch a sibling download.
+/// Only once it is done do we know the actual suffix (e.g. .webp, .zh.srt or .en.vtt).
+struct Companion {
+    dir: PathBuf,
+    stem: String,
+}
+
+impl Companion {
+    fn stage(
+        ours: &mut [String],
+        retry: Option<&mut SubsRetry>,
+    ) -> std::io::Result<tempfile::TempDir> {
+        let work = tempfile::Builder::new()
+            .prefix("mdm-side-")
+            .tempdir_in(crate::workdir::temp_dir())?;
+        let template = work.path().join("clip.%(ext)s");
+        for args in std::iter::once(ours).chain(retry.map(|r| r.base.as_mut_slice())) {
+            let Some(i) = args.iter().position(|a| a == "-o") else {
+                return Err(std::io::Error::other("missing video output template"));
+            };
+            args[i + 1] = template.to_string_lossy().into_owned();
+        }
+        Ok(work)
+    }
+
+    /// Never replace an existing file, even if it arrived during the look-up. Keep language
+    /// tags together with the extension, so the number belongs to the title.
+    fn publish(&self, file: &Path) -> std::io::Result<PathBuf> {
+        let suffix = file
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(|n| n.strip_prefix("clip."))
+            .ok_or_else(|| std::io::Error::other("unexpected video companion name"))?;
+        let mut from = std::fs::File::open(file)?;
+        std::fs::create_dir_all(&self.dir)?;
+        // On a full disk, leave no partial file under its final name. A file another
+        // program creates while we copy stays untouched, even on systems where a plain
+        // rename would replace it. The temporary file is on the destination drive.
+        let mut copy = tempfile::NamedTempFile::new_in(&self.dir)?;
+        std::io::copy(&mut from, &mut copy)?;
+        for n in 0..=1000 {
+            let path = self.dir.join(if n == 0 {
+                format!("{}.{suffix}", self.stem)
+            } else {
+                format!("{} ({n}).{suffix}", self.stem)
+            });
+            let Some(_held) = mdm_engine::naming::reserve(&path) else {
+                continue;
+            };
+            if path.exists()
+                || mdm_engine::naming::part_path(&path).exists()
+                || mdm_engine::state::state_path(&path).exists()
+            {
+                continue;
+            }
+            match copy.persist_noclobber(&path) {
+                Ok(_) => return Ok(path),
+                Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => copy = e.file,
+                Err(e) => return Err(e.error),
+            }
+        }
+        Err(std::io::ErrorKind::AlreadyExists.into())
+    }
+}
+
 /// The download done, saved as `f` (`problems`: the subtitles that didn't come with it): named
 /// for what it holds, its size and the subtitles beside it said, shown to `saved` first (#1103).
 fn done(
@@ -3572,9 +3640,10 @@ fn done(
     problems: Vec<SubProblem>,
     chapter_files: Vec<PathBuf>,
     name: &Name,
+    companion: Option<&Companion>,
 ) {
     // Named for what it holds (#569): HLS pieces joined without ffmpeg.
-    let f = named_for_content(f);
+    let mut f = named_for_content(f);
     // The saved file's own size: a merged video or a converted MP3 isn't the size of what came
     // down.
     let size = std::fs::metadata(&f).ok().map(|m| m.len());
@@ -3590,14 +3659,34 @@ fn done(
     } else {
         side_files(&f)
     };
-    let side: Vec<PathBuf> = side
+    let mut side: Vec<PathBuf> = side
         .into_iter()
         .filter(|p| !name.foreign(p) && !still_missing(p, &problems))
         .collect();
-    // Before Done, with the progress unlocked: a disk slow to take the mark keeps this thread
-    // waiting, never a window reading the progress (#1103).
-    if let Some(hook) = saved {
-        for file in std::iter::once(&f).chain(&side).filter(|p| p.is_file()) {
+    // Mark each finished file before attempting the next one (#1103). If a later track
+    // fails or the job stops, earlier tracks are complete and marked. They are never
+    // rolled back by name: another program may already have replaced one.
+    for file in std::iter::once(&mut f).chain(&mut side) {
+        if let Some(out) = companion {
+            if progress.lock().unwrap().state == State::Stopped {
+                return;
+            }
+            match out.publish(file) {
+                Ok(path) => *file = path,
+                Err(e) => {
+                    let mut p = progress.lock().unwrap();
+                    if p.state != State::Stopped {
+                        p.speed = 0.0;
+                        p.state = State::Failed(e.to_string());
+                    }
+                    return;
+                }
+            }
+        }
+        // The progress lock is released before touching the disk.
+        if let Some(hook) = saved
+            && file.is_file()
+        {
             (hook.0)(file);
         }
     }
@@ -5398,7 +5487,7 @@ fn english(r: &SubReason) -> String {
 }
 
 /// Removes a file when dropped.
-struct Remove(PathBuf);
+pub(crate) struct Remove(pub(crate) PathBuf);
 
 impl Drop for Remove {
     fn drop(&mut self) {
@@ -5837,14 +5926,40 @@ impl VideoJob {
             external: external_subs,
             enabled: !converted && part.is_none() && !thumb_only,
         };
-        let (own, ending) = crate::ownfiles::OwnFiles::starting(&folder, stem);
-        let name = ending.name.clone();
+        let companion = (subs_only || thumb_only).then(|| Companion {
+            dir: folder.clone(),
+            stem: stem.to_owned(),
+        });
+        let (own, ending) = if companion.is_some() {
+            (Default::default(), None)
+        } else {
+            let (own, ending) = crate::ownfiles::OwnFiles::starting(&folder, stem);
+            (own, Some(ending))
+        };
+        let name = ending.as_ref().map(|e| e.name.clone());
         {
             let (progress, child, recorder) = (progress.clone(), child.clone(), recorder.clone());
             let (exe, url) = (exe.to_owned(), url.to_owned());
             std::thread::spawn(move || {
                 // Its files noted at the very end, when nothing of it runs any more.
-                let ending = ending;
+                let mut retry = retry;
+                let stage;
+                let ending = match ending {
+                    Some(ending) => ending,
+                    None => {
+                        stage = match Companion::stage(&mut ours, retry.as_mut()) {
+                            Ok(work) => work,
+                            Err(e) => {
+                                let mut p = progress.lock().unwrap();
+                                if p.state != State::Stopped {
+                                    p.state = State::Failed(e.to_string());
+                                }
+                                return;
+                            }
+                        };
+                        crate::ownfiles::OwnFiles::starting(stage.path(), "clip").1
+                    }
+                };
                 ending.name.settle();
                 // The cookie file lives as long as the run, and so do the helpers held: taken
                 // here, before anything runs.
@@ -5869,6 +5984,7 @@ impl VideoJob {
                         cover,
                         &ext_subs,
                         &ending.name,
+                        companion.as_ref(),
                     )
                 });
                 if std::panic::catch_unwind(run).is_err() {
@@ -5899,7 +6015,7 @@ impl VideoJob {
 
     /// Its files as they are now. Reads its folder.
     pub fn files_now(&self) -> Vec<crate::ownfiles::OwnFile> {
-        self.name.now()
+        self.name.as_ref().map(|n| n.now()).unwrap_or_default()
     }
 
     /// Stops it from anywhere (the program is ending), then says what it leaves.
@@ -5913,7 +6029,7 @@ impl VideoJob {
         move || {
             stop_job(&progress, &current, &child, &recorder);
             own.left(Duration::from_secs(3))
-                .unwrap_or_else(|| name.now())
+                .unwrap_or_else(|| name.as_ref().map(|n| n.now()).unwrap_or_default())
         }
     }
 
@@ -6200,6 +6316,37 @@ mod tests {
         p.downloaded = 0;
         p.recording = true;
         assert_eq!(p.stage(), Stage::Downloading);
+    }
+
+    /// #4010: preserve the language suffix and number only the file that actually exists.
+    #[test]
+    fn video_companions_are_numbered_by_the_whole_suffix() {
+        let folder = tempfile::tempdir().unwrap();
+        let dir = folder.path();
+        let work = tempfile::tempdir().unwrap();
+        let out = Companion {
+            dir: dir.to_owned(),
+            stem: "Talk 1.5".into(),
+        };
+        for name in ["Talk 1.5.mp4", "Talk 1.5.de.srt"] {
+            std::fs::write(dir.join(name), b"old").unwrap();
+        }
+        for (suffix, expected) in [
+            ("jpg", "Talk 1.5.jpg"),
+            ("zh.srt", "Talk 1.5.zh.srt"),
+            ("de.srt", "Talk 1.5 (1).de.srt"),
+            ("jpg", "Talk 1.5 (1).jpg"),
+            ("zh.srt", "Talk 1.5 (1).zh.srt"),
+        ] {
+            let file = work.path().join(format!("clip.{suffix}"));
+            std::fs::write(&file, b"new").unwrap();
+            let dest = out.publish(&file).unwrap();
+            assert_eq!(dest, dir.join(expected));
+            assert_eq!(std::fs::read(&dest).unwrap(), b"new");
+        }
+        for name in ["Talk 1.5.mp4", "Talk 1.5.de.srt"] {
+            assert_eq!(std::fs::read(dir.join(name)).unwrap(), b"old");
+        }
     }
 
     /// A video download's files that "overwrite" (a duplicate added again) removes: exactly what

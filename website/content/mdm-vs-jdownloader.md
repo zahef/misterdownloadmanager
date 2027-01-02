@@ -20,7 +20,7 @@ compare: yes
 | Systems | Windows 10 and 11 (and a Windows 7 build), Linux, macOS, Android | Windows, macOS, Linux, a JAR for other systems, NAS and Docker guides ([downloads](https://jdownloader.org/jdownloader2)) |
 | Built with | Rust, a native program: nothing else to install | Java: its installers come in builds for a Java version, the Linux one uses the system's Java ([downloads](https://jdownloader.org/jdownloader2)) |
 | Layout | IDM's: toolbar, categories, one list | Its own |
-| File hosts | Links through a debrid account (Real-Debrid, AllDebrid, Premiumize, TorBox, Mega-Debrid); no captcha solving: a host's captcha page opens in your browser | Plugins for many hosts, premium accounts, captchas, reconnect to get a new IP address ([FAQ](https://jdownloader.org/knowledge/wiki/faq), [support](https://support.jdownloader.org/en/knowledgebase)) |
+| File hosts | Links through a debrid account (Real-Debrid, AllDebrid, Premiumize, TorBox, Debrid-Link, Mega-Debrid); no captcha solving: a host's captcha page opens in your browser | Plugins for many hosts, premium accounts, captchas, reconnect to get a new IP address ([FAQ](https://jdownloader.org/knowledge/wiki/faq), [support](https://support.jdownloader.org/en/knowledgebase)) |
 | Many links at once | [Link grabber](/help/link-grabber.html), in packages; Click'n'Load (off by default) | Linkgrabber, Click'n'Load |
 | Archives | zip, 7z and rar can be extracted when they finish (an option) | Extracted by itself ([home page](https://jdownloader.org/)), with a password list ([features](https://jdownloader.org/home/features)) |
 | Torrents and magnet links | Yes, in the same list ([Torrents](/help/torrents.html)) | Not on its site |

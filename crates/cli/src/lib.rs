@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use clap::{Parser, Subcommand};
-use mdm_engine::download::{ConnStatus, MAX_CONNECTIONS_UNLOCKED, State};
+use mdm_engine::download::{ConnStatus, MAX_CONNECTIONS_UNLOCKED};
 use mdm_engine::{Destination, Download, Options, Proxy, Request};
 use reqwest::header::{COOKIE, HeaderMap, HeaderName, REFERER, USER_AGENT};
 use serde_json::json;
@@ -581,6 +581,12 @@ enum Cmd {
         /// Continue from the address itself, never through a debrid account (see `get`).
         #[arg(long)]
         direct: bool,
+        /// Repair a mismatch before resuming: "safe" downloads every byte again; "unsafe"
+        /// downloads only the damage it finds at the places it compares and what is missing, and
+        /// needs the file's checksum (--checksum, unless saved before), which the finished file
+        /// must match. Without it, a mismatch stops.
+        #[arg(long, value_parser = ["safe", "unsafe"])]
+        repair: Option<String>,
         /// The proxy for this run, instead of the app's Options → Proxy / Socks: "none", "system"
         /// (the system's settings; outside Windows the HTTPS_PROXY / HTTP_PROXY / ALL_PROXY
         /// variables first), or
@@ -590,6 +596,49 @@ enum Cmd {
         /// line.
         #[arg(long, value_parser = parse_proxy)]
         proxy: Option<Proxy>,
+    },
+    /// Repair an unfinished download's state in place for the next resume. Safe (the default)
+    /// marks every byte to download again; `--unsafe` leaves only the damage it finds at the
+    /// places it compares and what is missing to fetch, and needs the file's checksum.
+    Repair {
+        /// The `<file>.mdm.json` next to the unfinished download.
+        state: PathBuf,
+        /// Extra request header, e.g. "Cookie: id=1" (repeatable). The app's site rules for the
+        /// address (#1778) add theirs to those not given here.
+        #[arg(short = 'H', long = "header")]
+        headers: Vec<String>,
+        /// The page's address (Referer header), for links that need one.
+        #[arg(short = 'r', long = "referer", alias = "referrer")]
+        referer: Option<String>,
+        /// The User-Agent header to send with requests.
+        #[arg(long = "user-agent", alias = "ua")]
+        user_agent: Option<String>,
+        /// The Cookie header to send with requests. A cookie on the command line ends up in the
+        /// shell's history; "-" reads it from standard input instead.
+        #[arg(long = "cookie", alias = "cookies")]
+        cookie: Option<String>,
+        /// Continue from the address itself, never through a debrid account (see `get`).
+        #[arg(long)]
+        direct: bool,
+        /// The proxy for this run, instead of the app's Options → Proxy / Socks (see `resume`).
+        #[arg(long, value_parser = parse_proxy)]
+        proxy: Option<Proxy>,
+        /// The DNS that looks the names up, instead of the app's Options → Connection → DNS (see
+        /// `resume`).
+        #[arg(long, value_parser = parse_dns)]
+        dns: Option<mdm_engine::DnsChoice>,
+        /// The network adapter every connection goes through (see `resume`).
+        #[arg(long)]
+        adapter: Option<String>,
+        /// The finished file must have this hash: hex MD5 / SHA-1 / SHA-256 / SHA-512 / CRC32,
+        /// optionally named ("sha256:…"). Saved with the state for the following resume.
+        #[arg(long, value_parser = parse_checksum)]
+        checksum: Option<mdm_engine::verify::Hash>,
+        /// Keep the bytes that looked good at the places compared and fetch only the damage found
+        /// and what is missing. Needs --checksum (unless saved before): damage between those
+        /// places shows only there, and the finished file must match it.
+        #[arg(long = "unsafe")]
+        unsafe_mode: bool,
     },
 }
 
@@ -737,11 +786,43 @@ impl std::fmt::Display for Reported {
 
 impl std::error::Error for Reported {}
 
+/// One request to the running app: the channel's line, whatever it is.
+fn line_from_app(cmd: &mdm_ipc::Command) -> anyhow::Result<String> {
+    mdm_ipc::request(cmd)
+        .map_err(|e| anyhow::anyhow!("Mister Download Manager isn't running ({e})"))
+}
+
+/// `line` if it is the app's answer: the channel's own words, said when the app gave none, are
+/// failures (as the MCP server's `explain` reads them).
+fn answered(line: String) -> anyhow::Result<String> {
+    let why = match line.trim() {
+        // The app has the command and acts on it once it can (mdm_ipc's channel).
+        "timeout" => {
+            "didn't answer in time (a dialog may be open in it); it may still carry out the \
+             command"
+        }
+        "denied" => {
+            "refused the request: its channel file (ipc.json) is from another start; restart the \
+             app"
+        }
+        "gone" => "is closing; try again once it has started",
+        "busy" => "is busy with other requests, nothing was done; try again",
+        "too-large" => "didn't take the request: it is too large",
+        "" => "closed the connection without an answer",
+        _ => return Ok(line),
+    };
+    anyhow::bail!("Mister Download Manager {why}")
+}
+
+/// Ask the running app something: its answer.
+fn request(cmd: &mdm_ipc::Command) -> anyhow::Result<String> {
+    answered(line_from_app(cmd)?)
+}
+
 /// Ask the running app (automation API) and print its answer, which is JSON already; an
 /// `{"error"}` answer fails the command.
 fn ask(cmd: mdm_ipc::Command) -> anyhow::Result<()> {
-    let answer = mdm_ipc::request(&cmd)
-        .map_err(|e| anyhow::anyhow!("Mister Download Manager isn't running ({e})"))?;
+    let answer = request(&cmd)?;
     println!("{answer}");
     if serde_json::from_str::<mdm_ipc::api::ErrorAnswer>(&answer).is_ok() {
         return Err(Reported.into());
@@ -757,11 +838,10 @@ fn status_command(
     queue: Option<String>,
     limit: Option<usize>,
 ) -> anyhow::Result<()> {
-    let answer = mdm_ipc::request(&mdm_ipc::Command {
+    let answer = request(&mdm_ipc::Command {
         query: Some("list".into()),
         ..Default::default()
-    })
-    .map_err(|e| anyhow::anyhow!("Mister Download Manager isn't running ({e})"))?;
+    })?;
 
     if serde_json::from_str::<mdm_ipc::api::ErrorAnswer>(&answer).is_ok() {
         println!("{answer}");
@@ -892,11 +972,10 @@ fn pair(json: bool) -> anyhow::Result<()> {
             ..Default::default()
         });
     }
-    let answer = mdm_ipc::request(&mdm_ipc::Command {
+    let answer = request(&mdm_ipc::Command {
         pair: true,
         ..Default::default()
-    })
-    .map_err(|e| anyhow::anyhow!("Mister Download Manager isn't running ({e})"))?;
+    })?;
     match mdm_ipc::api::parse::<mdm_ipc::api::PairAnswer>(&answer).map_err(anyhow::Error::msg)? {
         Ok(a) => {
             println!("{}", a.qr);
@@ -929,19 +1008,24 @@ fn send_to(ask: mdm_ipc::SendTo) -> mdm_ipc::Command {
 /// `pair-with`: the running app pairs in the background; its devices are asked until the
 /// pairing is done (20 s at most), then printed.
 fn pair_with(address: String, code: String) -> anyhow::Result<()> {
-    let request = |cmd: &mdm_ipc::Command| {
-        mdm_ipc::request(cmd)
-            .map_err(|e| anyhow::anyhow!("Mister Download Manager isn't running ({e})"))
-    };
-    let first = request(&send_to(mdm_ipc::SendTo::Pair { address, code }))?;
-    if serde_json::from_str::<mdm_ipc::api::ErrorAnswer>(&first).is_ok() {
-        println!("{first}");
-        return Err(Reported.into());
+    let first = line_from_app(&send_to(mdm_ipc::SendTo::Pair { address, code }))?;
+    // `timeout`: the app has the command, so its devices are asked how it went.
+    if first != "timeout" {
+        let first = answered(first)?;
+        if serde_json::from_str::<mdm_ipc::api::ErrorAnswer>(&first).is_ok() {
+            println!("{first}");
+            return Err(Reported.into());
+        }
     }
     let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
     loop {
         std::thread::sleep(std::time::Duration::from_millis(250));
-        let answer = request(&send_to(mdm_ipc::SendTo::Devices))?;
+        let line = line_from_app(&send_to(mdm_ipc::SendTo::Devices))?;
+        // No time for the question: the pairing goes on, so it is asked again.
+        if matches!(line.as_str(), "busy" | "timeout") && std::time::Instant::now() <= until {
+            continue;
+        }
+        let answer = answered(line)?;
         let state: Option<mdm_ipc::api::DevicesAnswer> = serde_json::from_str(&answer).ok();
         let pairing = state.and_then(|s| s.pairing);
         if pairing.as_deref() != Some("pairing") || std::time::Instant::now() > until {
@@ -1140,6 +1224,12 @@ impl Conn {
                 ..
             }
             | Cmd::Resume {
+                proxy,
+                dns,
+                adapter,
+                ..
+            }
+            | Cmd::Repair {
                 proxy,
                 dns,
                 adapter,
@@ -2204,10 +2294,16 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
             cookie,
             checksum,
             direct,
+            repair,
             ..
         } => {
             let base_opts = Options {
                 checksum,
+                repair: match repair.as_deref() {
+                    Some("safe") => Some(mdm_engine::RepairMode::Safe),
+                    Some("unsafe") => Some(mdm_engine::RepairMode::Unsafe),
+                    _ => None,
+                },
                 ..opts(connections.unwrap_or(Options::default().max_connections))
             };
             let headers = build_headers(&headers, referer, user_agent, cookie)?;
@@ -2224,8 +2320,102 @@ async fn run(cmd: Cmd, json: bool, accounts: Option<&dyn Accounts>) -> anyhow::R
                 // Download::resume says what is wrong with it.
                 Err(_) => base_opts,
             };
+            let offer_state = state.clone();
+            let offer_opts = opts.clone();
             let dl = Download::resume(state, headers, opts)?;
-            watch(dl, json).await
+            let result = watch(dl, json).await;
+            if let Err(e) = &result
+                && matches!(
+                    e.downcast_ref::<mdm_engine::Error>(),
+                    Some(mdm_engine::Error::FileChanged)
+                )
+                && let Ok(Some(offer)) = mdm_engine::repair_offer(&offer_state, &offer_opts)
+            {
+                if json {
+                    emit(json!({
+                        "event": "repair_offer",
+                        "saved": offer.saved,
+                        "missing": offer.missing,
+                    }));
+                } else {
+                    eprintln!("Repair options:");
+                    eprintln!(
+                        "  safe: download the whole file again ({}):\n    {NAME} resume --repair safe \"{}\"",
+                        mb(offer.missing + offer.saved),
+                        offer_state.display()
+                    );
+                    eprintln!(
+                        "  unsafe: download only the damage found and what is missing; the file's checksum then proves the result:\n    {NAME} resume --repair unsafe --checksum <hash> \"{}\"",
+                        offer_state.display()
+                    );
+                }
+            }
+            result
+        }
+        Cmd::Repair {
+            state,
+            headers,
+            referer,
+            user_agent,
+            cookie,
+            checksum,
+            direct,
+            unsafe_mode,
+            ..
+        } => {
+            let base_opts = Options {
+                checksum,
+                ..opts(Options::default().max_connections)
+            };
+            let headers = build_headers(&headers, referer, user_agent, cookie)?;
+            let opts = match mdm_engine::state::ResumeState::load(&state) {
+                Ok(saved) => {
+                    let sites = conn().sites;
+                    let opts = with_site_rules(&sites, &saved.url, None, &headers, base_opts);
+                    through_account(accounts, &saved.url, direct, opts, json).await?
+                }
+                // repair_state says what is wrong with it.
+                Err(_) => base_opts,
+            };
+            let mode = if unsafe_mode {
+                mdm_engine::RepairMode::Unsafe
+            } else {
+                mdm_engine::RepairMode::Safe
+            };
+            let r = mdm_engine::repair_state(&state, headers, opts, mode).await?;
+            if json {
+                let ranges: Vec<_> = r.ranges.iter().map(|&(a, b)| json!([a, b])).collect();
+                emit(json!({
+                    "mode": if r.mode == mdm_engine::RepairMode::Safe { "safe" } else { "unsafe" },
+                    "ranges": ranges,
+                    "again": r.again,
+                    "missing": r.missing,
+                }));
+            } else if r.mode == mdm_engine::RepairMode::Safe {
+                println!(
+                    "safe repair: all {} will be downloaded again; resume with:\n  {NAME} resume \"{}\"",
+                    mdm_engine::disk::human(r.again),
+                    state.display()
+                );
+            } else if r.ranges.is_empty() {
+                println!(
+                    "no damage found at the places compared; the checksum tells when the file is finished"
+                );
+            } else {
+                let listed: Vec<_> = r.ranges.iter().map(|&(a, b)| format!("{a}-{b}")).collect();
+                println!(
+                    "unsafe repair: {} in {} range(s) will be fetched again: {}",
+                    mdm_engine::disk::human(r.again),
+                    r.ranges.len(),
+                    listed.join(", ")
+                );
+                println!(
+                    "{} left to download; the finished file is checked against its checksum; resume with:\n  {NAME} resume \"{}\"",
+                    mdm_engine::disk::human(r.missing),
+                    state.display()
+                );
+            }
+            Ok(())
         }
     }
 }
@@ -3094,6 +3284,7 @@ fn opts(connections: u32) -> Options {
         // A server's own limit on connections is learned, as in the app; without it the refused
         // ones keep asking for the whole download.
         host_limits: Some(Default::default()),
+        report_dir: mdm_ipc::resume_reports_dir(),
         ..net_opts()
     }
 }
@@ -3191,24 +3382,35 @@ fn build_headers_with(
 /// Print progress until the download ends; Ctrl+C pauses it (state is saved). `json`: one
 /// `progress` line per tick, then `done` or `paused`.
 async fn watch(dl: Download, json: bool) -> anyhow::Result<()> {
+    watch_ticks(dl, json, tokio::time::interval(Duration::from_millis(500))).await
+}
+
+async fn watch_ticks(
+    mut dl: Download,
+    json: bool,
+    mut tick: tokio::time::Interval,
+) -> anyhow::Result<()> {
     let started = Instant::now();
     // The bytes a resumed download already has are not this run's: the first sample is the
     // baseline, or they are counted as downloaded in the first half second.
     let mut last = (Instant::now(), dl.snapshot().downloaded);
     let mut speed = 0.0;
-    let mut tick = tokio::time::interval(Duration::from_millis(500));
     // The mirrors' events said so far (#1693).
     let mut said = 0u64;
-    loop {
-        tokio::select! {
-            _ = tick.tick() => {}
+    let (end, result) = loop {
+        // Only progress runs on the clock. Take one last sample when the task finishes,
+        // even if that is well before the next tick (#4041).
+        let result = tokio::select! {
+            result = dl.wait_mut() => Some(result),
+            _ = tick.tick() => None,
             _ = tokio::signal::ctrl_c() => {
                 dl.cancel();
                 if !json {
                     println!("\npausing…");
                 }
+                None
             }
-        }
+        };
         let s = dl.snapshot();
         let dt = last.0.elapsed().as_secs_f64().max(1e-3);
         let inst = s.downloaded.saturating_sub(last.1) as f64 / dt;
@@ -3261,17 +3463,13 @@ async fn watch(dl: Download, json: bool) -> anyhow::Result<()> {
             );
             std::io::stdout().flush().ok();
         }
-        if !matches!(
-            s.state,
-            State::Probing | State::Downloading | State::Completing
-        ) {
-            break;
+        if let Some(result) = result {
+            break (s, result);
         }
-    }
+    };
     if !json {
         println!();
     }
-    let end = dl.snapshot();
     let file = end.file.clone();
     // Where the bytes came from (#1693).
     if !end.mirrors.is_empty() {
@@ -3305,7 +3503,7 @@ async fn watch(dl: Download, json: bool) -> anyhow::Result<()> {
             }
         }
     }
-    match dl.wait().await {
+    match result {
         Ok(out) => {
             let secs = started.elapsed().as_secs_f64();
             // The server's own checksum didn't match (#2064): kept, and said.
@@ -3496,6 +3694,44 @@ fn torrent_source(s: &str) -> anyhow::Result<mdm_torrent::Source> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #4041: the download ends between samples. Give the next tick a minute so a slow
+    /// machine can finish the test without having to beat the real half-second interval.
+    #[tokio::test]
+    async fn a_download_finishes_without_another_progress_tick() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/small", server.local_addr().unwrap());
+        let reply = tokio::spawn(async move {
+            let (mut stream, _) = server.accept().await.unwrap();
+            let mut lines = BufReader::new(&mut stream).lines();
+            while let Some(line) = lines.next_line().await.unwrap() {
+                if line.is_empty() {
+                    break;
+                }
+            }
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc")
+                .await
+                .unwrap();
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("small");
+        let req = Request {
+            url: url.parse().unwrap(),
+            headers: HeaderMap::new(),
+            dest: Destination::File(path.clone()),
+        };
+        let mut tick = tokio::time::interval(Duration::from_secs(60));
+        tick.tick().await;
+        let dl = Download::start(req, Options::default());
+        tokio::time::timeout(Duration::from_secs(10), watch_ticks(dl, true, tick))
+            .await
+            .expect("the engine finished but the command waited for a progress tick")
+            .unwrap();
+        reply.await.unwrap();
+        assert_eq!(std::fs::read(path).unwrap(), b"abc");
+    }
 
     /// `video-get`'s options, as typed.
     fn video_get(args: &[&str]) -> Result<Cmd, clap::Error> {
@@ -4698,6 +4934,8 @@ mod tests {
             "cloudflare-https",
             "--adapter",
             "Ethernet",
+            "--repair",
+            "unsafe",
         ])
         .unwrap();
         match cli.cmd {
@@ -4705,13 +4943,32 @@ mod tests {
                 checksum: Some(checksum),
                 dns: Some(dns),
                 adapter: Some(adapter),
+                repair: Some(repair),
                 ..
             } => {
                 assert_eq!(adapter, "Ethernet");
                 assert_eq!(dns, expected_dns);
                 assert_eq!(checksum, expected_checksum);
+                assert_eq!(repair, "unsafe");
             }
-            _ => panic!("expected Cmd::Resume with checksum, dns, and adapter"),
+            _ => panic!("expected Cmd::Resume with checksum, dns, adapter and repair"),
+        }
+        let cli = Cli::try_parse_from([
+            NAME,
+            "repair",
+            "test.mdm.json",
+            "--unsafe",
+            "--checksum",
+            sha256_str,
+        ])
+        .unwrap();
+        match cli.cmd {
+            Cmd::Repair {
+                unsafe_mode: true,
+                checksum: Some(checksum),
+                ..
+            } => assert_eq!(checksum, expected_checksum),
+            _ => panic!("expected Cmd::Repair with unsafe and checksum"),
         }
     }
 

@@ -2,6 +2,7 @@
 //! (notes/ui-spec/options-dialog.md, scheduler-and-misc.md).
 
 use mdm_ipc::capture::host_matches;
+use percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
 use serde::{Deserialize, Serialize};
 
 /// View → Window system's choice (Linux, #624), as saved in the settings.
@@ -1685,20 +1686,66 @@ impl Settings {
         }
     }
 
+    /// Browsers send a proxy address without its login (#3996). Use the login from
+    /// Manual only for that very proxy. Compare parsed addresses (including the
+    /// protocol and effective port), then use the address from Options throughout.
+    fn matching_manual_proxy(&self, context: &mdm_ipc::Command) -> Option<mdm_engine::Proxy> {
+        use mdm_engine::Proxy;
+        if self.proxy_mode != 3 || self.proxy_user.is_empty() {
+            return None;
+        }
+        let browser = url::Url::parse(context.proxy.as_deref()?).ok()?;
+        let Proxy::Manual {
+            url,
+            login: Some(login),
+            ..
+        } = self.proxy()
+        else {
+            return None;
+        };
+        let manual = url::Url::parse(&url).ok()?;
+        // A SOCKS host is opaque to Url, so its DNS name may keep mixed case.
+        let bare = |u: &url::Url| {
+            u.username().is_empty()
+                && u.password().is_none()
+                && matches!(u.path(), "" | "/")
+                && u.query().is_none()
+                && u.fragment().is_none()
+        };
+        if !bare(&manual)
+            || !bare(&browser)
+            || manual.scheme() != browser.scheme()
+            || manual.port_or_known_default() != browser.port_or_known_default()
+            || !manual.host_str()?.eq_ignore_ascii_case(browser.host_str()?)
+        {
+            return None;
+        }
+        // The browser selected this route for the request, even when Options
+        // would use it for only one of HTTP and HTTPS.
+        Some(Proxy::Manual {
+            url,
+            login: Some(login),
+            http: true,
+            https: true,
+        })
+    }
+
     /// The proxy for a download that came with `context` (#42): the browser's own, when it used
     /// one for it (a VPN or proxy extension, or its settings) and "Use proxy/socks from a
-    /// browser's request" is on; else [`Self::proxy`]. A proxy the extension logs in to is
-    /// refused (`browser_proxy_refused`), never replaced by a direct connection.
+    /// browser's request" is on; else [`Self::proxy`]. A proxy only the extension can log
+    /// in to is refused (`browser_proxy_refused`), never replaced by a direct connection.
     pub fn proxy_for(&self, context: &mdm_ipc::Command) -> mdm_engine::Proxy {
         use mdm_engine::Proxy;
         if self.proxy_from_browser {
             if let Some(url) = &context.proxy {
-                return Proxy::Manual {
-                    url: url.clone(),
-                    login: None,
-                    http: true,
-                    https: true,
-                };
+                return self
+                    .matching_manual_proxy(context)
+                    .unwrap_or_else(|| Proxy::Manual {
+                        url: url.clone(),
+                        login: None,
+                        http: true,
+                        https: true,
+                    });
             }
             if let Some(script) = &context.proxy_pac {
                 return Proxy::Pac {
@@ -1720,7 +1767,8 @@ impl Settings {
         context: &mdm_ipc::Command,
     ) -> Option<String> {
         let rule_says = self.site_settings(url).proxy.is_some();
-        (self.proxy_from_browser && context.proxy_login && !rule_says).then(|| {
+        (self.proxy_from_browser && context.proxy_login && !rule_says
+            && self.matching_manual_proxy(context).is_none()).then(|| {
             // i18n: an error: the browser's VPN or proxy extension logs in to its proxy itself, and MDM can't; Options → Proxy / Socks → Network adapter is where an adapter can be chosen
             crate::i18n::t(
                 "the browser's proxy (a VPN or proxy extension) asks for a login only that extension has: use the VPN's own app, or choose its network adapter in Options → Proxy / Socks",
@@ -1782,8 +1830,9 @@ impl Settings {
     }
 
     /// The Sites Logins entry for `url`: its site/path is a prefix of the address (without the
-    /// scheme), on whole path segments; `*.` matches subdomains. Of several entries that match,
-    /// the longest (the most specific) gives the login, the first of them when they are as long.
+    /// scheme), on whole path segments; `*.` matches subdomains; without a port it is for every
+    /// port. Of several entries that match, one with the port, then the longest (the most
+    /// specific), gives the login, the first of them when they are as long.
     pub fn site_login(&self, url: &url::Url) -> Option<(String, String)> {
         let host = url.host_str()?.to_ascii_lowercase();
         let path = url.path().trim_start_matches('/');
@@ -1793,18 +1842,25 @@ impl Settings {
                 let site = site.trim();
                 let site = site.split_once("://").map_or(site, |(_, rest)| rest);
                 let (site_host, site_path) = site.split_once('/').unwrap_or((site, ""));
+                let (site_host, port) = mdm_ipc::siterules::name_and_port(site_host)?;
+                let site_host = mdm_ipc::siterules::name_in_address(site_host);
                 let site_path = site_path.trim_matches('/');
-                let matched = host_matches(&host, site_host)
+                let site_path = utf8_percent_encode(site_path, ENCODED_IN_PATH).to_string();
+                let matched = host_matches(&host, &site_host)
+                    // A name missing after `*.` is no site, though `evil.example.` ends in it.
+                    && site_host.trim() != "*."
+                    && (port.is_none() || port == mdm_ipc::siterules::port_of(url))
                     && (site_path.is_empty()
                         || path == site_path
                         || path
-                            .strip_prefix(site_path)
+                            .strip_prefix(&site_path)
                             .is_some_and(|rest| rest.starts_with('/')));
-                matched.then(|| (site_path.len(), (user.clone(), pass.clone())))
+                let rank = (port.is_some(), site_path.len());
+                matched.then(|| (rank, (user.clone(), pass.clone())))
             })
             // The first of the longest: `max_by_key` would take the last of equal ones, and the
             // list's own order decides between them, as it did before.
-            .min_by_key(|(len, _)| std::cmp::Reverse(*len))
+            .min_by_key(|(rank, _)| std::cmp::Reverse(*rank))
             .map(|(_, login)| login)
     }
 
@@ -2029,6 +2085,20 @@ pub fn share_dns(dns: mdm_engine::DnsChoice) {
 
 static OWN_ROUTE: std::sync::RwLock<mdm_engine::Route> =
     std::sync::RwLock::new(mdm_engine::Route::Any);
+
+/// What an address's path never has as typed, besides letters beyond ASCII (the URL Standard's
+/// path percent-encode set). Not `%`: a path may be typed encoded already.
+const ENCODED_IN_PATH: &AsciiSet = &CONTROLS
+    .add(b' ')
+    .add(b'"')
+    .add(b'#')
+    .add(b'<')
+    .add(b'>')
+    .add(b'?')
+    .add(b'^')
+    .add(b'`')
+    .add(b'{')
+    .add(b'}');
 
 /// Options → General → Keys: the key names as the Options, the errors and the Link grabber show
 /// them, in the order of `mdm_ipc::capture::BYPASS_KEYS` (the Key to hold list offers
@@ -3124,6 +3194,130 @@ mod tests {
         );
     }
 
+    /// A site typed as its address reads (a port, letters beyond ASCII, a space in the path)
+    /// gets its login, and nothing else does: a port that can't be read names no server.
+    #[test]
+    fn site_logins_match_ports_and_names_as_typed_and_nothing_else() {
+        let login = |site: &str, address: &str| {
+            let s = Settings {
+                site_logins: vec![(site.into(), "me".into(), "1".into())],
+                ..Settings::default()
+            };
+            s.site_login(&url::Url::parse(address).unwrap()).is_some()
+        };
+        let sent = [
+            ("192.168.1.20:5001", "https://192.168.1.20:5001/a.zip"),
+            ("nas.local:8080", "http://nas.local:8080/a.zip"),
+            ("NAS.local:8080", "http://nas.local:8080/a.zip"),
+            (
+                "http://nas.local:8080/files",
+                "http://nas.local:8080/files/a.zip",
+            ),
+            // The scheme is ignored, and without a port every port is meant.
+            ("http://nas.local:8080", "https://nas.local:8080/a.zip"),
+            ("nas.local", "http://nas.local:8080/a.zip"),
+            ("nas.local", "https://nas.local/a.zip"),
+            // The port an address leaves out.
+            ("nas.local:443", "https://nas.local/a.zip"),
+            ("nas.local:80", "http://nas.local/a.zip"),
+            ("nas.local:21", "ftp://nas.local/a.zip"),
+            ("nas.local:2121", "ftp://nas.local:2121/a.zip"),
+            ("nas.local:990", "ftps://nas.local/a.zip"),
+            ("nas.local:21", "ftpes://nas.local/a.zip"),
+            ("[::1]", "http://[::1]:8080/a.zip"),
+            ("[::1]:8080", "http://[::1]:8080/a.zip"),
+            ("*.corp.net:8443", "https://dl.corp.net:8443/a.zip"),
+            ("*.corp.net:8443", "https://corp.net:8443/a.zip"),
+            ("bücher.example", "https://bücher.example/a.zip"),
+            ("BÜCHER.example:8443", "https://bücher.example:8443/a.zip"),
+            ("xn--bcher-kva.example", "https://bücher.example/a.zip"),
+            ("*.bücher.example", "https://dl.bücher.example/a.zip"),
+            ("nas.local/My files", "http://nas.local/My files/a.zip"),
+            ("nas.local/My%20files", "http://nas.local/My files/a.zip"),
+            ("nas.local/Bücher/", "http://nas.local/Bücher/a.zip"),
+            ("nas.local/C# {1}", "http://nas.local/C%23 {1}/a.zip"),
+            ("nas.local/100%", "http://nas.local/100%/a.zip"),
+        ];
+        let not_sent = [
+            ("192.168.1.20:5001", "https://192.168.1.20:9000/a.zip"),
+            ("nas.local:8080", "http://nas.local/a.zip"),
+            ("nas.local:443", "http://nas.local/a.zip"),
+            ("nas.local:80", "https://nas.local/a.zip"),
+            ("nas.local:21", "http://nas.local/a.zip"),
+            ("nas.local:21", "ftps://nas.local/a.zip"),
+            // No port an address can have.
+            ("nas.local:99999", "http://nas.local:8080/a.zip"),
+            ("nas.local:99999", "http://nas.local/a.zip"),
+            ("nas.local:65616", "http://nas.local/a.zip"),
+            ("nas.local:abc", "http://nas.local/a.zip"),
+            ("nas.local:+80", "http://nas.local/a.zip"),
+            ("nas.local:80 80", "http://nas.local/a.zip"),
+            ("nas.local:80%30", "http://nas.local/a.zip"),
+            ("nas.local:８０", "http://nas.local/a.zip"),
+            ("nas.local:", "http://nas.local/a.zip"),
+            (":8080", "http://nas.local:8080/a.zip"),
+            ("", "http://nas.local/a.zip"),
+            ("*", "http://nas.local/a.zip"),
+            ("*.", "http://evil.example./a.zip"),
+            ("*.:8080", "http://evil.example.:8080/a.zip"),
+            ("*. /", "http://evil.example./a.zip"),
+            ("*. :8080", "http://evil.example.:8080/a.zip"),
+            // Other hosts that look like it.
+            ("nas.local:8080", "http://evil-nas.local:8080/a.zip"),
+            ("nas.local:8080", "http://nas.local.evil.example:8080/a.zip"),
+            ("nas.local:8080", "http://evil.example:8080/nas.local:8080"),
+            ("nas.local:8080", "http://evil.example/?nas.local:8080"),
+            ("nas.local:8080", "http://nas.local:8080@evil.example/a.zip"),
+            ("nas.local:8080", "http://nas.local@evil.example:8080/a.zip"),
+            ("me@nas.local:8080", "http://nas.local:8080/a.zip"),
+            ("*.corp.net:8443", "https://dl.corp.net/a.zip"),
+            ("*.corp.net:8443", "https://evilcorp.net:8443/a.zip"),
+            ("*.corp.net:8443", "https://corp.net.evil.example:8443/a"),
+            ("bücher.example", "https://bucher.example/a.zip"),
+            ("*.bücher.example", "https://evil-bücher.example/a.zip"),
+            // IPv6: the last group is no port.
+            ("[::1]:8080", "http://[::1]:9/a.zip"),
+            ("[::1]:8080", "http://[::1]/a.zip"),
+            ("[::1]:99999", "http://[::1]:8080/a.zip"),
+            ("::1:8080", "http://[::1]:8080/a.zip"),
+            // A path never means more than what was typed.
+            ("nas.local/8080", "http://nas.local:8080/a.zip"),
+            ("nas.local/My files", "http://nas.local/My/a.zip"),
+            ("nas.local/..", "http://nas.local/a.zip"),
+            ("nas.local/a/..", "http://nas.local/b.zip"),
+            ("nas.local/?x", "http://nas.local/a.zip"),
+            ("nas.local/C#", "http://nas.local/C/a.zip"),
+            ("nas.local/100%", "http://nas.local/100/a.zip"),
+            ("nas.local/a%2Fb", "http://nas.local/a/b/c.zip"),
+        ];
+        let missed: Vec<_> = sent.iter().filter(|(s, a)| !login(s, a)).collect();
+        let wrong: Vec<_> = not_sent.iter().filter(|(s, a)| login(s, a)).collect();
+        assert!(missed.is_empty(), "never sent: {missed:#?}");
+        assert!(wrong.is_empty(), "sent to another server: {wrong:#?}");
+    }
+
+    /// Of a computer's servers, the entry with the port wins on that port, whatever the paths
+    /// and the order.
+    #[test]
+    fn a_site_login_with_the_port_wins_on_that_port() {
+        let entry = |site: &str, user: &str| (site.into(), user.into(), "1".into());
+        let mut s = Settings {
+            site_logins: vec![
+                entry("nas.local/files", "any"),
+                entry("nas.local:8080", "port"),
+                entry("nas.local:8080/files/team", "path"),
+            ],
+            ..Settings::default()
+        };
+        for _ in 0..2 {
+            let user = |u: &str| s.site_login(&url::Url::parse(u).unwrap()).unwrap().0;
+            assert_eq!(user("http://nas.local:8080/files/a.zip"), "port");
+            assert_eq!(user("http://nas.local:8080/files/team/a.zip"), "path");
+            assert_eq!(user("http://nas.local:9000/files/team/a.zip"), "any");
+            s.site_logins.reverse();
+        }
+    }
+
     #[test]
     fn listed_file_types() {
         let s = Settings::default();
@@ -3322,6 +3516,90 @@ mod tests {
             serde_json::from_str(r#"{"conn_exceptions": [["ftp.slow.org", 1]]}"#).unwrap();
         assert!(old.site_rules.is_empty());
         assert_eq!(old.connections_for(&url("ftp://ftp.slow.org/a")), 1);
+    }
+
+    /// #3996: Firefox supplies the address, never the login. It may already have seen
+    /// a challenge from the proxy by the time it hands the download over.
+    #[test]
+    fn browser_proxy_keeps_the_matching_manual_login() {
+        let target = url::Url::parse("https://download.example.test/file").unwrap();
+        let mut settings = Settings {
+            proxy_mode: 3,
+            proxy_host: "PROXY.example.test".into(),
+            proxy_port: "3128".into(),
+            proxy_http: true,
+            proxy_https: true,
+            proxy_user: "ann".into(),
+            proxy_pass: "pw".into(),
+            proxy_from_browser: true,
+            ..Default::default()
+        };
+        let mut browser = mdm_ipc::Command {
+            proxy: Some("http://proxy.example.test:3128".into()),
+            ..Default::default()
+        };
+        for challenged in [false, true] {
+            browser.proxy_login = challenged;
+            assert_eq!(settings.browser_proxy_refused(&target, &browser), None);
+            assert_eq!(settings.download_proxy(&target, &browser), settings.proxy());
+        }
+        settings.proxy_port.clear();
+        browser.proxy = Some("http://proxy.example.test:80".into());
+        assert_eq!(settings.download_proxy(&target, &browser), settings.proxy());
+        settings.proxy_host = "socks5h://PROXY.example.test:1080".into();
+        browser.proxy = Some("socks5h://proxy.example.test:1080".into());
+        assert_eq!(settings.download_proxy(&target, &browser), settings.proxy());
+    }
+
+    #[test]
+    fn browser_proxy_never_borrows_an_unrelated_login() {
+        let target = url::Url::parse("https://download.example.test/file").unwrap();
+        let mut settings = Settings {
+            proxy_mode: 3,
+            proxy_host: "proxy.example.test".into(),
+            proxy_port: "3128".into(),
+            proxy_user: "ann".into(),
+            proxy_pass: "pw".into(),
+            proxy_from_browser: true,
+            ..Default::default()
+        };
+        let refused = |settings: &Settings, address: &str| {
+            let browser = mdm_ipc::Command {
+                proxy: Some(address.into()),
+                proxy_login: true,
+                ..Default::default()
+            };
+            assert!(
+                settings.browser_proxy_refused(&target, &browser).is_some(),
+                "{address}"
+            );
+            assert_eq!(
+                settings.download_proxy(&target, &browser),
+                mdm_engine::Proxy::Manual {
+                    url: address.into(),
+                    login: None,
+                    http: true,
+                    https: true,
+                }
+            );
+        };
+        for other in [
+            "http://elsewhere.test:3128",
+            "http://proxy.example.test:3129",
+            "https://proxy.example.test:3128",
+            "http://other@proxy.example.test:3128",
+            "http://proxy.example.test:3128/path",
+            "http://proxy.example.test:3128/?other",
+            "not an address",
+        ] {
+            refused(&settings, other);
+        }
+        let same = "http://proxy.example.test:3128";
+        settings.proxy_mode = 0;
+        refused(&settings, same);
+        settings.proxy_mode = 3;
+        settings.proxy_user.clear();
+        refused(&settings, same);
     }
 
     /// #1960: which proxy a download gets before its own: the first rule that names its site

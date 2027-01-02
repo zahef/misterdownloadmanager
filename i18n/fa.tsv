@@ -14088,6 +14088,10 @@ menu	Classic	کلاسیک
 #, machine
 menu	Clear all &filters	پاک کردن همه &فیلترها
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	کپی نشانی
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	کپی پیوند مگنت
 #. menu command in the main window

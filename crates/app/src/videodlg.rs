@@ -133,7 +133,10 @@ pub struct VideoDialog {
     music_dir: Option<String>,
     /// Save to was last set for a sound-only choice.
     sound: bool,
+    /// Full destination name. Only the editor omits the type shown beside it (#3956).
     name: String,
+    /// Keep exactly what was typed while the box has focus, including a partial extension.
+    name_draft: Option<String>,
     lookup: Option<Slot<(Looked, Option<Declared>)>>,
     /// A browser hover lookup reused when this dialog opens.
     shared: Option<crate::videolookup::Shared>,
@@ -408,6 +411,7 @@ impl VideoDialog {
             sound: false,
             folder,
             name: String::new(),
+            name_draft: None,
             lookup: None,
             shared: None,
             info: None,
@@ -1510,8 +1514,12 @@ impl VideoDialog {
         if let Some((v, choices)) = &self.video
             && let Some(c) = choices.get(self.chosen)
         {
-            let stem = self.given_stem.as_deref().unwrap_or(&v.title);
-            self.name = file_name_in(stem, c, self.container_of(c));
+            let container = self.container_of(c);
+            self.name = match &self.given_stem {
+                Some(stem) => format!("{stem}.{}", saved_ext(c, container)),
+                None => file_name_in(&v.title, c, container),
+            };
+            self.name_draft = None;
             if self.error.as_deref()
                 == Some(crate::i18n::t(
                     "The selected quality is no longer available. Choose another quality.",
@@ -1711,9 +1719,23 @@ impl VideoDialog {
             let info = InfoSlot::new(std::time::Instant::now());
             self.info = Some(info.clone());
             std::thread::spawn(move || {
+                // A stream MDM reads itself is listed at once, as in the browser's menu; yt-dlp's
+                // look-up goes on for the download.
+                let reading = rt.spawn({
+                    let read = crate::videolookup::own_reading(page.clone(), browser.clone());
+                    let (out, ctx) = (out.clone(), ctx.clone());
+                    async move {
+                        let v = read.await?;
+                        *out.lock().unwrap() = Some(Ok((Looked::Video(v), None)));
+                        ctx.request_repaint();
+                        Some(())
+                    }
+                });
                 let res = look_up(&exe, &page, &browser, &rt, Some(&info));
-                *out.lock().unwrap() = Some(res);
-                ctx.request_repaint();
+                if !matches!(rt.block_on(reading), Ok(Some(()))) {
+                    *out.lock().unwrap() = Some(res);
+                    ctx.request_repaint();
+                }
             });
             self.lookup = Some(slot);
             self.looked_up = self.page.trim().to_owned();
@@ -2187,8 +2209,26 @@ impl VideoDialog {
             label(ui, 328.0 + PREVIEW_ROW + SUBS_ROW, labels[5], shade);
         } else {
             let name_rc = r(o, bx, 284.0, (width(ui.ctx()) - 11.0) - bx - 6.0 - cw, 21.0);
-            // A file name's box (#2685): an Arabic name's extension after it, as the window reads.
-            let name_resp = winui::name_edit(ui, name_rc, &mut self.name, true);
+            let choice = self
+                .video
+                .as_ref()
+                .and_then(|(_, c)| c.get(self.chosen))
+                .cloned();
+            let was = choice.as_ref().map(|c| saved_ext(c, self.container_of(c)));
+            let ext = was.as_deref().unwrap_or_default();
+            // Leave the type to the box beside this one (#3956). While typing, don't strip a
+            // suffix under the cursor: the user may still be in the middle of the name.
+            let mut draft = self
+                .name_draft
+                .take()
+                .unwrap_or_else(|| name_in_box(&self.name, ext).to_owned());
+            let name_resp = winui::name_edit(ui, name_rc, &mut draft, true);
+            if name_resp.changed() {
+                self.name = name_from_box(&draft, ext);
+            }
+            if name_resp.has_focus() {
+                self.name_draft = Some(draft);
+            }
             // Checked as it is typed: a name too long is red and says why, before Download Now.
             if let Some(problem) = self.name_problem() {
                 winui::error_frame(ui.painter(), name_rc);
@@ -2196,20 +2236,15 @@ impl VideoDialog {
             }
             // The file type (#2667): File name's type follows it while it still has the one it
             // was given (a name typed with another type keeps it).
-            let choice = self
-                .video
-                .as_ref()
-                .and_then(|(_, c)| c.get(self.chosen))
-                .cloned();
             let (own, video) = choice.as_ref().map_or(("mp4".to_owned(), true), |c| {
                 (c.ext.clone(), takes_container(c))
             });
-            let was = choice.as_ref().map(|c| saved_ext(c, self.container_of(c)));
             if self.container_box(ui, type_rc, &own, video, ffmpeg.is_some())
                 && let (Some(c), Some(was)) = (&choice, was)
             {
                 let now = saved_ext(c, self.container_of(c));
                 self.name = with_type(&self.name, &was, &now);
+                self.name_draft = None;
                 self.auto_name.clear();
                 self.name_for_part();
             }
@@ -2789,7 +2824,7 @@ impl VideoDialog {
             .cloned()
             .unwrap_or_default();
         // What yt-dlp said, as it said it: the line shown is in plain words.
-        tracing::info!("video look-up failed: {}", plain_tool_error(e));
+        tracing::info!("video look-up failed: {:?}", plain_tool_error(e));
         self.runtime_failed = mdm_tools::proc::runtime_missing_failure(e);
         self.outdated_failed = !self.runtime_failed
             && mdm_tools::autoupdate::outdated(mdm_tools::autoupdate::Tool::YtDlp, e);
@@ -3982,8 +4017,39 @@ pub(crate) fn file_name(title: &str, c: &Choice) -> String {
 /// [`file_name`] for a video saved in `container` (#2667, as [`container_for`] gives it): an MKV's
 /// `.mkv`, else the choice's own type.
 pub(crate) fn file_name_in(title: &str, c: &Choice, container: Container) -> String {
+    // A sentence can end in a full stop, including just before a type supplied by the site.
+    // Keep punctuation inside the title and in names the person chose (#3956).
+    let stop = |c: char| c.is_whitespace() || matches!(c, '.' | '。' | '．' | '｡');
+    let title = without_media_extension(title.trim_end_matches(stop)).trim_end_matches(stop);
     let stem = mdm_engine::naming::sanitize(title);
     format!("{stem}.{}", saved_ext(c, container))
+}
+
+/// Hide only the selected type. A different one entered by hand stays visible.
+fn name_in_box<'a>(name: &'a str, selected: &str) -> &'a str {
+    match name.rsplit_once('.') {
+        Some((stem, ext))
+            if !stem.is_empty() && !selected.is_empty() && ext.eq_ignore_ascii_case(selected) =>
+        {
+            stem
+        }
+        _ => name,
+    }
+}
+
+/// Restore the type for the destination and the length check. A pasted media file name
+/// already has a type. A dot in a title like "Episode 1.5" belongs to the title.
+fn name_from_box(input: &str, selected: &str) -> String {
+    let name = input.trim_end();
+    if selected.is_empty()
+        || name.is_empty()
+        || name.rsplit_once('.').is_some_and(|(_, ext)| {
+            ext.eq_ignore_ascii_case(selected) || mdm_engine::naming::is_typed_extension(ext)
+        })
+    {
+        return input.to_owned();
+    }
+    format!("{name}.{selected}")
 }
 
 /// A file name given for a video (#3163) without a video or sound type at its end, which the
@@ -5723,6 +5789,74 @@ mod tests {
                 .with_lookup(add, video)
                 .is_none()
         );
+    }
+
+    /// #3956: only a generated title loses a trailing full stop. The selected type is
+    /// still present in the actual file, and the title still counts as automatic.
+    #[test]
+    fn video_titles_lose_trailing_full_stops() {
+        let mut d = looked_up(true);
+        let (sound, film) = rows(&d);
+        for end in ["。", "．", "｡", "。 . ． ", "。 .MP4", ".mp4。"] {
+            d.video.as_mut().unwrap().0.title = format!("第一。集 1.5{end}");
+            for (row, ext) in [(film, "mp4"), (sound, "m4a")] {
+                choose(&mut d, row);
+                let Some(VideoOut::One(add)) = d.added() else {
+                    panic!("expected a download")
+                };
+                assert_eq!(
+                    add.dest.file_name().unwrap().to_string_lossy(),
+                    format!("第一。集 1.5.{ext}")
+                );
+                assert!(!add.named);
+            }
+        }
+        let d = looked_up_as(false, |d| d.with_given(None, Some("Mine。.mp4")));
+        assert_eq!(d.name, "Mine。.mp4");
+    }
+
+    #[test]
+    fn video_file_name_shows_the_selected_type_only_in_its_box() {
+        assert_eq!(name_in_box("حلقة 1.5.MP4", "mp4"), "حلقة 1.5");
+        assert_eq!(name_in_box("Talk.webm", "mp4"), "Talk.webm");
+        assert_eq!(name_in_box(".mp4", "mp4"), ".mp4");
+        assert_eq!(name_in_box("Talk (15s-45s).mkv", "mkv"), "Talk (15s-45s)");
+        assert_eq!(name_from_box("Talk.MP4", "mp4"), "Talk.MP4");
+        assert_eq!(name_from_box("Talk.webm", "mp4"), "Talk.webm");
+        assert_eq!(name_from_box("Talk 1.5", "mp4"), "Talk 1.5.mp4");
+        assert_eq!(name_from_box("Mine。", "m4a"), "Mine。.m4a");
+        assert_eq!(name_from_box("", "mp4"), "");
+        assert_eq!(name_from_box("   ", "mp4").trim(), "");
+        assert_eq!(name_from_box("No choice", ""), "No choice");
+    }
+
+    /// A matching extension typed in the middle of a name must not disappear at the cursor.
+    #[test]
+    fn typing_past_a_video_extension_keeps_the_text_under_the_cursor() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let mut d = looked_up(false);
+        d.name.clear();
+        let ctx = first_frame(&mut d, rt.handle());
+        let at = pos2(220.0, 294.0);
+        for pressed in [true, false] {
+            let input = frame_input(vec![
+                egui::Event::PointerMoved(at),
+                egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::default(),
+                },
+            ]);
+            body_frame(&ctx, &mut d, rt.handle(), input);
+        }
+        for (text, expected) in [("Clip.mp4", "Clip.mp4"), (" demo", "Clip.mp4 demo.mp4")] {
+            let input = frame_input(vec![egui::Event::Text(text.into())]);
+            body_frame(&ctx, &mut d, rt.handle(), input);
+            assert_eq!(d.name, expected);
+        }
     }
 
     /// #622: a Dropbox page is titled with the file's name, extension and all; the video named

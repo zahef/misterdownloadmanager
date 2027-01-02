@@ -14149,6 +14149,10 @@ menu	Classic	Klassískt
 #, machine
 menu	Clear all &filters	Hreinsa allar &síur
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Afrita vefslóð
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Afrita segultengil
 #. menu command in the main window

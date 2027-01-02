@@ -267,7 +267,7 @@ impl Listener {
         let acceptor = TlsAcceptor::from(tls);
         let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS));
         tokio::spawn(async move {
-            // Until the server stops (its end of the channel dropped): the port is let go then.
+            // Until the server stops (its end of the channel dropped): its socket is let go then.
             loop {
                 let slot = tokio::select! {
                     _ = tx.closed() => return,

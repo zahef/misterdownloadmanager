@@ -136,6 +136,9 @@ impl Job {
         let net = crate::settings::own_net();
         let task = rt.spawn(async move {
             let fetched = match folder() {
+                Some(_) if !tidied(TIDY_LIMIT).await => {
+                    Err("an earlier update is still being cleaned up".into())
+                }
                 Some(dir) => mdm_tools::update::fetch(&assets, &name, &dir, &net, &p)
                     .await
                     .map_err(|e| e.to_string()),
@@ -181,6 +184,8 @@ const UNPACKED: &str = "new";
 /// The one earlier versions (0.5.2, 0.6.0's previews) unpacked into: it says one of them made the
 /// update.
 const OLDER_UNPACKED: &str = "unpacked";
+/// The folder in [`folder`] a Mac's update opens its disk image on.
+const MOUNT: &str = "mount";
 
 /// Put `file` (checked) in place of this `install`. Long (unpacking, copying, programs waited
 /// for): never on the window's thread ([`Job`] runs it).
@@ -269,7 +274,9 @@ fn apply(install: Install, file: &Path, cancelled: &AtomicBool) -> Result<Next, 
         }
         Install::Dmg => {
             let bundle = mdm_tools::update::app_bundle(&exe).ok_or("not in an app bundle")?;
-            let mount = folder().ok_or("no data folder")?.join("mount");
+            let mount = folder().ok_or("no data folder")?.join(MOUNT);
+            // Another image can't be opened over one a stopped update left there.
+            close_image(&mount, &detach);
             std::fs::create_dir_all(&mount).map_err(|e| e.to_string())?;
             let run = |c: &mut Command| c.status().is_ok_and(|s| s.success());
             if !run(Command::new("hdiutil")
@@ -286,7 +293,7 @@ fn apply(install: Install, file: &Path, cancelled: &AtomicBool) -> Result<Next, 
                 .arg("--noqtn")
                 .arg(mount.join(&name))
                 .arg(&staged));
-            run(Command::new("hdiutil").arg("detach").arg(&mount));
+            close_image(&mount, &detach);
             if !copied {
                 let _ = std::fs::remove_dir_all(&staged);
                 return Err("couldn't copy the new app".into());
@@ -386,6 +393,52 @@ fn replace_app(
     Ok(())
 }
 
+/// How long `hdiutil` may take to close an update's disk image, each time it is asked.
+const DETACH_LIMIT: Duration = Duration::from_secs(10);
+
+/// Close the disk image open at `mount`, the updater's own folder; `force`: even with a file of it
+/// still in use.
+fn detach(mount: &Path, force: bool) {
+    let mut cmd = Command::new("hdiutil");
+    cmd.arg("detach").arg(mount);
+    if force {
+        cmd.arg("-force");
+    }
+    crate::launch::run_within(&mut cmd, DETACH_LIMIT);
+}
+
+/// Whether a volume is open at `dir`: what is there is on another volume than the folder it is
+/// in. A link is not (its own place is the folder's), so nothing it points at is ever closed.
+fn volume_at(dir: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let here = std::fs::symlink_metadata(dir).map(|m| m.dev());
+        let around = dir.parent().map(|p| std::fs::metadata(p).map(|m| m.dev()));
+        matches!((here, around), (Ok(a), Some(Ok(b))) if a != b)
+    }
+    // Only a Mac's update opens a disk image.
+    #[cfg(not(unix))]
+    {
+        let _ = dir;
+        false
+    }
+}
+
+/// The update's disk image at `mount` closed, if one is open there. It only gave the new app, so
+/// one still in use (the copy of a stopped update goes on by itself) is closed all the same.
+fn close_image(mount: &Path, detach: &dyn Fn(&Path, bool)) {
+    for force in [false, true] {
+        if !volume_at(mount) {
+            return;
+        }
+        detach(mount, force);
+    }
+    if volume_at(mount) {
+        tracing::warn!("the update's disk image is still open: {}", mount.display());
+    }
+}
+
 /// The single-instance lock for a copy started by an update (`/updated`): the old copy may
 /// still be saving and closing, so it is waited for (up to 20 s).
 pub fn lock_after_update() -> Option<std::fs::File> {
@@ -402,7 +455,8 @@ pub fn lock_after_update() -> Option<std::fs::File> {
 }
 
 /// At start, once this is the running copy: what an update set aside (the old programs, a
-/// Mac's old app) and its downloaded files are removed. `after_update`: this start is an
+/// Mac's old app), what one stopped half-way left (a Mac's half-copied app, its disk image still
+/// open, #2735) and its downloaded files are removed. `after_update`: this start is an
 /// update's restart ([`UPDATED`]).
 pub fn tidy(after_update: bool) {
     let Ok(exe) = std::env::current_exe() else {
@@ -411,13 +465,69 @@ pub fn tidy(after_update: bool) {
     if let Some(dir) = exe.parent() {
         tidy_programs(dir, folder().as_deref(), after_update);
     }
-    if let Some(bundle) = mdm_tools::update::app_bundle(&exe) {
-        let _ = std::fs::remove_dir_all(bundle.with_extension("app.old"));
+    let bundle = mdm_tools::update::app_bundle(&exe);
+    let mount = folder().map(|d| d.join(MOUNT));
+    let open = bundle.is_some() && mount.as_deref().is_some_and(volume_at);
+    tidy_rest(open, move || {
+        if let (Some(bundle), Some(mount)) = (bundle, mount) {
+            tidy_app(&bundle, &mount, &|| close_image(&mount, &detach));
+        }
+        if let Some(dir) = folder() {
+            // A running installer (it starts the new copy before it ends) keeps its file: the
+            // next start removes it.
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    });
+}
+
+/// The clean-up at start that still goes on, on its own thread ([`tidy_rest`]).
+static TIDYING: Mutex<Option<std::thread::JoinHandle<()>>> = Mutex::new(None);
+
+/// Do `work` now, or, when it has a disk image to close (`image_open`), on a thread of its own:
+/// `hdiutil` may take seconds, and the window waits for this function.
+fn tidy_rest(image_open: bool, work: impl FnOnce() + Send + 'static) {
+    if image_open {
+        *TIDYING.lock().unwrap() = Some(std::thread::spawn(work));
+    } else {
+        work();
     }
-    if let Some(dir) = folder() {
-        // A running installer (it starts the new copy before it ends) keeps its file: the next
-        // start removes it.
-        let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Longer than closing a disk image twice ([`close_image`]).
+const TIDY_LIMIT: Duration = Duration::from_secs(30);
+
+/// Wait for the clean-up at start, at most `limit`: a new update puts its files where that one
+/// removes them. False: it still goes on.
+async fn tidied(limit: Duration) -> bool {
+    let start = Instant::now();
+    loop {
+        let going = TIDYING.lock().unwrap().as_ref().map(|t| !t.is_finished());
+        if going != Some(true) {
+            return true;
+        }
+        if start.elapsed() >= limit {
+            tracing::warn!("the clean-up of an earlier update still goes on after {limit:?}");
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// Beside the app at `bundle`, which is the one running: the old app an update set aside, and the
+/// new one an update stopped half-way was still copying. Only after an update this data folder's
+/// MDM made: `mount`, the folder it opened its disk image on, is there until the start after it.
+/// Another MDM on the same app (another account's, another data folder's) may be updating it now,
+/// and what is beside the app is that one's. `close` closes the disk image: first, as it ends a
+/// copy that still goes on.
+fn tidy_app(bundle: &Path, mount: &Path, close: &dyn Fn()) {
+    if !mount.is_dir() {
+        return;
+    }
+    let _ = std::fs::remove_dir_all(bundle.with_extension("app.old"));
+    close();
+    // Never the only app left: `replace_app` may have stopped between two renames.
+    if bundle.is_dir() {
+        let _ = std::fs::remove_dir_all(bundle.with_extension("app.new"));
     }
 }
 
@@ -840,6 +950,110 @@ mod tests {
         cancelled.store(false, Ordering::Release);
         assert_eq!(put(&cancelled).unwrap_err(), "cancelled");
         apps.is(Some("new"), None, Some("old"));
+    }
+
+    /// #2735: MDM ended while the new app was being copied. The next start closes the update's disk
+    /// image, then removes the half-copied app.
+    #[test]
+    fn a_macs_stopped_update_leaves_nothing_at_the_next_start() {
+        let apps = Apps::new();
+        let closed = std::cell::Cell::new(0);
+        let updates = tempfile::tempdir().unwrap();
+        let mount = updates.path().join(MOUNT);
+        // Another MDM's update of the same app: nothing of it is touched.
+        tidy_app(&apps.bundle, &mount, &|| panic!("closed"));
+        apps.is(Some("old"), Some("new"), None);
+        // Its own.
+        std::fs::create_dir(&mount).unwrap();
+        tidy_app(&apps.bundle, &mount, &|| {
+            assert!(apps.staged.exists(), "closed before the copy is removed");
+            closed.set(closed.get() + 1);
+        });
+        apps.is(Some("old"), None, None);
+        assert_eq!(closed.get(), 1);
+    }
+
+    /// #2735: the start doesn't wait for a disk image to close; an update started meanwhile does.
+    #[test]
+    fn the_start_waits_for_no_disk_image() {
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let done = Arc::new(AtomicBool::new(false));
+        let d = done.clone();
+        tidy_rest(true, move || {
+            wait.recv().unwrap();
+            d.store(true, Ordering::Release);
+        });
+        assert!(!done.load(Ordering::Acquire), "back before it is done");
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        let tidied = |limit| rt.block_on(tidied(limit));
+        assert!(!tidied(Duration::ZERO), "one that hangs is not waited for");
+        go.send(()).unwrap();
+        assert!(tidied(Duration::from_secs(60)));
+        assert!(done.load(Ordering::Acquire), "an update waits for it");
+        let d = done.clone();
+        tidy_rest(false, move || d.store(false, Ordering::Release));
+        assert!(!done.load(Ordering::Acquire), "nothing to close: at once");
+    }
+
+    /// Only a volume open at the updater's folder is closed: never a plain folder, nor where a
+    /// link in its place leads.
+    #[test]
+    fn a_folder_that_is_no_volume_is_never_closed() {
+        let root = tempfile::tempdir().unwrap();
+        let mount = root.path().join(MOUNT);
+        let never = |_: &Path, _: bool| panic!("closed");
+        close_image(&mount, &never);
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("/dev", &mount).unwrap();
+            close_image(&mount, &never);
+            std::fs::remove_file(&mount).unwrap();
+        }
+        std::fs::create_dir(&mount).unwrap();
+        close_image(&mount, &never);
+    }
+
+    /// #2735: a real disk image left open where an update opens it, with a file of it in use: it
+    /// is closed, and the updater's folder can be removed.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_disk_image_left_open_is_closed() {
+        let root = tempfile::tempdir().unwrap();
+        let (files, image) = (root.path().join("files"), root.path().join("new.dmg"));
+        let updates = root.path().join("updates");
+        let mount = updates.join(MOUNT);
+        std::fs::create_dir(&files).unwrap();
+        std::fs::write(files.join("app"), "new").unwrap();
+        std::fs::create_dir_all(&mount).unwrap();
+        let hdiutil = |args: &[&std::ffi::OsStr]| {
+            let out = Command::new("hdiutil").args(args).output().unwrap();
+            assert!(out.status.success(), "{args:?}: {out:?}");
+        };
+        // An image made from a folder without opening it.
+        hdiutil(&[
+            "makehybrid".as_ref(),
+            "-hfs".as_ref(),
+            "-o".as_ref(),
+            image.as_ref(),
+            files.as_ref(),
+        ]);
+        hdiutil(&[
+            "attach".as_ref(),
+            "-nobrowse".as_ref(),
+            "-readonly".as_ref(),
+            "-mountpoint".as_ref(),
+            mount.as_ref(),
+            image.as_ref(),
+        ]);
+        assert!(volume_at(&mount));
+        let in_use = std::fs::File::open(mount.join("app")).unwrap();
+        close_image(&mount, &detach);
+        drop(in_use);
+        assert!(!volume_at(&mount), "still open");
+        std::fs::remove_dir_all(&updates).unwrap();
     }
 
     /// #3651: with only `.app.old` left by an earlier update, a try that fails too keeps it, and

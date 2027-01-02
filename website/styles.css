@@ -517,7 +517,7 @@ main > .sec:last-child { padding-bottom: var(--gap-section); }
 .services-ext .services-note { flex: 1 1 40ch; margin-top: 0; }
 /* Add to Firefox (build.amo_button): a line button with Firefox's logo, on the board or a sheet. */
 .store-btn img { width: 22px; height: 22px; flex: none; }
-.wb-amo { display: inline-flex; align-items: center; gap: 5px; font-weight: 650; color: var(--link); }
+.wb-amo { display: inline-flex; align-items: center; gap: 5px; font-weight: 650; color: var(--link); margin-inline-end: 10px; }
 
 /* ---- Carriers ---------------------------------------------------------------------------------- */
 

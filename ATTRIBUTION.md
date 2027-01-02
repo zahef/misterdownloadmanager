@@ -101,6 +101,10 @@ Embark Studios and its contributors (MIT OR Apache-2.0), kept in `third_party/mi
 its licence files and one change of MDM's in `src/ipc/server.rs` (marked "MDM:"): it waits for
 the app's messages instead of waking every 10 ms to look.
 
+What catches a crash is [crash-handler](https://crates.io/crates/crash-handler) 0.8.1, by the same
+authors (MIT OR Apache-2.0), kept in `third_party/crash-handler/` with its licence files and one
+change of MDM's in `src/unix/pthread_interpose.rs` (marked "MDM:"), for 32-bit Android.
+
 ## The Android app (android/)
 
 What the APK carries besides MDM's own code, each fetched by the build from its source (see

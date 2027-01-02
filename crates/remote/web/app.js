@@ -42,6 +42,17 @@ function speed(n) {
   return unit('{n} MB/sec', num(n / 1048576, 1));
 }
 
+// Use the desktop's seconds and minutes and the phone's compact hours.
+function timeLeft(seconds) {
+  const s = Math.round(seconds);
+  const m = num(Math.floor(s / 60) % 60, 0);
+  let time;
+  if (s < 60) time = F('{s} s', { s: num(s, 0) });
+  else if (s < 3600) time = F('{m} min {s} sec', { m, s: num(s % 60, 0) });
+  else time = F('{h} h {m} min', { h: num(Math.floor(s / 3600), 0), m });
+  return F('about {time} left', { time });
+}
+
 async function loadTexts() {
   const langs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en']).join(',');
   try {
@@ -242,7 +253,12 @@ function fillRow(li, x) {
   if (x.status === 'Complete') detail = size(x.size != null ? x.size : x.downloaded);
   else if (x.size) detail = num(pct, 1) + '% · ' + F('{done} of {size}', { done: size(x.downloaded), size: size(x.size) });
   else detail = size(x.downloaded);
-  if (x.status === 'Downloading' && x.speed) detail += ' · ' + speed(x.speed);
+  if (x.status === 'Downloading' && x.speed > 0) {
+    detail += ' · ' + speed(x.speed);
+    // The list always gives bytes per second, even when speed() displays bits.
+    const seconds = (x.size - x.downloaded) / x.speed;
+    if (x.size && seconds >= 1 && Number.isFinite(seconds)) detail += ' · ' + timeLeft(seconds);
+  }
   li.querySelector('.detail').textContent = detail;
   const toggleBtn = li.querySelector('.toggle');
   toggleBtn.hidden = x.status === 'Complete';

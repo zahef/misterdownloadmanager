@@ -234,6 +234,33 @@ fn a_file_is_handed_over_whole_and_checked() {
     assert!(names.iter().all(|n| !n.ends_with(".mdmpart")), "{names:?}");
 }
 
+/// The received file's mark names where the sender got it, over FTP with TLS too.
+#[test]
+fn a_file_from_an_ftpes_address_is_marked_with_it() {
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let desk = mdm(&rt, "Desk", Edition::Full);
+    let phone = mdm(&rt, "Phone", Edition::Full);
+    let peer = pair(&desk, &phone);
+    let src = desk.dir.path().join("a.iso");
+    std::fs::write(&src, b"disc").unwrap();
+    let origin = "ftpes://files.example/a.iso";
+    let job = desk
+        .remote
+        .send(
+            &peer.id,
+            What::File {
+                path: src,
+                name: "a.iso".into(),
+                origin: Some(origin.into()),
+            },
+        )
+        .unwrap();
+    assert_eq!(wait(&job.result), Ok(Some(7)));
+    let marks = phone.marks.lock().unwrap();
+    assert_eq!(marks.len(), 1);
+    assert_eq!(marks[0].1.as_deref(), Some(origin));
+}
+
 #[test]
 fn the_play_edition_never_takes_a_youtube_address() {
     let rt = tokio::runtime::Runtime::new().unwrap();

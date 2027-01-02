@@ -21,7 +21,7 @@ How security problems are reported and handled: [Security](/security.html).
 
 ## Get it from the right place {#where}
 
-Download MDM only from [misterdownloadmanager.com](/download.html) or the project's [GitHub Releases]({{REPO}}/releases). The Chrome Web Store and Firefox Add-ons have only the browser extension. Community packages, such as the AUR's, are made by volunteers, not by us: [see which ones](/press.html#available-on). Copies on other download sites, cloud drives or in chat groups aren't ours, and a "cracked" or "pro" MDM is never ours: MDM is free, there is nothing to unlock.
+Download MDM only from [misterdownloadmanager.com](/download.html) or the project's [GitHub Releases]({{REPO}}/releases). The Chrome Web Store, Microsoft Edge Add-ons and Firefox Add-ons have only the browser extension. Community packages, such as the AUR's, are made by volunteers, not by us: [see which ones](/press.html#available-on). Copies on other download sites, cloud drives or in chat groups aren't ours, and a "cracked" or "pro" MDM is never ours: MDM is free, there is nothing to unlock.
 
 ## Check that your copy is ours {#check}
 

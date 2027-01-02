@@ -4,6 +4,7 @@
 //! module here.
 
 pub mod archive;
+mod filekeeper;
 pub mod gdrive;
 mod gofile;
 pub(crate) mod itch;
@@ -89,6 +90,12 @@ pub(crate) enum PageSays {
     /// is sent back (LuluStream's). Its answer is read as a page; the form again is posted again,
     /// a few times at most (`download::MAX_FORM_POSTS`).
     Form { action: Url, body: String },
+    /// Post this form to `action` after waiting `wait` (e.g. FileKeeper's server-side countdown).
+    TimedForm {
+        action: Url,
+        body: String,
+        wait: std::time::Duration,
+    },
     /// The site refuses (its error page).
     Refused(Refusal),
     /// Nothing the site's rules know: the generic reading (meta refresh, the page itself) goes on.
@@ -98,7 +105,7 @@ pub(crate) enum PageSays {
 /// The file's name a site's link carries in its address where its last part doesn't name it
 /// (MediaFire's `/file/<key>/<name>/file`), for `naming::address_name`.
 pub(crate) fn name_in_address(url: &Url) -> Option<String> {
-    mediafire::name_in_address(url)
+    mediafire::name_in_address(url).or_else(|| filekeeper::name_in_address(url))
 }
 
 /// A site's API that tells a link's file name and size without its web page (MediaFire's):
@@ -130,13 +137,15 @@ pub(crate) fn rewrite(url: &Url) -> Option<Url> {
 /// (`PageSays::Form`, `download::MAX_FORM_POSTS`). None: the page is just a web page
 /// (`Error::GotWebPage`).
 pub(crate) fn form_refused(at: &Url) -> Option<Refusal> {
-    lulustream::form_refused(at)
+    lulustream::form_refused(at).or_else(|| filekeeper::form_refused(at))
 }
 
 /// What the web page `page` (its first `PAGE_PEEK` bytes), answered 200 at `at`, says.
 pub(crate) fn read_page(at: &Url, page: &[u8]) -> PageSays {
     if gdrive::is_drive_host(at) {
         gdrive::read_page(at, &String::from_utf8_lossy(page))
+    } else if filekeeper::is_site(at) {
+        filekeeper::read_page(at, &String::from_utf8_lossy(page))
     } else if mediafire::is_site(at) {
         mediafire::read_page(at, &String::from_utf8_lossy(page))
     } else if rapidgator::is_site(at) {
@@ -155,6 +164,7 @@ pub(crate) fn read_page(at: &Url, page: &[u8]) -> PageSays {
 /// the download's origin (`download::Ctx::refresh_target`). None: `url` itself is all there is.
 pub(crate) fn origin(url: &Url, pages: &[Url]) -> Option<Url> {
     mediafire::origin(url)
+        .or_else(|| filekeeper::origin(url, pages))
         .or_else(|| rapidgator::origin(url, pages))
         .or_else(|| lulustream::origin(url, pages))
         .or_else(|| itch::origin(url, pages))
@@ -182,7 +192,7 @@ pub(crate) fn same_file_link_where(
 /// a dead link's answer from it is the link expired (`Error::LinkExpired`), even when no page is
 /// known to ask for a fresh one.
 pub(crate) fn expiring(url: &Url) -> bool {
-    rapidgator::expiring(url) || itch::expiring(url)
+    rapidgator::expiring(url) || itch::expiring(url) || filekeeper::expiring(url)
 }
 
 /// `url`, a page a download was started from, without the key in it that is its owner's alone (a
@@ -205,6 +215,7 @@ pub(crate) fn same_party(a: &Url, b: &Url) -> bool {
         || archive::same_party(a, b)
         || rapidgator::same_party(a, b)
         || lulustream::same_party(a, b)
+        || filekeeper::same_party(a, b)
 }
 
 /// The User-Agent a site's hosts want instead of MDM's default (Drive: a browser's, see
@@ -226,6 +237,7 @@ pub(crate) fn expects_file(at: &Url) -> bool {
         || mediafire::expects_file(at)
         || rapidgator::expects_file(at)
         || lulustream::expects_file(at)
+        || filekeeper::expects_file(at)
 }
 
 #[cfg(test)]

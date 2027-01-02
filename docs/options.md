@@ -113,7 +113,7 @@ User names and passwords for sites, cookies for video sites, your yt-dlp config 
 
 ## Accounts
 
-Debrid service accounts: Real-Debrid, AllDebrid, Premiumize, TorBox and Mega-Debrid. **[Every setting on the Accounts page →](options-accounts.md)**
+Debrid service accounts: Real-Debrid, AllDebrid, Premiumize, TorBox, Debrid-Link and Mega-Debrid. **[Every setting on the Accounts page →](options-accounts.md)**
 
 - [Add a Real-Debrid, AllDebrid or other debrid account](options-accounts.md#add-account)
 - [The accounts list](options-accounts.md#accounts-list)

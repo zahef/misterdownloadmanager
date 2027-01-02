@@ -306,7 +306,7 @@ jobs:
   # job with a throwaway key made in this job, never the release key, and nothing of it is kept.
   # A run whose smoke test failed isn't signed: sign-release.mjs takes only a successful run.
   smoke:
-    name: Emulator smoke test (release, x86_64)
+    name: Emulator smoke test (release, x86_64 and a 32-bit start)
     needs: [package, labserver]
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -393,6 +393,21 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash tools/android/smoke.sh --release "$RUNNER_TEMP/smoke-apks/full.apk" "$RUNNER_TEMP/smoke-apks/play.apk" "$RUNNER_TEMP/smoke"
+
+      # And as a 32-bit phone runs it: the APK's armeabi-v7a libraries, on Android 11, whose x86_64
+      # image runs 32-bit ARM code (Android 14's doesn't).
+      - name: 32-bit start
+        timeout-minutes: 20
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          avd-name: start32
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash tools/android/start-32bit.sh "$RUNNER_TEMP/smoke-apks/full.apk" "$RUNNER_TEMP/smoke"
 
       - name: Lab server's log
         if: always()

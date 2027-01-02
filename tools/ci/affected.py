@@ -61,6 +61,7 @@ ROOT_FULL = [
 #   windows / macos - that system's leg (pull requests; full runs have every leg)
 #   android, fuzz, extension, translations - those jobs
 #   phone-shots - the phone's screens (android.yml's shots job), when android runs too
+#   phone - the phone app's own code: its second emulator and its release build, when android runs
 #   codeql - every CodeQL language
 # A new file a crate reads (include_str!, include_bytes!, build.rs, a test reading a file) must be
 # matched here or lie inside the crate: tools/ci/tests checks every such read.
@@ -76,11 +77,18 @@ class Rule:
 RULES = [
     # The app itself: Windows is its main system, so any change to it runs there.
     Rule("crates/app/**", flags=("windows",), why="the app runs on Windows first"),
-    # The phone's screens are drawn by mdm-app and mdm-android (Windows-only code aside).
-    Rule("crates/app/**", flags=("phone-shots",), why="the phone's screens are the app's",
-         unless=("**/win32.rs", "**/*.md")),
-    Rule("crates/android/**", flags=("phone-shots",), why="the phone's screens are the app's",
+    # The phone's screens: drawn by the app's phone files, with the theme, the icons and the fonts
+    # they share with the desktop. A change elsewhere in the app (a desktop window, a queue) still
+    # builds both APKs and runs them in an emulator; its phone pictures (50 minutes of two
+    # machines) are taken on main, whose runs take everything.
+    *(Rule(p, flags=("phone-shots", "phone"), why="the phone's own screens") for p in (
+        "crates/app/src/phone*.rs", "crates/app/src/*phone.rs", "crates/app/src/android.rs",
+        "crates/app/src/android/**")),
+    Rule("crates/android/**", flags=("phone-shots", "phone"), why="the phone app's own crate",
          unless=("**/*.md",)),
+    *(Rule(p, flags=("phone-shots",), why="what the phone's screens are drawn with") for p in (
+        "crates/app/src/theme*.rs", "crates/app/src/icons.rs", "crates/app/src/scale.rs",
+        "crates/app/src/direction.rs", "crates/app/src/langpick.rs", "crates/app/assets/**")),
     # Windows- and unix-only files, wherever they are.
     Rule("**/win32.rs", flags=("windows",), why="Windows-only code"),
     Rule("**/unix.rs", flags=("macos",), why="unix-only code (Linux and macOS)"),
@@ -95,6 +103,9 @@ RULES = [
     # monitor's server, with code for each system.
     Rule("third_party/minidumper/**", crates=("mdm-crash",), flags=("windows", "macos"),
          why="minidumper, patched in: the crash monitor's server"),
+    # crash-handler, patched in the same way: what catches a crash, with code for each system.
+    Rule("third_party/crash-handler/**", crates=("mdm-crash",), flags=("windows", "macos", "android"),
+         why="crash-handler, patched in: what catches a crash"),
     Rule("crates/app/assets/icons/app/mdm-256.png", crates=("mdm-remote",), why="mdm-remote serves it"),
     Rule("crates/app/assets/icons/app/mdm.ico", crates=("mdm-cli", "mdm-mcp", "mdm-nmhost"),
          why="the helper programs' build scripts embed it"),
@@ -140,10 +151,10 @@ RULES = [
     # Android: the Gradle project and its tools.
     # phonebrowser.rs' tests check every text the browser's Kotlin side shows is translated.
     Rule("android/app/src/main/java/com/misterdownloadmanager/android/*.kt", crates=("mdm-app",),
-         flags=("android", "phone-shots"), why="phonebrowser.rs' tests read the browser's texts"),
-    Rule("android/**", flags=("android", "phone-shots"), why="the Android project",
+         flags=("android", "phone-shots", "phone"), why="phonebrowser.rs' tests read the browser's texts"),
+    Rule("android/**", flags=("android", "phone-shots", "phone"), why="the Android project",
          unless=("**/*.md",)),
-    Rule("tools/android/**", flags=("android",), why="the Android build tools"),
+    Rule("tools/android/**", flags=("android", "phone"), why="the Android build tools"),
     Rule("tools/android/device.sh", flags=("phone-shots",), why="tools/shots/android.sh runs on it"),
     Rule("tools/shots/android.sh", flags=("android", "phone-shots"), why="the phone's screenshots"),
     # MDM's own ffmpeg: its recipe builds the APK's (android/app/build.gradle.kts, slimFfmpeg);
@@ -562,6 +573,7 @@ class Decision:
             "matrix": json.dumps(self.legs(), separators=(",", ":")),
             "android": b(self.on("android")),
             "phone_shots": b(self.on("android") and self.on("phone-shots")),
+            "phone": b(self.on("android") and self.on("phone")),
             "store": b(self.store()),
             "fuzz": b(self.on("fuzz")),
             "extension": b(self.on("extension")),
@@ -773,7 +785,7 @@ def summary(d: Decision) -> str:
                      + ", ".join(leg.get("name", leg["os"]) for leg in d.legs()))
     else:
         lines.append("- Rust: nothing to build")
-    for flag in ("android", "phone_shots", "store", "fuzz", "extension", "translations"):
+    for flag in ("android", "phone_shots", "phone", "store", "fuzz", "extension", "translations"):
         lines.append(f"- {flag}: {'yes' if o[flag] == 'true' else 'no'}")
     langs = d.codeql_languages()
     lines.append(f"- CodeQL: {', '.join(langs) if langs else 'no'}")

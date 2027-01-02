@@ -6,6 +6,7 @@
 # command line's own download (`--cli get`) checked the same way, pictures of the main window and
 # the progress window, MDM's log, and MDM quit with /exit, timed: once with only the main window,
 # once with a dialog open and the main window minimized (#1651).
+# Then the windows themselves (windows.sh): menus, dialogs and drawn title bars.
 #
 # Then Quick Look (quicklook.sh): Space on a finished download opens the system's panel.
 #
@@ -128,6 +129,9 @@ fi
 
 # ---- Quick Look, in a copy of MDM with a list of its own.
 . "$(dirname "$0")/quicklook.sh"
+
+# ---- Menus, dialogs and title bars, in a copy of MDM with a list of its own.
+. "$(dirname "$0")/windows.sh"
 
 lab_stop
 cp -R "$DATA/logs" "$OUT/logs" 2>/dev/null

@@ -9,14 +9,30 @@
 //!   It is asked again as the shell is (`watch`), and the icon drawn again when the scale changes
 //!   or Explorer starts again.
 //! - macOS: 44 px, the menu bar's 22 points (tray-icon's icon height) at 2× (Retina); a 1×
-//!   screen halves it.
+//!   screen halves it. The template `mdm-menu-48.png` is made by hand from `mdm-symbolic.svg`.
+//!   `tools/icon/build_icon.py` generates only the full-colour sizes.
 //! - Linux: 32 px. StatusNotifierItem hosts scale the one picture they are given to their size
 //!   (GNOME's AppIndicator extension 16 px a scale, KDE 22): the small design, at most a third
 //!   down at 1×.
 
+#[cfg(not(target_os = "macos"))]
 pub use crate::logo::at;
-#[cfg(test)]
+#[cfg(any(test, target_os = "macos"))]
 use crate::logo::source;
+
+/// The menu bar icon at `px` px: its 44 px one from the monochrome template with the moustache
+/// cut out, which the logo in MDM's windows never uses.
+#[cfg(target_os = "macos")]
+pub fn at(px: u32) -> Result<crate::logo::Picture, String> {
+    match source(px) {
+        48 => crate::logo::scaled(
+            include_bytes!("../../assets/icons/app/mdm-menu-48.png"),
+            48,
+            px,
+        ),
+        _ => crate::logo::at(px),
+    }
+}
 
 /// The small icon size at `dpi`, as Windows works it out (`GetSystemMetricsForDpi(SM_CXSMICON)`:
 /// 16 px at 96 DPI, rounded): what Windows' own answer is checked against, and stands for when
@@ -109,6 +125,23 @@ mod tests {
                 "{dpi} DPI"
             );
         }
+    }
+
+    /// Check that the resized menu bar template keeps its padding, hat and moustache cutout.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn menu_bar_template_has_padding_and_a_moustache_cutout() {
+        let icon = at(fitting()).unwrap();
+        // The 14 pt glyph sits in a 22 pt image with 4 pt of clear space above and below.
+        let rows = icon.rgba.chunks_exact(icon.size as usize * 4);
+        let mut visible = rows.map(|row| row.as_chunks::<4>().0.iter().any(|p| p[3] >= 128));
+        assert_eq!(visible.clone().position(|v| v), Some(8));
+        assert_eq!(visible.rposition(|v| v), Some(35));
+
+        // Sample the hat and the moustache cutout along the centre of the 44 px template.
+        let alpha = |y: usize| icon.rgba[(y * 44 + 22) * 4 + 3];
+        assert!(alpha(12) > 240);
+        assert!(alpha(26) < 80);
     }
 
     /// The system's own size, a small one: on Windows what the taskbar draws (up to 64 px, 400 %).

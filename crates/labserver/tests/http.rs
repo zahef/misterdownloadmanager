@@ -812,6 +812,9 @@ async fn hls_and_dash() {
         2
     );
     assert!(mpd.contains("<Representation id=\"720p\""));
+    let (h, as_sound) = text(&s, "/dash/sound.mpd").await;
+    assert_eq!(h["content-type"], "audio/vnd.3gpp.mpd");
+    assert_eq!(as_sound, text(&s, "/dash/manifest.mpd").await.1);
     let r = reqwest::get(s.url("/dash/720p/init.mp4")).await.unwrap();
     assert_eq!(r.headers()["content-type"], "video/mp4");
     assert_eq!(&r.bytes().await.unwrap()[4..8], b"ftyp");
@@ -967,6 +970,7 @@ async fn help_lists_the_routes() {
         "once=1",
         "POST /form",
         "/formpage",
+        "/parts",
         "/cookie?set=",
         "csp=strict",
         "muted_loop",

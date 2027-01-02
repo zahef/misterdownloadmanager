@@ -12,12 +12,13 @@
 //!
 //! The folder builds (`yt-dlp_win.zip`, `yt-dlp_macos.zip`) unpack nothing when they run: MDM
 //! unpacks one once, after checking the archive against yt-dlp's signed checksum list, into its
-//! own tools folder. On macOS the mark is taken off those files and no others: never the app,
-//! never a download (they are marked on purpose: `mark_downloaded`), never a program the person
-//! chose; on Windows the program is marked as downloaded, as the one-file build was. Linux keeps
-//! the single program for now (its start there wasn't measured for #1053, and a system's own
-//! yt-dlp, unpacked by its package manager, is used there when MDM has none) and doesn't compile
-//! the install (`#[cfg]` below); the unpacking is portable and tested everywhere.
+//! own tools folder. On macOS the mark is taken off those files and no others (`clear_mark`, for
+//! ffmpeg and Node.js too, #3710): never the app, never a download (they are marked on purpose:
+//! `mark_downloaded`), never a program the person chose; on Windows the program is marked as
+//! downloaded, as the one-file build was. Linux keeps the single program for now (its start
+//! there wasn't measured for #1053, and a system's own yt-dlp, unpacked by its package manager,
+//! is used there when MDM has none) and doesn't compile the install (`#[cfg]` below); the
+//! unpacking is portable and tested everywhere.
 
 use std::path::{Component, Path};
 
@@ -94,7 +95,7 @@ pub(crate) fn place_folder(
             }
         })
         .and_then(|()| {
-            clear_mark(&unpacking);
+            clear_mark(&[&unpacking]);
             crate::mark_downloaded(&unpacking.join(PROGRAM), from);
             // The same version again: beside the one-file build it replaces (`one_file_build`),
             // which may be running a look-up now (Windows can't remove a running program); it
@@ -177,15 +178,16 @@ fn link_stays_inside(name: &Path, target: &Path) -> bool {
     true
 }
 
-/// macOS: take the mark off the verified files just unpacked in `folder` (recursively, links not
-/// followed). The program is the system's own, not found through `PATH`. Whatever it says, the
-/// install goes on: a file without the mark is fine, and a mark left behind makes the run fail
-/// with its own message.
+/// macOS: take the mark off the verified files just unpacked, `paths`: files, or folders with all
+/// they hold (links not followed). Only what came out of an archive whose checksum matched is
+/// ever named here, never a file that was already beside it. The program is the system's own, not
+/// found through `PATH`. Whatever it says, the install goes on: a file without the mark is fine,
+/// and a mark left behind makes the run fail with its own message.
 #[cfg(target_os = "macos")]
-fn clear_mark(folder: &Path) {
+pub(crate) fn clear_mark(paths: &[impl AsRef<Path>]) {
     let _ = std::process::Command::new("/usr/bin/xattr")
         .args(["-drs", "com.apple.quarantine"])
-        .arg(folder)
+        .args(paths.iter().map(AsRef::as_ref))
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status();
@@ -193,7 +195,35 @@ fn clear_mark(folder: &Path) {
 
 /// Elsewhere no such mark exists on these files.
 #[cfg(not(target_os = "macos"))]
-fn clear_mark(_folder: &Path) {}
+pub(crate) fn clear_mark(_paths: &[impl AsRef<Path>]) {}
+
+/// The mark macOS keeps on a downloaded file, for the tests of what takes it off.
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) mod mark {
+    use std::path::Path;
+    use std::process::Command;
+
+    /// Put the mark on `p`.
+    pub(crate) fn put(p: &Path) {
+        let status = Command::new("/usr/bin/xattr")
+            .args(["-w", "com.apple.quarantine", "0083;00000000;Test;"])
+            .arg(p)
+            .status()
+            .unwrap();
+        assert!(status.success() && is_on(p), "{}", p.display());
+    }
+
+    /// Whether `p` has the mark.
+    pub(crate) fn is_on(p: &Path) -> bool {
+        Command::new("/usr/bin/xattr")
+            .args(["-p", "com.apple.quarantine"])
+            .arg(p)
+            .output()
+            .unwrap()
+            .status
+            .success()
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -375,25 +405,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn the_mark_comes_off_what_was_unpacked_and_nothing_else() {
-        use std::process::Command;
         let dir = tempfile::tempdir().unwrap();
-        let mark = |p: &Path| {
-            let status = Command::new("/usr/bin/xattr")
-                .args(["-w", "com.apple.quarantine", "0083;00000000;Test;"])
-                .arg(p)
-                .status()
-                .unwrap();
-            assert!(status.success());
-        };
-        let marked = |p: &Path| {
-            Command::new("/usr/bin/xattr")
-                .args(["-p", "com.apple.quarantine"])
-                .arg(p)
-                .output()
-                .unwrap()
-                .status
-                .success()
-        };
         // What a marked app leaves on what it creates, and a file that must keep its mark.
         let folder = dir.path().join("unpacked");
         std::fs::create_dir_all(folder.join("_internal")).unwrap();
@@ -403,12 +415,11 @@ mod tests {
         let elsewhere = dir.path().join("a download");
         std::fs::write(&elsewhere, b"d").unwrap();
         for p in [&program, &lib, &elsewhere] {
-            mark(p);
-            assert!(marked(p));
+            mark::put(p);
         }
-        clear_mark(&folder);
-        assert!(!marked(&program));
-        assert!(!marked(&lib));
-        assert!(marked(&elsewhere), "only the helper's own folder");
+        clear_mark(&[&folder]);
+        assert!(!mark::is_on(&program));
+        assert!(!mark::is_on(&lib));
+        assert!(mark::is_on(&elsewhere), "only the helper's own folder");
     }
 }

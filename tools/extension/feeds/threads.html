@@ -1,0 +1,107 @@
+<!doctype html>
+<!-- Threads' feed and profile timeline, reduced to what names a post (our own sample: no real
+     account, post or text). A post sits 21 levels above its <video> inside
+     data-pressable-container="true", with its timestamp link at level 20; a self-reply thread group
+     above it holds several posts. data-expect: what the button must send for each video ("none"). -->
+<html><head><meta charset="utf-8"><meta name="mdm-page" content="https://www.threads.com/"><title>Threads</title><link rel="stylesheet" href="feeds.css"></head>
+<body>
+<main role="main">
+  <div data-pagelet="threads_profile_posts_timeline_0">
+    <!-- 1. Single post nested 21 levels deep (past nearest()'s default 16-level walk). -->
+    <div data-virtualized="false">
+      <div>
+        <div data-pressable-container="true">
+          <div>
+            <a href="/@sample.user.a">sample.user.a</a>
+            <a href="/@sample.user.a/post/DSampleCode1"><time datetime="2026-12-26T08:45:32.000Z">1d</time></a>
+            <div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div>
+              <video data-expect="{origin}/@sample.user.a/post/DSampleCode1"></video>
+            </div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Self-reply thread group: sibling posts share a wrapper, each in its own pressable container; /media link is normalized. -->
+    <div data-virtualized="false">
+      <div>
+        <div data-pressable-container="true">
+          <div>
+            <a href="/@sample.user.b">sample.user.b</a>
+            <a href="/@sample.user.b/post/DSampleCode2"><time datetime="2026-12-26T08:50:00.000Z">1d</time></a>
+            <a href="/@sample.user.b/post/DSampleCode2/media">
+              <div><video data-expect="{origin}/@sample.user.b/post/DSampleCode2"></video></div>
+            </a>
+          </div>
+        </div>
+        <div data-pressable-container="true">
+          <div>
+            <a href="/@sample.user.b">sample.user.b</a>
+            <a href="/@sample.user.b/post/DSampleReply2"><time datetime="2026-12-26T08:53:44.000Z">1d</time></a>
+            <p>A follow-up reply in the same thread.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Quoted post carrying a video: inner quoted post's link decides, not the outer post's. -->
+    <div data-virtualized="false">
+      <div data-pressable-container="true">
+        <div>
+          <a href="/@sample.user.c">sample.user.c</a>
+          <a href="/@sample.user.c/post/DSampleCode3"><time datetime="2026-12-26T09:00:00.000Z">12h</time></a>
+          <div data-pressable-container="true">
+            <div>
+              <a href="/@sample.quoted">sample.quoted</a>
+              <a href="/@sample.quoted/post/DSampleQuote3"><time datetime="2026-12-25T09:00:00.000Z">2d</time></a>
+              <div><video data-expect="{origin}/@sample.quoted/post/DSampleQuote3"></video></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. Short /t/<code> post link. -->
+    <div data-virtualized="false">
+      <div data-pressable-container="true">
+        <div>
+          <a href="/@sample.user.d">sample.user.d</a>
+          <a href="/t/DSampleShort4/"><time datetime="2026-12-26T10:00:00.000Z">3h</time></a>
+          <div><video data-expect="{origin}/t/DSampleShort4"></video></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3b. A post with its own video that quotes a text post, both in one wrapper: the outer post
+         names the video, not the quote beside it. -->
+    <div data-virtualized="false">
+      <div data-pressable-container="true">
+        <div>
+          <a href="/@sample.user.e">sample.user.e</a>
+          <a href="/@sample.user.e/post/DSampleCode6"><time datetime="2026-12-26T11:00:00.000Z">2h</time></a>
+          <div>
+            <div><video data-expect="{origin}/@sample.user.e/post/DSampleCode6"></video></div>
+            <div data-pressable-container="true">
+              <div>
+                <a href="/@sample.quoted">sample.quoted</a>
+                <a href="/@sample.quoted/post/DSampleQuote6"><time datetime="2026-12-25T11:00:00.000Z">2d</time></a>
+                <p>A quoted post without a video.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5. Sponsored / unnamed post: no post link, so nothing is sent (never the feed). -->
+    <div data-virtualized="false">
+      <div data-pressable-container="true">
+        <div>
+          <a href="/@sample.advertiser">sample.advertiser</a> Sponsored
+          <div><video data-expect="none"></video></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+</body></html>

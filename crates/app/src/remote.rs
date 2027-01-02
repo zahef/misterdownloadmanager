@@ -182,7 +182,7 @@ const PAGE: &[&str] = &[
     crate::i18n::mark("Error"),
 ];
 
-/// Texts the page shows that the app has already (the built-in categories' and queues' names).
+/// Texts the app already has for categories, queues and the estimated time left.
 const KNOWN: &[&str] = &[
     "General",
     "Compressed",
@@ -193,6 +193,10 @@ const KNOWN: &[&str] = &[
     "Torrents",
     "Main download queue",
     "Synchronization queue",
+    "{s} s",
+    "{m} min {s} sec",
+    "{h} h {m} min",
+    "about {time} left",
 ];
 
 /// The units the page writes sizes and speeds with (context "unit"; key `unit:<template>`).
@@ -371,5 +375,6 @@ mod tests {
         assert!(ar.rtl);
         assert_eq!(page_texts("en-US").texts["Pair"], "Pair");
         assert!(de.texts.contains_key("unit:{n} MB"));
+        assert!(ar.texts.contains_key("about {time} left"));
     }
 }

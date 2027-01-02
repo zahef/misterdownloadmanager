@@ -10979,6 +10979,10 @@ menu	Classic	Classico
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	Clear all &filters	Cancella tutti i &filtri
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Copia indirizzo
+#. menu command in the main window
 menu	Copy magnet link	Copia link magnet
 #. menu command in the main window
 menu	Create new queue	Crea nuova coda

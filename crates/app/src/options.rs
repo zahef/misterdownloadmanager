@@ -580,6 +580,21 @@ impl OptionsDialog {
         self
     }
 
+    /// With Accounts → Add's window on the service named `name` (`/show
+    /// options:account:Debrid-Link`: screenshots of each service's sign-in), by its name as the
+    /// service writes it, case and `-` ignored. An unknown name leaves the window as it was.
+    pub fn with_account_service(mut self, name: &str) -> Self {
+        let plain = |s: &str| s.replace('-', "").to_lowercase();
+        if let Some(Sub::Account(e)) = &mut self.sub
+            && let Some(k) = mdm_debrid::ServiceKind::ALL
+                .into_iter()
+                .find(|k| plain(k.name()) == plain(name))
+        {
+            e.service = k;
+        }
+        self
+    }
+
     /// With General → Test browser integration's window over it, Accounts → Add's, or
     /// Downloads → Customize "Download progress" dialog's (`/show options:test`,
     /// `options:account`, `options:progress`: screenshots, #192, #1041), or General → Keys...
@@ -1793,13 +1808,6 @@ impl OptionsDialog {
                 Sense::hover()
             },
         );
-        box_resp.ctx.accesskit_node_builder(box_resp.id, |node| {
-            node.set_role(egui::accesskit::Role::Button);
-            node.set_label(base_hk_label.trim_end_matches(':').trim().to_owned());
-            if !hk_supported {
-                node.set_disabled();
-            }
-        });
         let box_resp = if hk_taken && box_resp.hovered() {
             box_resp.on_hover_text(taken_msg)
         } else {
@@ -1880,6 +1888,18 @@ impl OptionsDialog {
             };
             (crate::i18n::ltr(&shown), ink)
         };
+        // Screen readers announce a button's name on focus. Include exactly what the
+        // box displays, after this frame's keystrokes have been applied (#3950).
+        box_resp.ctx.accesskit_node_builder(box_resp.id, |node| {
+            node.set_role(egui::accesskit::Role::Button);
+            node.set_label(format!("{base_hk_label} {hk_text}"));
+            if hk_taken {
+                node.set_description(taken_msg.to_owned());
+            }
+            if !hk_supported {
+                node.set_disabled();
+            }
+        });
         winui::fit(
             ui,
             &p,
@@ -2492,7 +2512,15 @@ impl OptionsDialog {
         let typed = self.cat_dir.trim();
         let own = (!typed.is_empty()
             && typed.trim_end_matches(['\\', '/']) != default.trim_end_matches(['\\', '/']))
-        .then(|| typed.to_owned());
+        .then(|| {
+            // Windows reads D: as the drive's current folder. Store its root, leaving the
+            // box alone while the user may still be typing a longer path.
+            if cfg!(windows) && matches!(typed.as_bytes(), [d, b':'] if d.is_ascii_alphabetic()) {
+                format!("{typed}\\")
+            } else {
+                typed.to_owned()
+            }
+        });
         self.s.set_category_dir(cat, own);
     }
 
@@ -9133,6 +9161,34 @@ mod tests {
     }
     use super::*;
 
+    #[test]
+    fn save_to_keeps_a_drive_root_without_changing_the_edit_box() {
+        let downloads = std::path::Path::new("Downloads");
+        let mut dlg = OptionsDialog::new(&Settings::default(), downloads, Vec::new());
+        for (typed, expected) in [
+            ("D:", if cfg!(windows) { r"D:\" } else { "D:" }),
+            (" d: ", if cfg!(windows) { r"d:\" } else { "d:" }),
+            (r"D:\", r"D:\"),
+            ("D:folder", "D:folder"),
+            ("1:", "1:"),
+            ("/", "/"),
+        ] {
+            dlg.cat_dir = typed.into();
+            dlg.commit_cat_dir(downloads);
+            // Check the stored spelling. Looking up the folder also resolves relative paths.
+            assert_eq!(
+                dlg.s.category_dirs,
+                [(Category::General.key().into_owned(), expected.to_owned())]
+            );
+            assert_eq!(dlg.cat_dir, typed, "the user can still be typing a path");
+        }
+        for default in ["", "Downloads/"] {
+            dlg.cat_dir = default.into();
+            dlg.commit_cat_dir(downloads);
+            assert!(dlg.s.category_dirs.is_empty());
+        }
+    }
+
     /// Sites Logins' Password column: the same mask for every saved password, nothing without
     /// one.
     #[test]
@@ -9321,6 +9377,41 @@ mod tests {
         winui::install_fonts(&mut defs, None);
         ctx.set_fonts(defs);
         ctx
+    }
+
+    #[test]
+    #[cfg(any(windows, target_os = "macos"))]
+    fn screen_reader_gets_the_displayed_shortcut() {
+        use egui::accesskit::Role;
+        let ctx = context();
+        ctx.enable_accesskit();
+        let settings = Settings {
+            show_hide_hotkey: "Ctrl+Alt+K".into(),
+            ..Default::default()
+        };
+        let mut dialog = OptionsDialog::new(&settings, std::path::Path::new("."), Vec::new());
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            dialog.general(ui, Pos2::ZERO)
+        });
+        out.textures_delta.clear();
+        let tree = out
+            .platform_output
+            .accesskit_update
+            .expect("AccessKit is on");
+        let shortcut = crate::hotkey::Shortcut::parse(&settings.show_hide_hotkey).unwrap();
+        let label = crate::i18n::t("Shortcut to show or hide window:").trim_end_matches(':');
+        let node = tree
+            .nodes
+            .iter()
+            .map(|(_, node)| node)
+            .find(|node| {
+                node.role() == Role::Button && node.label().is_some_and(|s| s.contains(label))
+            })
+            .expect("the show or hide shortcut has a button");
+        assert!(
+            node.label().unwrap().contains(&shortcut.display()),
+            "{node:?}"
+        );
     }
 
     /// #1407: the strip is one tab list holding the twelve tabs: the count is the strip's (UI

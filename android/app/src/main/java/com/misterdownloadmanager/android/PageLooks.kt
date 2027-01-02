@@ -37,7 +37,7 @@ object PageLooks {
     }
     private val answers by lazy { Handler(HandlerThread("mdm-page-seen").apply { start() }.looper) }
 
-    /** A look at `web`'s page in `window` from its start on; `place` is asked on the main thread; `givenBack` as [PageLook]'s. */
+    /** A look at `web`'s page in `window` once it is [PageLook.shown]; `place` is asked on the main thread; `givenBack` as [PageLook]'s. */
     fun watch(window: Window, web: WebView, givenBack: Boolean, place: () -> PagePlace?, decided: (PageLook.Verdict) -> Unit): PageLook<PagePlace> {
         val side = object : PageLook.Side<PagePlace> {
             override fun place(answer: (PagePlace?) -> Unit) {
@@ -69,7 +69,7 @@ object PageLooks {
             }, ms, TimeUnit.MILLISECONDS)
             Unit
         }
-        return PageLook(side, givenBack, after, decided).also { it.start() }
+        return PageLook(side, givenBack, after, decided)
     }
 
     private fun copy(window: Window, place: PagePlace?, answer: (PagePicture?) -> Unit) {

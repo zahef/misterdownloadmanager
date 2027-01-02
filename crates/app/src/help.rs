@@ -138,14 +138,18 @@ pub fn report_problem() {
     let _ = std::thread::Builder::new()
         .name("report-problem".into())
         .spawn(|| {
-            let enc =
-                |s: &str| url::form_urlencoded::byte_serialize(s.as_bytes()).collect::<String>();
-            let url = report_fields().iter().fold(
-                format!("{REPO}/issues/new?template=bug.yml"),
-                |url, (k, v)| format!("{url}&{k}={}", enc(v)),
-            );
-            let _ = open::that_detached(url);
+            // As for the other Help links, Android hands the URL to its browser (#3993).
+            crate::launch::open(report_url(&report_fields()));
         });
+}
+
+fn report_url(fields: &[(&str, String)]) -> String {
+    let mut url = url::form_urlencoded::Serializer::new(String::new());
+    url.append_pair("template", "bug.yml");
+    for (key, value) in fields {
+        url.append_pair(key, value);
+    }
+    format!("{REPO}/issues/new?{}", url.finish())
 }
 
 /// The Bug report form's fields MDM fills in: (field id, value).
@@ -1964,6 +1968,25 @@ mod tests {
             plain_notes("<details>\n<summary>All</summary>\n\n- A\n</details>\nEnd"),
             "All\n\n• A\n\nEnd"
         );
+    }
+
+    #[test]
+    fn problem_report_opens_one_url_with_the_form_fields_intact() {
+        let fields = [
+            ("os-version", "Android 17 & later + #1".into()),
+            ("language", "عربي".into()),
+        ];
+        let url = url::Url::parse(&report_url(&fields)).unwrap();
+        assert_eq!(url.scheme(), "https");
+        assert_eq!(url.host_str(), Some("github.com"));
+        assert_eq!(url.path(), "/anefzaoui/misterdownloadmanager/issues/new");
+        assert!(url.fragment().is_none());
+        let mut query = url.query_pairs();
+        assert_eq!(query.next().unwrap(), ("template".into(), "bug.yml".into()));
+        for (key, value) in fields {
+            assert_eq!(query.next().unwrap(), (key.into(), value.into()));
+        }
+        assert!(query.next().is_none());
     }
 
     #[test]

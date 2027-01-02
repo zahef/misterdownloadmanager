@@ -20,6 +20,17 @@ fn java<'a>(env: &mut jni::Env<'a>, s: Option<String>) -> jni::errors::Result<JS
     }
 }
 
+/// `BrowserNative.nativeLog()`: this process's log lines go to Android's log. The browser has a
+/// process of its own (`MdmApp.kt`), where no [`crate::android_main`] set that up; set up
+/// already, nothing changes.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_misterdownloadmanager_android_BrowserNative_nativeLog<'local>(
+    _env: jni::EnvUnowned<'local>,
+    _this: JObject<'local>,
+) {
+    crate::log_to_android();
+}
+
 /// `BrowserNative.nativeTexts()`: every word the browser shows, in the interface's language.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_misterdownloadmanager_android_BrowserNative_nativeTexts<'local>(
@@ -65,6 +76,20 @@ pub extern "system" fn Java_com_misterdownloadmanager_android_BrowserNative_nati
     env.with_env(|env| {
         let url = text(env, &url)?;
         java(env, mdm_app::phonebrowser::refused(&url))
+    })
+    .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
+}
+
+/// `BrowserNative.nativeWhen(times)`: times as MDM's own pages say them, in the interface's language.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_misterdownloadmanager_android_BrowserNative_nativeWhen<'local>(
+    mut env: jni::EnvUnowned<'local>,
+    _this: JObject<'local>,
+    times: JString<'local>,
+) -> JString<'local> {
+    env.with_env(|env| {
+        let times = text(env, &times)?;
+        java(env, Some(mdm_app::phonebrowser::when_json(&times)))
     })
     .resolve::<jni::errors::ThrowRuntimeExAndDefault>()
 }

@@ -14150,6 +14150,10 @@ menu	Classic	קלאסי
 #, machine
 menu	Clear all &filters	נקה את כל ה&מסננים
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	העתק כתובת
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	העתק קישור מגנט
 #. menu command in the main window

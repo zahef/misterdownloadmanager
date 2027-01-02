@@ -14149,6 +14149,10 @@ menu	Classic	ᏗᏕᏲᎲᏍᎩ
 #, machine
 menu	Clear all &filters	Ꮧ&ᏓᏟᏍᏔᏅᎯ ᎢᏗᏁᏟᏴᏍᏗ
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	ᏗᎦᏛᏅᏗ ᎤᏅᏒ
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	ᏗᎦᏙᎯ ᎤᏤᎵᏛ ᏗᎦᏛᏗ
 #. menu command in the main window

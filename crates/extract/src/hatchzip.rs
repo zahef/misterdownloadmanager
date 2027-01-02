@@ -50,7 +50,8 @@ pub fn work_folder(dest: &Path, base: &str) -> PathBuf {
     };
     let folder = dest.join(format!("{name}.hatchzip-out"));
     if std::fs::symlink_metadata(&folder).is_ok() {
-        crate::safe::numbered(&folder)
+        // Its ending says what it is, and stays last.
+        crate::safe::numbered(&folder, false)
     } else {
         folder
     }

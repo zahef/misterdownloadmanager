@@ -62,9 +62,9 @@ images located on this web page**. Untick it to pick them with the page's links.
 ## Installed from the store, kept up to date
 
 Install MDM with its setup and keep **Set up browser integration** ticked. Then add the
-extension: Firefox 115 or later takes it from addons.mozilla.org, and Chrome and Edge 109 or
-later, Brave, Opera and Vivaldi from the Chrome Web Store, Windows 7's last browsers included. The
-browser keeps it updated.
+extension: Firefox 115 or later takes it from [addons.mozilla.org](https://addons.mozilla.org/firefox/addon/mister-download-manager/), Edge 109 or later from
+[Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/mister-download-manager/hboeebimpjfagammfmiepdadlgmoddag), and Chrome 109 or later, Brave, Opera and Vivaldi from the
+[Chrome Web Store](https://chromewebstore.google.com/detail/mister-download-manager/ejoleppdfgjdndddcjoehopknmlglojp). The browser keeps it updated.
 
 Some limits, plainly: the portable copy can't connect to a browser, since it writes nothing
 outside its folder.

@@ -111,10 +111,10 @@ for mode in light dark; do
   screen "$dir/screen-progress.png"
   # The style themes: the main window in each, and the progress window in a few.
   tdir="$OUT/themes-$mode"; mkdir -p "$tdir"
-  for t in aqua metro emerald luna aero adwaita breeze native high-contrast classic; do
+  for t in aqua metro emerald glass luna aero adwaita breeze native high-contrast classic; do
     mdm /show "theme:$t"; sleep 2.5; park
     shoot "$MAIN" "$tdir/main-$t.png"
-    case $t in aqua|metro|luna|aero|emerald)
+    case $t in aqua|metro|luna|aero|emerald|glass)
       mdm /show progress; sleep 2; park
       [ -n "${PROG:-}" ] && shoot "$PROG" "$tdir/progress-$t.png" ;;
     esac
@@ -176,7 +176,7 @@ for lang in de ar; do
   sleep 8; park
   # The keys' probe (below) before any switch: Cmd+N must open MDM's Add URL window here already.
   [ "$lang" = de ] && keys_check "before any switch (Classic)"
-  for t in luna aero aqua adwaita metro emerald classic; do
+  for t in luna aero aqua adwaita metro emerald glass classic; do
     mdm /show "theme:$t"; sleep 2.5; park
     shoot "$MAIN" "$dir/main-$t.png"
   done

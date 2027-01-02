@@ -14149,6 +14149,10 @@ menu	Classic	Clasaigeach
 #, machine
 menu	Clear all &filters	Glan a h-uile &sìoltachan
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Dèan lethbhreac dhen t-seòladh
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Dèan lethbhreac de cheangal magnet
 #. menu command in the main window

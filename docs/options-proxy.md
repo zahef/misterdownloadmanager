@@ -67,7 +67,8 @@ The passwords are kept in the system's keychain, as [Sites Logins](options-sites
 
 The browser extension reads that proxy and hands it to MDM with each download, once you switch on **Send downloads through this browser's proxy or VPN extension** in the extension's toolbar popup (Firefox asks you once; Chrome, Edge, Brave, Opera and Vivaldi ask nothing more: see [A VPN or proxy extension](browser-integration.md#a-vpn-or-proxy-extension)).
 
-- A proxy that asks for a login the VPN extension gives itself can't be shared: no other program has that login. The download then stops and says so, rather than going without the proxy. Use the VPN's own app, or choose its adapter under **Network adapter**.
+- If the browser uses the same proxy you set under **Manual**, MDM uses the login you entered there. The proxy type, host and port must match.
+- If the proxy needs a login only the VPN extension has, MDM stops the download and tells you why. Use the VPN's own app, or choose its adapter under **Network adapter**.
 - In Firefox, MDM sees the proxy the browser's own request for the file took, including the ones a VPN extension picks for each request. In Chrome and the other Chromium browsers, it sees the browser's proxy settings: the server for the download's scheme (honouring their bypass list) or their proxy auto-config script.
 
 ## Download only through the VPN (kill switch) {#network-adapter}

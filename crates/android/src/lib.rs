@@ -16,15 +16,20 @@ use egui_winit::winit::platform::android::activity::AndroidApp;
 use jni::objects::{JObject, JString, JValue};
 use jni::{Env, JavaVM, jni_sig, jni_str};
 
-/// The activity's native thread (android-activity calls it once the activity is created): the
-/// app until the activity ends.
-#[unsafe(no_mangle)]
-fn android_main(app: AndroidApp) {
+/// This process's log lines to Android's log, once.
+fn log_to_android() {
     android_logger::init_once(
         android_logger::Config::default()
             .with_max_level(log::LevelFilter::Info)
             .with_tag("mdm"),
     );
+}
+
+/// The activity's native thread (android-activity calls it once the activity is created): the
+/// app until the activity ends.
+#[unsafe(no_mangle)]
+fn android_main(app: AndroidApp) {
+    log_to_android();
     // The activity hears how the start-up goes (android/…/Startup.kt): a stage, the first frame,
     // or why it stopped. Set before anything can fail, and independent of the Host, which
     // MainActivity gives only after this thread has started (a fast start drew its first frames
@@ -285,11 +290,7 @@ pub extern "system" fn Java_com_misterdownloadmanager_android_Headless_nativeSta
     at: jni::sys::jlong,
     start: jni::sys::jlong,
 ) -> jni::sys::jint {
-    android_logger::init_once(
-        android_logger::Config::default()
-            .with_max_level(log::LevelFilter::Info)
-            .with_tag("mdm"),
-    );
+    log_to_android();
     env.with_env(|env| -> jni::errors::Result<jni::sys::jint> {
         let host = JavaHost {
             vm: env.get_java_vm()?,

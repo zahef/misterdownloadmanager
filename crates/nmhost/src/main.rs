@@ -666,7 +666,8 @@ fn clean(s: &str, max: usize) -> String {
 }
 
 /// The log line for a download left to the browser. A private window's site and file name are
-/// left out: the log outlives the window.
+/// left out: the log outlives the window. The others are in quotes: a crash report leaves out
+/// what is (crates/crash/src/report.rs).
 fn left_line(browser: &str, site: &str, name: &str, reason: &str, private: bool) -> String {
     let browser = if browser.is_empty() {
         "a browser"
@@ -678,9 +679,9 @@ fn left_line(browser: &str, site: &str, name: &str, reason: &str, private: bool)
     } else {
         match (clean(name, 200), clean(site, 200)) {
             (n, s) if n.trim().is_empty() && s.trim().is_empty() => "a download".to_owned(),
-            (n, s) if s.trim().is_empty() => n,
-            (n, s) if n.trim().is_empty() => format!("a download from {s}"),
-            (n, s) => format!("{n} from {s}"),
+            (n, s) if s.trim().is_empty() => format!("{n:?}"),
+            (n, s) if n.trim().is_empty() => format!("a download from {s:?}"),
+            (n, s) => format!("{n:?} from {s:?}"),
         }
     };
     format!("browser integration: {browser} keeps {what}: {reason}")
@@ -1528,12 +1529,92 @@ fn firefox_manifest(program: &std::path::Path) -> serde_json::Value {
     })
 }
 
+/// `value` in the file `path`, whole at every moment: a browser reads its manifest whenever it
+/// starts this helper, and the app ends a registration that takes too long (`run_host`), which
+/// may be at any point here. A file that says the same already is left alone (each start of the
+/// app comes by here); another is written beside its place, with the old one's permissions, then
+/// renamed over it. Where that can't be (a folder closed to us with a file in it that isn't, a
+/// file mounted there), it is written in place.
 fn write_json(path: &std::path::Path, value: &serde_json::Value) -> Result<(), String> {
-    std::fs::write(
-        path,
-        serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| format!("{}: {e}", path.display()))
+    use std::io::ErrorKind;
+    let bytes = serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?;
+    remove_unfinished(path);
+    if std::fs::read(path).is_ok_and(|now| now == bytes) {
+        return Ok(());
+    }
+    let place = real_place(path);
+    let beside = place.with_extension(format!("{}.tmp", std::process::id()));
+    let in_place = match std::fs::write(&beside, &bytes) {
+        Ok(()) => {
+            #[cfg(unix)]
+            if let Ok(old) = std::fs::metadata(&place) {
+                let _ = std::fs::set_permissions(&beside, old.permissions());
+            }
+            std::fs::rename(&beside, &place).is_err()
+        }
+        Err(e)
+            if matches!(
+                e.kind(),
+                ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem
+            ) =>
+        {
+            true
+        }
+        // No room, say: the file there keeps what it has.
+        Err(e) => {
+            let _ = std::fs::remove_file(&beside);
+            return Err(format!("{}: {e}", path.display()));
+        }
+    };
+    if !in_place {
+        return Ok(());
+    }
+    let _ = std::fs::remove_file(&beside);
+    std::fs::write(path, &bytes).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Where `path` leads when it is a link (one to a file that isn't there yet too), so that writing
+/// it keeps the link.
+fn real_place(path: &std::path::Path) -> PathBuf {
+    let mut place = path.to_owned();
+    // As many links as systems follow; a circle stops here and fails when it is written.
+    for _ in 0..32 {
+        let Ok(to) = std::fs::read_link(&place) else {
+            break;
+        };
+        place = match place.parent() {
+            Some(dir) => dir.join(to),
+            None => to,
+        };
+    }
+    place
+}
+
+/// What a helper that was ended while it wrote `path` left beside it (`write_json`'s
+/// `<name>.<process>.tmp`).
+fn remove_unfinished(path: &std::path::Path) {
+    let place = real_place(path);
+    let (Some(dir), Some(stem)) = (place.parent(), place.file_stem().and_then(|s| s.to_str()))
+    else {
+        return;
+    };
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        let process = name.to_str().and_then(|n| {
+            n.strip_prefix(stem)?
+                .strip_prefix('.')?
+                .strip_suffix(".tmp")
+        });
+        if process.is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// The manifest at `path` gone, with what an ended helper left beside it.
+fn remove_manifest(path: &std::path::Path) {
+    remove_unfinished(path);
+    let _ = std::fs::remove_file(path);
 }
 
 fn portable_refused() -> Result<(), String> {
@@ -1793,8 +1874,8 @@ fn unregister(all_users: bool) -> Result<(), String> {
         external,
         &format!(r"{CHROME_EXTERNAL_KEY}\{STORE_ID}"),
     ));
-    let _ = std::fs::remove_file(dir.join(format!("{HOST_NAME}.json")));
-    let _ = std::fs::remove_file(dir.join(format!("{HOST_NAME}.firefox.json")));
+    remove_manifest(&dir.join(format!("{HOST_NAME}.json")));
+    remove_manifest(&dir.join(format!("{HOST_NAME}.firefox.json")));
     println!("unregistered {HOST_NAME}");
     Ok(())
 }
@@ -1954,10 +2035,10 @@ fn register_as(all_users: bool, at_start: bool) -> Result<(), String> {
 #[cfg(not(windows))]
 fn unregister(all_users: bool) -> Result<(), String> {
     for (dir, _) in host_dirs(all_users, None) {
-        let _ = std::fs::remove_file(dir.join(format!("{HOST_NAME}.json")));
+        remove_manifest(&dir.join(format!("{HOST_NAME}.json")));
     }
     for (dir, _) in external_dirs(all_users) {
-        let _ = std::fs::remove_file(dir.join(format!("{STORE_ID}.json")));
+        remove_manifest(&dir.join(format!("{STORE_ID}.json")));
     }
     println!("unregistered {HOST_NAME}");
     Ok(())
@@ -1997,6 +2078,8 @@ fn package_manifests(_: Option<&str>) -> Result<(), String> {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    mdm_ipc::restore_env();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let all_users = args.iter().any(|a| a == "--all-users");
     let result = match args.first().map(String::as_str).unwrap_or_default() {
@@ -3333,7 +3416,7 @@ mod tests {
         let reason = mdm_ipc::capture::Declined::FileType.reason();
         assert_eq!(
             left_line("Waterfox", "x.test", "p.png", reason, false),
-            "browser integration: Waterfox keeps p.png from x.test: its type isn't in Options > File types"
+            r#"browser integration: Waterfox keeps "p.png" from "x.test": its type isn't in Options > File types"#
         );
         // A private window's download is never named; nor can a name break the line.
         let private = left_line("Google Chrome", "secret.test", "s.zip", reason, true);

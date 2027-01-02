@@ -7,6 +7,7 @@ pub mod debrid_torrents;
 pub mod drive;
 pub mod faults;
 mod feeds;
+pub mod filekeeper;
 pub mod ftp;
 mod github;
 pub mod growth;

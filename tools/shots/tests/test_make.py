@@ -9,6 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import make  # noqa: E402
+import matrix  # noqa: E402
 
 try:
     import PIL  # noqa: F401
@@ -31,6 +32,13 @@ def luminance(c) -> float:
 def contrast(a, b) -> float:
     la, lb = sorted((luminance(a), luminance(b)), reverse=True)
     return (la + 0.05) / (lb + 0.05)
+
+
+class Languages(unittest.TestCase):
+    def test_every_right_to_left_language_of_the_app_is_mirrored(self):
+        app = {"ar", "fa", "he", "ug", "ur"}  # crates/app/src/i18n.rs
+        self.assertEqual(set(make.RTL), app)
+        self.assertEqual(set(matrix.RTL), app)
 
 
 class Geometry(unittest.TestCase):

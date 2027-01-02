@@ -257,6 +257,7 @@ mod tests {
             url: url.parse().unwrap(),
             len: None,
             from: Some((ip, 443).into()),
+            version: "HTTP/1.1".to_owned(),
         };
         let seen = ServerSeen::default();
         seen.connected_in(Duration::from_millis(80));

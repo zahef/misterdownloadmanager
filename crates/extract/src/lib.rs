@@ -68,6 +68,7 @@ impl Format {
             .file_name()
             .map(|s| s.to_string_lossy().to_lowercase())
             .unwrap_or_default();
+        let name = numbered_tar(&name).unwrap_or(name);
         Ok(Self::from_head(head, &name))
     }
 
@@ -238,6 +239,19 @@ impl From<std::io::Error> for Error {
     }
 }
 
+/// `photos.tar (1).gz`, the name MDM gives a second `photos.tar.gz`
+/// ([`mdm_engine::naming::unique_path`]), as `photos (1).tar.gz`; None for any other name.
+fn numbered_tar(name: &str) -> Option<String> {
+    let (stem, ext) = name.rsplit_once('.')?;
+    let (tar, n) = stem.strip_suffix(')')?.rsplit_once(" (")?;
+    let (base, tar) = tar.rsplit_once('.')?;
+    (["gz", "xz"].iter().any(|e| ext.eq_ignore_ascii_case(e))
+        && tar.eq_ignore_ascii_case("tar")
+        && !n.is_empty()
+        && n.bytes().all(|b| b.is_ascii_digit()))
+    .then(|| format!("{base} ({n}).{tar}.{ext}"))
+}
+
 /// The archive's name without its archive extensions (`movie.part1.rar` → `movie`,
 /// `photos.tar.gz` → `photos`, `x.7z.001` → `x`): the folder [`Subfolder`] makes.
 pub fn base_name(archive: &Path) -> String {
@@ -248,6 +262,7 @@ pub fn base_name(archive: &Path) -> String {
     if let Some(v) = volume_key(&name) {
         return v.base;
     }
+    let name = numbered_tar(&name).unwrap_or(name);
     let lower = name.to_lowercase();
     for ext in [
         ".tar.gz", ".tar.xz", ".tgz", ".txz", ".zip", ".7z", ".rar", ".tar", ".gz", ".xz",

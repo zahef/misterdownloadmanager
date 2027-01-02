@@ -14149,6 +14149,10 @@ menu	Classic	Klasike
 #, machine
 menu	Clear all &filters	Pastro të gjitha &filtrat
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Kopjo adresën
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Kopjo lidhjen magnet
 #. menu command in the main window

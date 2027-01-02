@@ -29,9 +29,10 @@ When downloads fail with **cannot connect to the server** (or the server doesn't
 - **The proxy doesn't answer**: the one set in **Options → Proxy / Socks**, or the system's.
 - **The DNS chosen in Options → Connection → DNS doesn't answer** while the system's does.
 - **A VPN is connected** and servers stop answering: turn it off once to see if it is the cause.
+- **macOS keeps MDM off the local network** (macOS 15 and later, a download from a NAS or another device at home that fails with **No route to host**): choose **Allow** when macOS asks about devices on your local network, or turn on **Mister Download Manager** in **System Settings → Privacy & Security → Local Network**. If it is already on, check that the device is on and that no VPN is in the way.
 - **Secure connections fail** because an antivirus reads HTTPS connections: add MDM to the exceptions of its web or HTTPS scanning.
 
-So that one dead server never blames your antivirus, MDM waits for a second server to fail too (or its own update check) before it names a likely cause; a refusal by the system itself is named at once. Once it's fixed, select the downloads that failed and click **Resume**.
+So that one dead server never blames your antivirus, MDM waits for a second server to fail too (or its own update check) before it names a likely cause; a refusal by the system itself, or by macOS for the local network, is named at once. Once it's fixed, select the downloads that failed and click **Resume**.
 
 ## A download says Damaged
 

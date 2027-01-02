@@ -52,9 +52,15 @@ fn run(
     caller: &str,
     messages: &[serde_json::Value],
 ) -> (Vec<serde_json::Value>, bool) {
-    let mut child = Command::new(HOST)
-        .arg(caller)
-        .env("MDM_DATA_DIR", dir)
+    talk(
+        Command::new(HOST).arg(caller).env("MDM_DATA_DIR", dir),
+        messages,
+    )
+}
+
+/// [`run`], with the host's environment as `host` has it.
+fn talk(host: &mut Command, messages: &[serde_json::Value]) -> (Vec<serde_json::Value>, bool) {
+    let mut child = host
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -228,13 +234,13 @@ fn what_is_left_to_the_browser_is_logged() {
     assert!(
         lines[1].contains("INFO nmhost")
             && lines[1].contains(
-                "Google Chrome keeps p.png from x.test: its type isn't in Options > File types"
+                r#"Google Chrome keeps "p.png" from "x.test": its type isn't in Options > File types"#
             ),
         "{log}"
     );
     assert!(
         lines[2].contains(
-            "kb.zip from dl.update.microsoft.com: its site, or the page it came from, is in"
+            r#""kb.zip" from "dl.update.microsoft.com": its site, or the page it came from, is in"#
         ),
         "{log}"
     );
@@ -243,8 +249,9 @@ fn what_is_left_to_the_browser_is_logged() {
         "{log}"
     );
     assert!(
-        lines[4]
-            .contains("b.zip from y.test: the browser doesn't let the extension read this site"),
+        lines[4].contains(
+            r#""b.zip" from "y.test": the browser doesn't let the extension read this site"#
+        ),
         "{log}"
     );
     let _ = std::fs::remove_dir_all(&dir);
@@ -608,6 +615,128 @@ fn a_host_in_a_temporary_folder_is_not_registered() {
     let _ = std::fs::remove_dir_all(&home);
 }
 
+/// #2735: a browser that reads its manifest while MDM writes it reads the one before, whole, never
+/// a part of the new one; a manifest that is right already isn't written again.
+#[cfg(not(windows))]
+#[test]
+fn a_manifest_is_whole_while_it_is_written() {
+    use std::io::Read;
+    use std::os::unix::fs::MetadataExt;
+    let home = data_dir("whole", serde_json::json!({}));
+    let (_, hosts) = chrome_dirs(&home);
+    std::fs::create_dir_all(&hosts).unwrap();
+    let file = hosts.join("com.misterdownloadmanager.host.json");
+    let before = r#"{"name": "com.misterdownloadmanager.host", "path": "/gone/host"}"#;
+    std::fs::write(&file, before).unwrap();
+    let mut reading = std::fs::File::open(&file).unwrap();
+    let register = || {
+        let out = Command::new(HOST)
+            .arg("--register")
+            .env("HOME", &home)
+            .env_remove("XDG_CONFIG_HOME")
+            .env_remove("APPDIR")
+            .env("MDM_DATA_DIR", &home)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    };
+    register();
+    let mut read = String::new();
+    reading.read_to_string(&mut read).unwrap();
+    assert_eq!(read, before, "the one before, whole");
+    let now = std::fs::read_to_string(&file).unwrap();
+    assert!(now.contains("misterdownloadmanager-nmhost"), "{now}");
+    let written = std::fs::metadata(&file).unwrap();
+    register();
+    let after = std::fs::metadata(&file).unwrap();
+    assert_eq!(
+        (written.ino(), written.mtime_nsec()),
+        (after.ino(), after.mtime_nsec()),
+        "right already: not written again"
+    );
+    assert_eq!(
+        std::fs::read_dir(&hosts).unwrap().count(),
+        1,
+        "nothing left"
+    );
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// Run the helper with `arg` in `home`, as a start or Set it up does; true: it succeeded.
+#[cfg(not(windows))]
+fn host_in(home: &std::path::Path, arg: &str) -> bool {
+    let out = Command::new(HOST)
+        .arg(arg)
+        .env("HOME", home)
+        .env_remove("XDG_CONFIG_HOME")
+        .env_remove("APPDIR")
+        .env("MDM_DATA_DIR", home)
+        .output()
+        .unwrap();
+    out.status.success()
+}
+
+/// #2735: a manifest replaced in one step stays what it was otherwise: a link (to a file that
+/// isn't there yet too) stays a link, its permissions stay, one in a folder closed to us is still
+/// written, and what an ended helper left beside it goes at the next write and with the manifest.
+#[cfg(not(windows))]
+#[test]
+fn a_replaced_manifest_keeps_its_link_and_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+    let mode = |p: &std::path::Path, m: u32| {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+    };
+    let ours = |p: &std::path::Path| {
+        std::fs::read_to_string(p).is_ok_and(|s| s.contains("misterdownloadmanager-nmhost"))
+    };
+    let home = data_dir("replaced", serde_json::json!({}));
+    let (_, hosts) = chrome_dirs(&home);
+    std::fs::create_dir_all(&hosts).unwrap();
+    let file = hosts.join("com.misterdownloadmanager.host.json");
+    let left = hosts.join("com.misterdownloadmanager.host.4711.tmp");
+    let other = hosts.join("com.misterdownloadmanager.host.mine.tmp");
+    let old = r#"{"name": "com.misterdownloadmanager.host", "path": "/gone/host"}"#;
+
+    // Its permissions, and what a helper ended half-way left; a file of another name stays.
+    std::fs::write(&file, old).unwrap();
+    mode(&file, 0o604);
+    std::fs::write(&left, "{").unwrap();
+    std::fs::write(&other, "").unwrap();
+    assert!(host_in(&home, "--register"));
+    assert!(ours(&file));
+    let now = std::fs::metadata(&file).unwrap().permissions().mode();
+    assert_eq!(now & 0o777, 0o604);
+    assert!(!left.exists());
+    assert!(other.exists());
+
+    // A link, to a file and to one that isn't there yet.
+    let target = home.join("elsewhere.json");
+    for there in [true, false] {
+        std::fs::remove_file(&file).unwrap();
+        let _ = std::fs::remove_file(&target);
+        if there {
+            std::fs::write(&target, old).unwrap();
+        }
+        std::os::unix::fs::symlink(&target, &file).unwrap();
+        assert!(host_in(&home, "--register"), "there: {there}");
+        assert!(file.is_symlink(), "there: {there}");
+        assert!(ours(&target), "there: {there}");
+    }
+
+    // A folder closed to us with a manifest that isn't. (Root writes there all the same.)
+    std::fs::remove_file(&file).unwrap();
+    std::fs::write(&file, old).unwrap();
+    mode(&hosts, 0o555);
+    let written = host_in(&home, "--register");
+    mode(&hosts, 0o755);
+    assert!(written && ours(&file));
+
+    std::fs::write(&left, "{").unwrap();
+    assert!(host_in(&home, "--unregister"));
+    assert!(!file.exists() && !left.exists());
+    let _ = std::fs::remove_dir_all(&home);
+}
+
 /// #818: at the app's start (`--repair`) a manifest that works naming another copy of MDM stays
 /// (two copies are both legitimate); one naming a helper that is gone is taken over, and Set it
 /// up (`--register`) takes the browsers from any copy.
@@ -691,4 +820,37 @@ fn explicit_magnet_reaches_app_and_implicit_is_refused() {
     assert_ne!(sent["browser_handoff"], true);
     assert!(app.try_recv().is_err());
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// #3398: from Mullvad Browser the open app was taken for closed (`mdm_ipc::restore_env`).
+#[cfg(target_os = "linux")]
+#[test]
+fn a_browser_with_a_home_of_its_own_reaches_the_open_app() {
+    let home = data_dir("own-home", serde_json::json!({}));
+    let data = home.join(".local/share/misterdownloadmanager");
+    std::fs::create_dir_all(&data).unwrap();
+    let app = fake_app(&data, "ok");
+    let mut host = Command::new(HOST);
+    host.arg(CALLER)
+        .env("HOME", "/dev/null")
+        .env("BB_ORIGINAL_HOME", &home)
+        .env_remove("TOR_CONTROL_PASSWD")
+        .env_remove("XDG_DATA_HOME")
+        .env_remove("MDM_DATA_DIR");
+    let (replies, _) = talk(
+        &mut host,
+        &[
+            serde_json::json!({ "url": "https://x.test/a.zip", "filename": "a.zip", "userAgent": UA }),
+        ],
+    );
+    assert_eq!(replies[0]["ok"], true, "{replies:?}");
+    let sent = app.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(sent["url"], "https://x.test/a.zip");
+    // Tor Browser: its files stay with it, in Tor.
+    let (replies, _) = talk(
+        host.env("TOR_CONTROL_PASSWD", ""),
+        &[serde_json::json!({ "recent": {} })],
+    );
+    assert_eq!(replies[0]["appState"], "off", "{replies:?}");
+    let _ = std::fs::remove_dir_all(&home);
 }

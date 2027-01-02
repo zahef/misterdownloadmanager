@@ -14149,6 +14149,10 @@ menu	Classic	Klasikoa
 #, machine
 menu	Clear all &filters	Garbitu iragazki &guztiak
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Kopiatu helbidea
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Kopiatu magnet esteka
 #. menu command in the main window

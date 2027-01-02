@@ -228,20 +228,43 @@ class OtherJobs(unittest.TestCase):
         self.assertEqual(run("crates/nmhost/src/main.rs").outputs()["android"], "false")
 
     def test_phone_shots(self):
-        # What the phone's screens show: the app, the Android project, the catalogs, the script.
-        for f in ("crates/app/src/phonekit.rs", "crates/app/src/theme.rs", "crates/android/src/lib.rs",
+        # What the phone's screens show: its own files, the theme, the Android project, the
+        # catalogs, the script.
+        for f in ("crates/app/src/phonekit.rs", "crates/app/src/videophone.rs", "crates/app/src/theme.rs",
+                  "crates/app/assets/fonts/NOTICE", "crates/android/src/lib.rs",
                   "android/app/src/main/res/values/colors.xml", "i18n/de.tsv",
                   "tools/shots/android.sh", "tools/android/device.sh", "Cargo.lock"):
             o = run(f).outputs()
             self.assertEqual((o["android"], o["phone_shots"]), ("true", "true"), f)
-        # Android runs, its screens don't: the engine, the build and smoke tools, Windows-only code.
+        # Android runs, its screens don't: the engine, the build and smoke tools, Windows-only code,
+        # and the desktop's windows.
         for f in ("crates/engine/src/lib.rs", "tools/android/smoke.sh", "tools/android/build-android.mjs",
-                  "tools/ffmpeg/build.sh", "crates/app/src/win32.rs"):
+                  "tools/ffmpeg/build.sh", "crates/app/src/win32.rs", "crates/app/src/statswin.rs",
+                  "crates/app/src/app.rs"):
             o = run(f).outputs()
             self.assertEqual((o["android"], o["phone_shots"]), ("true", "false"), f)
         # No Android, no screens; main and manual runs take them.
         self.assertEqual(run("crates/nmhost/src/main.rs").outputs()["phone_shots"], "false")
         self.assertEqual(run("README.md", event="push").outputs()["phone_shots"], "true")
+
+    def test_phone(self):
+        # The phone app's own code: the second emulator and the release build too.
+        for f in ("crates/app/src/phonekit.rs", "crates/app/src/zipphone.rs", "crates/app/src/android.rs",
+                  "crates/app/src/android/notices.rs", "crates/android/src/lib.rs",
+                  "android/app/build.gradle.kts", "tools/android/smoke.sh", "Cargo.lock"):
+            o = run(f).outputs()
+            self.assertEqual((o["android"], o["phone"]), ("true", "true"), f)
+        # Shared code runs the app in one emulator.
+        for f in ("crates/app/src/statswin.rs", "crates/app/src/app.rs", "crates/engine/src/lib.rs",
+                  "i18n/de.tsv"):
+            o = run(f).outputs()
+            self.assertEqual((o["android"], o["phone"]), ("true", "false"), f)
+        self.assertEqual(run("README.md").outputs()["phone"], "false")
+        self.assertEqual(run("README.md", event="schedule").outputs()["phone"], "true")
+        # Every file of the app that is the phone's own by its name is matched.
+        for f in (ROOT / "crates" / "app" / "src").glob("*.rs"):
+            if "phone" in f.name:
+                self.assertEqual(run(f"crates/app/src/{f.name}").outputs()["phone"], "true", f.name)
 
     def test_store_compliance(self):
         # What the merged release manifests are made of, and the job itself.

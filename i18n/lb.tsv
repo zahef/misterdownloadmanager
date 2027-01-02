@@ -14149,6 +14149,10 @@ menu	Classic	Klassesch
 #, machine
 menu	Clear all &filters	All &Filtere läschen
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Adress kopéieren
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Magnet-Link kopéieren
 #. menu command in the main window

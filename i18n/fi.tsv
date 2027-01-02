@@ -14150,6 +14150,10 @@ menu	Classic	Klassinen
 #, machine
 menu	Clear all &filters	Tyhjennä kaikki suodattimet(&F)
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Kopioi osoite
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Kopioi magneettilinkki
 #. menu command in the main window

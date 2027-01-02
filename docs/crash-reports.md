@@ -36,7 +36,7 @@ Turn it on or off any time in **Options → General → Send crash reports autom
 
 - **What happened:** the error and the place in MDM's code where it happened.
 - **The stack:** the place in MDM's code where it crashed or froze, and what every other part of it was doing.
-- **MDM's recent log:** for example "command AddUrl" or "window opened: add-url".
+- **MDM's recent log:** for example "command AddUrl" or "window opened: add-url". The files, folders and addresses it names show as `…`; the name of a site MDM downloads from can stay.
 - **The system:** MDM's version and how you installed it, your operating system and its version, the processor, the language and theme, and how many downloads and queues you have. These are counts only.
 
 It does **not** contain:

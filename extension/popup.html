@@ -160,6 +160,21 @@
             <button id="video-reset" type="button" class="btn" data-i18n="popup_video_reset"></button>
           </div>
         </div>
+        <section id="context-menus" class="card" aria-labelledby="context-menus-title">
+          <h2 id="context-menus-title" data-icon="rightClick" data-i18n="video_more"></h2>
+          <label class="toggle-row">
+            <span class="toggle-text" data-i18n="menu"></span>
+            <input id="menu-link" type="checkbox" class="toggle" role="switch" checked disabled>
+          </label>
+          <label class="toggle-row">
+            <span class="toggle-text" data-i18n="menu_selected"></span>
+            <input id="menu-selected" type="checkbox" class="toggle" role="switch" checked disabled>
+          </label>
+          <label class="toggle-row">
+            <span class="toggle-text" data-i18n="menu_all"></span>
+            <input id="menu-all" type="checkbox" class="toggle" role="switch" checked disabled>
+          </label>
+        </section>
         <section id="send" class="card send" aria-labelledby="send-title">
           <h2 id="send-title" data-i18n="popup_send_to"></h2>
           <label class="choice"><input type="radio" name="to" id="to-here"> <span data-i18n="popup_send_here"></span></label>

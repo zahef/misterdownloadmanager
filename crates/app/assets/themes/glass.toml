@@ -1,0 +1,179 @@
+# Glass: one of Mister Download Manager's built-in themes, and an example of a theme file.
+# Frosted panes over a cool, deep canvas: surfaces a step lighter than the window, hairline
+# borders in a translucent white (a translucent ink on the light side), soft periwinkle as the one
+# accent, and generous 8-point corners.
+#
+# egui draws into an opaque window and blurs nothing, so the glass is in the layering: button
+# faces, most hairlines and every hover and pressed shade are translucent tints (`#rrggbbaa`) laid
+# over the pane under them, which is what lets one sheet read over another. The panes themselves
+# are opaque, and so are three roles painted under or over something else: `field` (it also covers
+# a row's selection), `list.frame` (a list is filled with it before its inside) and `menu.border`
+# (Windows 11 draws it and takes no transparency). The main text stays at full strength on every
+# pane (4.5:1 or more); the accent is a fill or a line, never small text on the canvas.
+#
+# A theme file names only what it changes. A few seeds per variant derive every other colour
+# (`crate::derive`), so a role MDM adds later arrives in this look rather than the classic one.
+# The icons are Metro's: one-colour line art where the default look has pictures.
+
+name = "Glass"
+icons = "mono"
+icon-set = "metro"
+
+[controls]
+field-focus = "ring"
+check = "fluent"
+button = "fluent"
+progress = "bar"
+scroll = "overlay"
+caption = "metro"
+focus = "ring"
+
+# Its own title bar: Windows 11's buttons (nothing at rest, no red Close), the title centred.
+[chrome]
+base = "windows11"
+
+[chrome.caption]
+align = "centre"
+
+[sizes]
+radius = 8
+"radius.button" = 8
+"radius.part" = 6
+"radius.check" = 5
+"radius.flyout" = 14
+"radius.menu-item" = 8
+"radius.egui" = 8
+"radius.popup" = 10
+border = 1
+"focus-line" = 2
+"list.row" = 20
+"list.header" = 28
+
+[seeds.light]
+background = "#eef1fa"
+surface = "#f8f9fe"
+header = "#f3f5fc"
+text = "#141728"
+accent = "#3d56d6"
+selection = "#cdd7ff"
+error = "#c4122f"
+warning = "#875800"
+success = "#11764c"
+
+[seeds.dark]
+background = "#131626"
+surface = "#1b1f33"
+header = "#1f2339"
+text = "#f3f5ff"
+accent = "#8aa8ff"
+selection = "#4a63e0"
+error = "#ff8fa0"
+warning = "#ffd27a"
+success = "#62e0a8"
+
+[light]
+# Hairlines: the ink at a low alpha, so an edge is the pane's own colour, a shade deeper; the
+# list's and the menu's are that shade written out, opaque.
+"field.border" = "#1417282e"
+"button.border" = "#14172826"
+"list.frame" = "#d3d6e0"
+"tree.frame" = "#1417281f"
+"menu.border" = "#d6d7dc"
+"header.sep" = "#14172817"
+"list.grid" = "#1417280a"
+"menu.sep" = "#14172814"
+"egui.window.border" = "#14172829"
+
+# Frosted faces: white at most of its strength over the canvas, brighter under the pointer.
+# Text boxes and lists are that white over the canvas written out, opaque. Menus and tooltips are
+# opaque too: a menu is a window of its own, with nothing under it to show.
+"button" = "#ffffffb8"
+"button.hot" = "#ffffffeb"
+"button.pressed" = "#ffffff8c"
+"field" = "#fcfcfe"
+"menu" = "#fbfcff"
+"egui.window" = "#fbfcff"
+
+# Hover and pressed tints: the accent laid thinly over whatever pane is under the pointer.
+"toolbar.hot" = "#3d56d614"
+"toolbar.pressed" = "#3d56d624"
+"menu.hot" = "#3d56d61a"
+"subtle.hot" = "#3d56d612"
+"subtle.pressed" = "#3d56d61f"
+"row.pressed" = "#3d56d629"
+
+# The accent's fills carry white text; the selection is a pale wash with the ink on it.
+"button.accent" = "#3d56d6"
+"button.accent.hot" = "#4b64e3"
+"button.accent.pressed" = "#344bc2"
+"button.accent.text" = "#ffffff"
+"button.accent.text.pressed" = "#ffffff"
+"check.on" = "#3d56d6"
+"check.on.hot" = "#4b64e3"
+"check.on.pressed" = "#344bc2"
+"check.mark" = "#ffffff"
+# An empty box's edge at 3:1 on the canvas, not only on the panes.
+"check.border" = "#868894"
+"check.border.hot" = "#868894"
+"progress.bar" = "#3d56d6"
+"progress.track" = "#1417281a"
+"selection.text" = "#141728"
+"focus.ring" = "#3d56d6"
+"tree.lines" = "#14172817"
+# An inactive window's title, still at 4.5:1.
+"caption.text.inactive" = "#6c6f7e"
+
+"chip.web" = "#dfe6ff"
+"chip.torrent" = "#efe4fb"
+"chip.text" = "#141728"
+
+[dark]
+# Hairlines: white at a low alpha, the light catching a pane's edge; the list's and the menu's
+# are that shade written out, opaque.
+"field.border" = "#ffffff26"
+"button.border" = "#ffffff24"
+"list.frame" = "#2d303e"
+"tree.frame" = "#ffffff1c"
+"menu.border" = "#414557"
+"header.sep" = "#ffffff14"
+"list.grid" = "#ffffff08"
+"menu.sep" = "#ffffff14"
+"egui.window.border" = "#ffffff29"
+
+# Frosted faces: a thin white over the pane, a little more under the pointer. Text boxes and
+# lists are that white over the canvas written out, opaque.
+"button" = "#ffffff0f"
+"button.hot" = "#ffffff1f"
+"button.pressed" = "#ffffff08"
+"field" = "#1c1f2f"
+"menu" = "#1d2137"
+"egui.window" = "#1d2137"
+
+# Hover and pressed tints.
+"toolbar.hot" = "#ffffff14"
+"toolbar.pressed" = "#ffffff21"
+"menu.hot" = "#ffffff17"
+"subtle.hot" = "#ffffff12"
+"subtle.pressed" = "#ffffff1f"
+"row.pressed" = "#8aa8ff2e"
+
+# The accent's fills are light periwinkle, which carries the near-black canvas as its text.
+"button.accent" = "#8aa8ff"
+"button.accent.hot" = "#9db6ff"
+"button.accent.pressed" = "#7b98f0"
+"button.accent.text" = "#131626"
+"button.accent.text.pressed" = "#131626"
+"check.on" = "#8aa8ff"
+"check.on.hot" = "#9db6ff"
+"check.on.pressed" = "#7b98f0"
+"check.mark" = "#131626"
+"progress.bar" = "#8aa8ff"
+"progress.track" = "#ffffff17"
+"selection.text" = "#ffffff"
+"selection.muted" = "#f1f4ff"
+"focus.ring" = "#8aa8ff"
+"tree.lines" = "#ffffff14"
+
+"chip.web" = "#1e2b55"
+"chip.torrent" = "#2c1f4a"
+"chip.text" = "#e8ecff"

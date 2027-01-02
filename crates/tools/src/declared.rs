@@ -173,7 +173,7 @@ pub fn look_up(
     tracing::info!(page = %page, video = %declared.address, "the page declares its video");
     let theirs = resolve::look_up_kept(exe, &declared.address, &declared.browser(browser));
     if let Err(e) = &theirs {
-        tracing::info!(video = %declared.address, "the page's declared video: {e}");
+        tracing::info!(video = %declared.address, "the page's declared video: {e:?}");
     }
     settle(first, declared, theirs)
 }

@@ -2802,19 +2802,9 @@ pub fn on_wayland() -> bool {
     window_system().wayland
 }
 
-/// Linux: whether the main window can be hidden, with the notification area's icon as the way
-/// back. X11's always. A Wayland window is taken off the screen (unmapped) and mapped again as a
-/// new one; a desktop with a dock or a taskbar minimizes it there instead, as before. Hyprland,
-/// sway and other window managers have nowhere to minimize to and ignore it: the window stayed on
-/// the screen (#3615).
-#[cfg(target_os = "linux")]
-pub fn can_hide_main_window() -> bool {
-    !on_wayland() || !desktop_has_taskbar()
-}
-
 /// Linux: whether the desktop has a dock or a taskbar of its own ([`has_taskbar`]). A window
 /// manager on its own (Hyprland, sway, niri, river) has none; Wayland has no request that tells.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(test)))]
 pub fn desktop_has_taskbar() -> bool {
     has_taskbar(&std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default())
 }
@@ -6756,6 +6746,50 @@ fn ns_app() -> Option<*mut objc2::runtime::AnyObject> {
     (!app.is_null()).then_some(app)
 }
 
+/// macOS: every screen, whole (`NSScreen.frame`) and without its menu bar and Dock
+/// (`visibleFrame`), in AppKit's points from the first screen's top-left corner, as window
+/// places are; the first screen (the one places count from) first. Empty off the main thread.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+pub fn macos_screens() -> Vec<crate::scale::Screen> {
+    use objc2::msg_send;
+    use objc2::runtime::{AnyClass, AnyObject};
+    use objc2_foundation::NSRect;
+    let (Some(_), Some(cls)) = (ns_app(), AnyClass::get(c"NSScreen")) else {
+        return Vec::new();
+    };
+    let mut all = Vec::new();
+    // SAFETY: on the main thread (`ns_app`); `screens` is an NSArray of NSScreens, asked within
+    // its count, and both frames are NSRects. All are only read, within this call.
+    unsafe {
+        let screens: *mut AnyObject = msg_send![cls, screens];
+        if screens.is_null() {
+            return all;
+        }
+        let count: usize = msg_send![screens, count];
+        let mut first_height = 0.0;
+        for i in 0..count {
+            let screen: *mut AnyObject = msg_send![screens, objectAtIndex: i];
+            let frame: NSRect = msg_send![screen, frame];
+            let visible: NSRect = msg_send![screen, visibleFrame];
+            if i == 0 {
+                first_height = frame.size.height;
+            }
+            let place = |r: NSRect| {
+                crate::scale::from_appkit(
+                    first_height,
+                    [r.origin.x, r.origin.y, r.size.width, r.size.height],
+                )
+            };
+            all.push(crate::scale::Screen {
+                rect: place(frame),
+                work: place(visible),
+            });
+        }
+    }
+    all
+}
+
 /// macOS: whether the system's appearance is dark now (System Settings → Appearance, Auto
 /// included), from `NSApplication.effectiveAppearance`, which follows it live; `None` off the
 /// main thread or before macOS 10.14. Not the window's: MDM sets the window's own appearance to
@@ -6783,6 +6817,20 @@ pub fn macos_system_dark() -> Option<bool> {
         // NSAppearanceNameDarkAqua, its high-contrast and vibrant variants.
         Some(name.as_ref()?.to_string().contains("Dark"))
     }
+}
+
+/// macOS: whether another app is the active one now (Cmd+Tab, the Dock, a click on its window);
+/// false off the main thread.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+pub fn macos_another_app_active() -> bool {
+    use objc2::msg_send;
+    use objc2::runtime::Bool;
+    ns_app().is_some_and(|app| {
+        // SAFETY: on the main thread (`ns_app`); reads whether the application is active.
+        let active: Bool = unsafe { msg_send![app, isActive] };
+        !active.as_bool()
+    })
 }
 
 /// macOS: whether `NSApplication.sharedApplication` is currently the active foreground app with a
@@ -7307,6 +7355,136 @@ pub fn macos_step_back_if_lifted() {
     }
 }
 
+/// macOS: MDM's windows with a title: those on this Space's screens front to back (`ordered`;
+/// not those kept above every app's, a notice), else all, hidden ones too. Never the borderless
+/// ones (menus, the drop target). Empty off the main thread.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+fn macos_windows(
+    ordered: bool,
+) -> Vec<(*mut objc2::runtime::AnyObject, crate::dialogs::MacWindow)> {
+    use objc2::msg_send;
+    use objc2::runtime::{AnyObject, Bool};
+    use objc2_foundation::NSString;
+    let mut all = Vec::new();
+    // SAFETY: on the main thread (`ns_app`); both lists are NSArrays of NSWindows
+    // (`orderedWindows`: those on the screen, not the miniaturized ones), asked within their
+    // count; reads each one's style, level, Space, number and title, changing nothing.
+    unsafe {
+        let Some(app) = ns_app() else {
+            return all;
+        };
+        let windows: *mut AnyObject = if ordered {
+            msg_send![app, orderedWindows]
+        } else {
+            msg_send![app, windows]
+        };
+        if windows.is_null() {
+            return all;
+        }
+        let count: usize = msg_send![windows, count];
+        for i in 0..count {
+            let win: *mut AnyObject = msg_send![windows, objectAtIndex: i];
+            let style: usize = msg_send![win, styleMask];
+            // NSWindowStyleMaskTitled = 1 << 0.
+            if (style & 1) == 0 {
+                continue;
+            }
+            let visible: Bool = msg_send![win, isVisible];
+            let level: isize = msg_send![win, level];
+            let here: Bool = msg_send![win, isOnActiveSpace];
+            // NSNormalWindowLevel = 0. A window on another Space isn't in this one's order, and
+            // ordering it would bring it over.
+            if ordered && (level != 0 || !visible.as_bool() || !here.as_bool()) {
+                continue;
+            }
+            let title: *const NSString = msg_send![win, title];
+            let number: isize = msg_send![win, windowNumber];
+            if let Some(title) = title.as_ref() {
+                all.push((
+                    win,
+                    crate::dialogs::MacWindow {
+                        number,
+                        title: title.to_string(),
+                        visible: visible.as_bool(),
+                    },
+                ));
+            }
+        }
+    }
+    all
+}
+
+/// macOS: MDM's key window (its address, only compared), 0 while it has none or off the main
+/// thread.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+pub fn macos_key_window() -> usize {
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+    ns_app().map_or(0, |app| {
+        // SAFETY: on the main thread (`ns_app`); reads the application's key window.
+        let key: *mut AnyObject = unsafe { msg_send![app, keyWindow] };
+        key as usize
+    })
+}
+
+/// macOS: MDM's window the user works in, None while another app is active: the key window, or
+/// the front one while a menu's window (which has no title) has the keys.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+pub(crate) fn macos_front_window() -> Option<crate::dialogs::MacWindow> {
+    use objc2::msg_send;
+    use objc2::runtime::Bool;
+    let app = ns_app()?;
+    // SAFETY: on the main thread (`ns_app`); reads whether the application is active.
+    let active: Bool = unsafe { msg_send![app, isActive] };
+    if !active.as_bool() {
+        return None;
+    }
+    let key = macos_key_window();
+    let mut all = macos_windows(true);
+    let at = all
+        .iter()
+        .position(|(w, _)| *w as usize == key)
+        .unwrap_or(0);
+    (at < all.len()).then(|| all.swap_remove(at).1)
+}
+
+/// macOS: the number of the window of a dialog that is opening (`dialogs::opening_window`).
+#[cfg(target_os = "macos")]
+pub fn macos_opening_window(title: &str, taken: &[isize]) -> Option<isize> {
+    let all: Vec<_> = macos_windows(false).into_iter().map(|(_, w)| w).collect();
+    crate::dialogs::opening_window(&all, title, taken)
+}
+
+/// macOS: puts the main window's dialogs (`owned`, their windows' numbers) that are behind it
+/// right above it, in their own order (`dialogs::behind_main`); the keyboard stays where it is.
+/// Gives the numbers of MDM's windows on the screen as they were, front to back, and of those it
+/// moved.
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+pub fn macos_keep_above_main(owned: &[isize]) -> (Vec<isize>, Vec<isize>) {
+    use objc2::msg_send;
+    use objc2::runtime::AnyObject;
+    let (wins, order): (Vec<*mut AnyObject>, Vec<crate::dialogs::MacWindow>) =
+        macos_windows(true).into_iter().unzip();
+    let numbers = order.iter().map(|w| w.number).collect();
+    let mut lifted = Vec::new();
+    let Some(main) = order.iter().find(|w| w.title == crate::MAIN_TITLE) else {
+        return (numbers, lifted);
+    };
+    for i in crate::dialogs::behind_main(&order, owned) {
+        // SAFETY: on the main thread (`macos_windows` gives windows only there), an NSWindow of
+        // ours still on the screen, ordered by the number of another; NSWindowAbove = 1.
+        unsafe {
+            let _: () = msg_send![wins[i], orderWindow: 1isize, relativeTo: main.number];
+        }
+        lifted.push(order[i].number);
+    }
+    (numbers, lifted)
+}
+
 /// macOS: whether MDM's titled window named `title` is miniaturized into the Dock now (None: no
 /// such window). egui reads it only as the window opens (egui#3494); the freeze watchdog asks at
 /// each frame's logic whether anything of MDM's is on screen (#1481).
@@ -7779,17 +7957,23 @@ mod macos_focus_tests {
     fn appkit_off_the_main_thread_does_nothing() {
         std::thread::spawn(|| {
             assert!(super::ns_app().is_none());
+            assert!(!super::macos_another_app_active());
             super::macos_activate_app();
             super::macos_unhide_app();
             super::macos_hide_window();
             super::macos_hide_main_window();
             super::macos_activate_and_show();
             assert!(!super::macos_is_active_and_visible());
+            assert!(super::macos_screens().is_empty());
             assert_eq!(
                 super::macos_bring_window_forward("Download File Info"),
                 None
             );
             assert_eq!(super::macos_window_miniaturized("Download File Info"), None);
+            assert_eq!(super::macos_front_window(), None);
+            assert_eq!(super::macos_key_window(), 0);
+            assert_eq!(super::macos_opening_window("Download File Info", &[]), None);
+            super::macos_keep_above_main(&[1]);
             super::dock_progress(Some(0.5));
             super::dock_progress(None);
         })

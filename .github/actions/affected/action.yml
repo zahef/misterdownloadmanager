@@ -28,6 +28,9 @@ outputs:
   phone_shots:
     description: "true when the phone's screens can change (Android's screenshots job)"
     value: ${{ steps.decide.outputs.phone_shots }}
+  phone:
+    description: "true when the phone app's own code changed (Android's second emulator, its release build)"
+    value: ${{ steps.decide.outputs.phone }}
   store:
     description: "true when Android's store compliance job runs (its manifests and Gradle files)"
     value: ${{ steps.decide.outputs.store }}

@@ -102,7 +102,7 @@ impl Entry {
             Kind::Video
         } else if item.gallery.is_some() {
             Kind::Gallery
-        } else if matches!(item.url.scheme(), "ftp" | "ftps" | "sftp") {
+        } else if mdm_engine::ftp::is_ftp(&item.url) {
             Kind::Ftp
         } else {
             Kind::File
@@ -529,6 +529,24 @@ mod tests {
             kind: Kind::File,
             reason: (outcome == Outcome::Failed).then(|| "network".into()),
         }
+    }
+
+    /// A download over FTP counts as FTP however its connection is secured.
+    #[test]
+    fn every_ftp_address_counts_as_ftp() {
+        let kind = |url: &str| {
+            let item = crate::model::Item::new(
+                1,
+                url.parse().unwrap(),
+                "a.iso".into(),
+                crate::model::Category::General,
+            );
+            Entry::of(&item, Outcome::Finished, 0).kind
+        };
+        for scheme in ["ftp", "ftps", "ftpes"] {
+            assert_eq!(kind(&format!("{scheme}://example.org/a.iso")), Kind::Ftp);
+        }
+        assert_eq!(kind("https://example.org/a.iso"), Kind::File);
     }
 
     /// Lines appended one write at a time read back as they were, in order, after a reopen.

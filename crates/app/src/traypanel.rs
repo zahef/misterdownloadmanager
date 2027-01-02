@@ -31,7 +31,7 @@ pub const FOOT: f32 = 44.0;
 const MOST: usize = 5;
 /// Between the icon and the panel, and between the panel and the screen's edge.
 const GAP: f32 = 8.0;
-/// Where no work area is known (Linux, macOS) and the tray gave no place for the click: the
+/// Where no work area is known (native Wayland) and the tray gave no place for the click: the
 /// height kept free at the top for a desktop's top bar (GNOME's, macOS's menu bar), whose tray
 /// sits at the top right.
 const TOP_BAR: f32 = 40.0;
@@ -214,13 +214,13 @@ fn height(rows: usize) -> f32 {
 
 /// Where the panel goes for a click at `at`: centred over it and above it, inside the screen's
 /// work area (`area`: the screen without the taskbar), so it sits beside the taskbar wherever
-/// that is (at the bottom, the top or a side). Where the work area isn't known (Linux, macOS),
-/// below the click when there is no room above it (macOS's menu bar, a panel at the top).
+/// that is (at the bottom, the top or a side: macOS's menu bar). Where the work area isn't known
+/// (native Wayland), below the click when there is no room above it (a panel at the top).
 ///
 /// Where the tray gave no place for the click (a StatusNotifierItem host may send 0, 0): in the
 /// work area's corner at the bottom on the reading side's end, where Windows' own flyouts open
-/// for its taskbar; with no work area either, at the top on that side under a top bar (GNOME's
-/// tray and macOS's menu bar are at the top right), on the screen `screen` (its size). Native
+/// for its taskbar (on macOS at the top, under the menu bar its icon is in); with no work area
+/// either, at the top on that side under a top bar (GNOME's tray is at the top right), on the screen `screen` (its size). Native
 /// Wayland places windows itself: there it goes where the compositor puts it.
 pub fn place(at: Option<Pos2>, size: Vec2, area: Option<Rect>, screen: Option<Vec2>) -> Pos2 {
     let end = |left: f32, right: f32| {
@@ -247,7 +247,14 @@ pub fn place(at: Option<Pos2>, size: Vec2, area: Option<Rect>, screen: Option<Ve
             }
             pos2(wanted.x, if wanted.y < 0.0 { at.y + GAP } else { wanted.y })
         }
-        (None, Some(a)) => pos2(end(a.min.x, a.max.x), a.max.y - size.y - GAP),
+        (None, Some(a)) => {
+            let y = if cfg!(target_os = "macos") {
+                a.min.y + GAP
+            } else {
+                a.max.y - size.y - GAP
+            };
+            pos2(end(a.min.x, a.max.x), y)
+        }
         (None, None) => {
             let right = screen
                 .filter(|s| s.x > size.x)
@@ -564,7 +571,15 @@ mod tests {
         let bottom = Rect::from_min_max(pos2(0.0, 0.0), pos2(1920.0, 1040.0));
         assert_eq!(
             place(None, size, Some(bottom), None),
-            pos2(1920.0 - 380.0 - GAP, 1040.0 - 200.0 - GAP)
+            // macOS's icons are in the menu bar, at the top.
+            pos2(
+                1920.0 - 380.0 - GAP,
+                if cfg!(target_os = "macos") {
+                    GAP
+                } else {
+                    1040.0 - 200.0 - GAP
+                }
+            )
         );
         assert_eq!(
             place(None, size, None, Some(vec2(2560.0, 1440.0))),

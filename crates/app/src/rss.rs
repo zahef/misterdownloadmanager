@@ -17,8 +17,8 @@ use serde::{Deserialize, Serialize};
 pub const MAX_FEED: u64 = 5 << 20;
 /// Articles kept per feed (the newest).
 pub const KEEP_ARTICLES: usize = 200;
-/// Article ids remembered per feed as already seen (more than are kept: a feed that drops an
-/// article and lists it again doesn't make it new).
+/// Article ids remembered per feed as already seen, beside all it lists now (more than are kept: a
+/// feed that drops an article and lists it again doesn't make it new).
 const KEEP_SEEN: usize = 1000;
 /// How often feeds are fetched by default, minutes.
 pub const DEFAULT_MINUTES: u32 = 30;
@@ -266,11 +266,14 @@ impl Feed {
             .filter(|a| !seen.contains(a.id.as_str()))
             .cloned()
             .collect();
-        let mut ids: Vec<String> = fresh.iter().map(|a| a.id.clone()).collect();
-        ids.append(&mut self.seen);
-        ids.truncate(KEEP_SEEN);
-        self.seen = ids;
         let known: HashSet<String> = parsed.articles.iter().map(|a| a.id.clone()).collect();
+        // The ones listed now first: forgotten, they would be news at the next fetch. Never
+        // fewer than are remembered: a fetch that comes back empty once brings no backlog either.
+        let keep = (KEEP_SEEN + parsed.articles.len()).max(self.seen.len());
+        let mut ids: Vec<String> = parsed.articles.iter().map(|a| a.id.clone()).collect();
+        ids.extend(self.seen.drain(..).filter(|id| !known.contains(id)));
+        ids.truncate(keep);
+        self.seen = ids;
         let mut kept = parsed.articles;
         kept.extend(self.articles.drain(..).filter(|a| !known.contains(&a.id)));
         kept.truncate(KEEP_ARTICLES);
@@ -954,6 +957,44 @@ mod tests {
         let got = s.fetched(f, art("2", "Open Show S01E02"), 300);
         assert_eq!(got.len(), 1, "an article after the backlog is taken");
         assert_eq!(got[0].1.id, "2");
+    }
+
+    /// A feed longer than the ids kept (`KEEP_SEEN`) is no news either while it doesn't change,
+    /// nor is an article that stays in it while a thousand newer ones come and go.
+    #[test]
+    fn a_long_feed_keeps_its_backlog_a_backlog() {
+        let feed = |ids: &mut dyn Iterator<Item = usize>| Parsed {
+            title: "Shows".into(),
+            articles: ids
+                .map(|n| Article {
+                    id: n.to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+        };
+        let ids = |v: Vec<Article>| v.into_iter().map(|a| a.id).collect::<Vec<_>>();
+        let mut f = Feed::default();
+        for fetch in 1..=3 {
+            let news = f.take(feed(&mut (1..=1500).rev()), fetch);
+            assert_eq!(news.len(), 0, "nothing new was posted (fetch {fetch})");
+        }
+        assert_eq!(ids(f.take(feed(&mut (1..=1501).rev()), 4)), ["1501"]);
+        // Empty for once (its site in trouble), then whole again: still no news.
+        assert_eq!(f.take(feed(&mut std::iter::empty()), 5).len(), 0);
+        assert_eq!(f.take(feed(&mut (1..=1501).rev()), 6).len(), 0);
+        assert_eq!(f.seen.len(), 1501, "each id once");
+        // One left out for once, a new one in its place: no news when it is back.
+        assert_eq!(ids(f.take(feed(&mut (2..=1502).rev()), 7)), ["1502"]);
+        assert_eq!(f.take(feed(&mut (1..=1501).rev()), 8).len(), 0);
+
+        // Article 0 stays, ten newer ones at each fetch.
+        let mut f = Feed::default();
+        f.take(feed(&mut std::iter::once(0)), 1);
+        for n in 0..150 {
+            let new = n * 10 + 1..=n * 10 + 10;
+            let got = f.take(feed(&mut new.clone().chain([0])), 2);
+            assert_eq!(ids(got), new.map(|n| n.to_string()).collect::<Vec<_>>());
+        }
     }
 
     /// A search feed is empty until what it looks for is posted: its first good fetch holds no

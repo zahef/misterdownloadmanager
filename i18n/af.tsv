@@ -14149,6 +14149,10 @@ menu	Classic	Klassiek
 #, machine
 menu	Clear all &filters	Vee alle &filters uit
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Kopieer adres
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Kopieer magneetskakel
 #. menu command in the main window

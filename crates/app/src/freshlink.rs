@@ -63,14 +63,9 @@ fn matches(item: &Item, offer: &Offer) -> Option<u8> {
     let waiting = item.waits_for_address
         && item.live.is_none()
         && item.status != Status::Complete
-        && item.video.is_none()
-        && item.gallery.is_none()
-        && item.torrent.is_none()
-        && item.remote.is_none()
-        && item.zip.is_none()
+        && item.engine_file()
         && !item.is_private_window()
-        && !offer.private
-        && item.url != *offer.url;
+        && !offer.private;
     if !waiting {
         return None;
     }
@@ -118,20 +113,42 @@ pub fn same_file(a: &Offer, b: &Offer) -> bool {
     }
 }
 
+/// #4102: a stable HTTP address can point to a fresh download. A form needs more than
+/// its address, and a video or another kind of download has its own way of refreshing.
+pub fn can_recheck(item: &Item) -> bool {
+    item.engine_file()
+        && item.context.post.is_none()
+        && matches!(item.url.scheme(), "http" | "https")
+}
+
 /// The download waiting for a new address that `offer` is for: the best match (same name and
 /// size before the name alone), the newest of equals. None: the offer is a download of its own.
-pub fn waiting_for(items: &[Item], offer: &Offer) -> Option<u64> {
+pub fn waiting_for(items: &[Item], offer: &Offer, refreshing: impl Fn(u64) -> bool) -> Option<u64> {
     items
         .iter()
-        .filter_map(|i| matches(i, offer).map(|m| (m, i.id)))
+        .filter_map(|i| {
+            let confidence = matches(i, offer)?;
+            // The same address belongs to the duplicate check unless a Refresh window
+            // will verify it. Prefer that exact row to another waiting for a similar file.
+            let same = i.url == *offer.url;
+            if same && !(can_recheck(i) && refreshing(i.id)) {
+                return None;
+            }
+            Some((same, confidence, i.id))
+        })
         .max()
-        .map(|(_, id)| id)
+        .map(|(_, _, id)| id)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::Category;
+
+    // Waiting automatically, without an open Refresh window.
+    fn waiting_for(items: &[Item], offer: &Offer) -> Option<u64> {
+        super::waiting_for(items, offer, |_| false)
+    }
 
     fn url(s: &str) -> Url {
         Url::parse(s).unwrap()
@@ -244,6 +261,20 @@ mod tests {
             waiting_for(&items, &offer(&same, "Lab.Archive.part1.rar", Some(SIZE))),
             None
         );
+    }
+
+    #[test]
+    fn an_open_refresh_window_takes_its_own_address_before_a_similar_download() {
+        let mut other = waiting(2);
+        other.url = url(NEW);
+        let items = [waiting(1), other];
+        let same = url(OLD);
+        let candidate = offer(&same, "Lab.Archive.part1.rar", Some(SIZE));
+        assert_eq!(
+            super::waiting_for(&items, &candidate, |id| id == 1),
+            Some(1)
+        );
+        assert_eq!(waiting_for(&items, &candidate), Some(2));
     }
 
     /// Only a download that waits for an address, isn't finished, and is a file's (not a gallery's).

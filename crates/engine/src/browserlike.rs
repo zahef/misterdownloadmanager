@@ -817,6 +817,7 @@ mod imp {
                 url: url.clone(),
                 len: resp.content_length(),
                 from: resp.remote_addr(),
+                version: format!("{:?}", resp.version()),
             };
             let body = Stream {
                 len: head.len,

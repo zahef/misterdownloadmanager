@@ -54,7 +54,7 @@ CROPS = [
     ("dialog bar", "d", (0, 0, 0, 34), 1),
 ]
 # Right-to-left languages: the window mirrored, so are the crops.
-RTL = ("ar", "he", "fa", "ur")
+RTL = ("ar", "he", "fa", "ug", "ur")
 MAGENTA = (255, 0, 255)
 # MDM_RENDERER's names for Mesa's llvmpipe (renderer.rs).
 LLVMPIPE = ("llvmpipe", "mesa")

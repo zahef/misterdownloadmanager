@@ -7,6 +7,7 @@ import android.os.Build
 import android.util.Log
 import android.view.PixelCopy
 import android.view.View
+import java.lang.ref.WeakReference
 
 /**
  * A phone that leaves pages black (#2736), for tests on a machine that doesn't: `--es
@@ -18,23 +19,29 @@ import android.view.View
  * - `black-all`: black either way.
  * - `late`: a page's first frame with the chip comes 6 s late, and stays: a slow phone, not a broken one.
  * - `picture-silent`, `page-silent`: `black`, and the screen's picture or the page never answers.
- * - `hang`: Android's drawing thread stops for good at the next page drawn (Android 14 and later).
+ * - `hang`: Android's drawing thread stops for good at the first page drawn once the browser has come
+ *   to the front again (Android 14 and later): never in the window that is leaving as this is set.
  */
 internal object DrawFault {
     @Volatile
     private var fault = ""
     private var since = 0L
+    private var fronts = 0
+    private var told: Pair<WeakReference<PageView>, Boolean>? = null
     private val white = Paint().apply { color = Color.WHITE }
 
     fun set(name: String) {
         Log.i(Browser.TAG, "test fault: $name")
         fault = if (name == "none") "" else name
         since = 0L
+        fronts = BrowserWatch.fronts
         BrowserTabs.all().forEach { it.web?.invalidate() }
     }
 
     fun draw(view: PageView, canvas: Canvas) {
+        tell(view, canvas.isHardwareAccelerated)
         if (fault.isEmpty()) return
+        if (fault == "hang" && (!BrowserWatch.inFront || BrowserWatch.fronts == fronts)) return
         if (!canvas.isHardwareAccelerated && fault != "black-all") return
         if (fault == "late") {
             val now = android.os.SystemClock.uptimeMillis()
@@ -52,6 +59,13 @@ internal object DrawFault {
         if (fault == "hang") hang(view)
     }
 
+    /** How a page is drawn, once for each change: the smoke test reads it. */
+    private fun tell(view: PageView, chip: Boolean) {
+        if (told?.let { it.first.get() === view && it.second == chip } == true) return
+        told = WeakReference(view) to chip
+        Log.i(Browser.TAG, "test: a page drawn ${if (chip) "with" else "without"} the graphics chip")
+    }
+
     private const val LATE_MS = 6_000L
 
     fun pictureSilent() = fault == "picture-silent"
@@ -63,6 +77,8 @@ internal object DrawFault {
         fault = "black"
         val bitmap = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
         val request = PixelCopy.Request.Builder.ofWindow(view).setDestinationBitmap(bitmap).build()
+        // The next thing drawn waits for that thread, and the main thread with it: soon, by itself.
+        view.postInvalidateDelayed(1000)
         PixelCopy.request(request, { it.run() }) {
             Log.i(Browser.TAG, "test fault: the drawing thread (${Thread.currentThread().name}) hangs")
             while (true) Thread.sleep(60_000) // sleep-ok: the hang is the fault being tested

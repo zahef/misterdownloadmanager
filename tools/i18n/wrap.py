@@ -32,6 +32,14 @@ def split_args(s, start):
                 quote = False
         elif c == '"':
             quote = True
+        elif s.startswith("//", i):  # a comment (a translator note too): its commas, quotes and
+            end = s.find("\n", i)  # brackets are not the call's
+            i = len(s) if end < 0 else end
+            continue
+        elif s.startswith("/*", i):
+            end = s.find("*/", i + 2)
+            i = len(s) if end < 0 else end + 2
+            continue
         elif c in "([{":
             depth += 1
         elif c in ")]}":

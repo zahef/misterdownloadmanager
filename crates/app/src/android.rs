@@ -13,6 +13,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 pub mod handed;
+pub mod keyboard;
+pub mod media;
 pub mod notices;
 // The full edition's own updater: not in the Google Play edition (build.rs, edition.rs).
 #[cfg(self_update)]
@@ -371,7 +373,8 @@ pub trait Host: Send + Sync + 'static {
     /// A question to the activity that answers (`Platform.call`): `notifyState` (`on`, `ask`:
     /// never asked yet, or `off`), `notifyAsk` (Android's question, once), `online` (`1` or
     /// `0`), `metered` (`1,mobile`, `0,wifi`: the active network metered or not, and its kind;
-    /// empty without one), `shareText` (Android's share sheet with `arg`).
+    /// empty without one), `shareText` (Android's share sheet with `arg`), `mediaChanged` (the
+    /// files `arg`, one a line, looked at by Android's media library now: [`media::changed`]).
     fn query(&self, _what: &str, _arg: Option<&str>) -> Result<Option<String>, String> {
         Err("not answered here".into())
     }
@@ -381,7 +384,8 @@ pub trait Host: Send + Sync + 'static {
     /// A file or folder in a folder picked on a removable drive, through the grant the picker
     /// gave (`Docs.kt`, [`DocFolders`]): `op` is `covers` (`1` or `0`), `stat` (`d` a folder,
     /// `f<size>` a file), `mkdirs`, `rename` (to the name `arg`: the name it has now) or `delete`.
-    /// `Ok(None)`: nothing is there; `Err("exists")`: the name is taken.
+    /// `Ok(None)`: nothing is there; `Err("exists")`: the name is taken. `release` with a JSON
+    /// list of the paths in use for `path`: the folders holding none of them are given back.
     fn doc(&self, _op: &str, _path: &str, _arg: Option<&str>) -> Result<Option<String>, String> {
         Err("no documents here".into())
     }
@@ -417,6 +421,120 @@ impl DocFolders {
             .map_err(doc_error)?
             .ok_or_else(|| std::io::ErrorKind::NotFound.into())
     }
+}
+
+/// Give back, beside the start, the access to folders picked on a removable drive that nothing
+/// uses any more (#2736, [`give_back`]); `history` is the drop list of folders used before. Not
+/// when the list didn't read as it stood: what it says now isn't what is in use.
+#[cfg(target_os = "android")]
+fn release_unused_folders(data: &std::path::Path, history: &[String]) {
+    if crate::store::in_trouble() {
+        tracing::warn!("folder access: the list didn't read, nothing given back");
+        return;
+    }
+    let (data, history) = (data.to_owned(), history.to_vec());
+    crate::launch::spawn("folder access", move || {
+        // The activity gives the host a moment after this start began (`MainActivity.onCreate`):
+        // not waited for, nearly every start found none and gave nothing back.
+        let host = HOST.wait();
+        let ask = |op: &str, path: &str| host.doc(op, path, None);
+        let gone = give_back(&ask, &data, &history);
+        CLOSED.lock().unwrap().extend(gone);
+    });
+}
+
+/// Folders on a removable drive found without access at this start, for the app to take off the
+/// drop list of folders used before ([`closed_folders`]).
+static CLOSED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// The folders of the drop list that MDM has no access to (any more), once each: choosing one
+/// there would only fail.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn closed_folders() -> Vec<String> {
+    std::mem::take(&mut *CLOSED.lock().unwrap())
+}
+
+/// The access to the picked folders nothing uses given back, asked of the system through `ask`
+/// (an operation of `Docs.kt` and its path): each folder ever picked kept it for good, and Android
+/// keeps a limited number for an app. In use is every path MDM's files in `data` name
+/// ([`named_paths`]): the download folders, every download's place. A folder picked since this
+/// start is kept whatever they say (`Docs.kt`). Then, never before, the folders of `history` that
+/// have no access.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn give_back(
+    ask: &dyn Fn(&str, &str) -> Result<Option<String>, String>,
+    data: &std::path::Path,
+    history: &[String],
+) -> Vec<String> {
+    if let Some(used) = named_paths(data) {
+        match ask("release", &serde_json::Value::from_iter(used).to_string()) {
+            // Said for 0 too: the smoke test sees by it that the system was asked.
+            Ok(n) => tracing::info!("folder access: {} given back", n.unwrap_or_default()),
+            Err(e) => tracing::warn!("folder access: {e}"),
+        }
+    } else {
+        tracing::warn!("folder access: MDM's files don't all read, nothing given back");
+    }
+    // One the system doesn't answer about stays.
+    (history.iter())
+        .filter(|d| removable(std::path::Path::new(d.as_str())))
+        .filter(|d| matches!(ask("covers", d), Ok(Some(yes)) if yes != "1"))
+        .cloned()
+        .collect()
+}
+
+/// Every path under `/storage/` that MDM's own files name: the `.json` files in `data` and in
+/// the folders right under it, and their `.bak` copies (the list may be put back from one),
+/// whichever setting or record holds it, so that one added later is never missed. Only the drop
+/// list of folders used before (`folder_history`) isn't use: it keeps twenty, and nobody can take
+/// one off it. None when the list and settings (`downloads.json`)
+/// aren't there or a file doesn't read: what is in use isn't known then.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn named_paths(data: &std::path::Path) -> Option<std::collections::BTreeSet<String>> {
+    fn gather(v: &serde_json::Value, found: &mut std::collections::BTreeSet<String>) {
+        use serde_json::Value;
+        let mut text = |s: &str| {
+            if let Some(at) = s.find("/storage/") {
+                found.insert(s[at..].to_owned());
+            }
+        };
+        match v {
+            Value::String(s) => text(s),
+            Value::Array(a) => a.iter().for_each(|v| gather(v, found)),
+            Value::Object(o) => {
+                o.keys().for_each(|k| text(k));
+                (o.iter().filter(|(k, _)| *k != "folder_history"))
+                    .for_each(|(_, v)| gather(v, found));
+            }
+            _ => {}
+        }
+    }
+    let entries = |dir: &std::path::Path| -> Option<Vec<std::path::PathBuf>> {
+        let all = std::fs::read_dir(dir).ok()?;
+        all.map(|e| e.ok().map(|e| e.path())).collect()
+    };
+    let mut files = entries(data)?;
+    for dir in files.clone().iter().filter(|p| p.is_dir()) {
+        files.extend(entries(dir)?);
+    }
+    if !data.join("downloads.json").is_file() {
+        return None;
+    }
+    let mut found = std::collections::BTreeSet::new();
+    for file in files {
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        let ours = name.ends_with(".json") || name.contains(".json.") && name.ends_with(".bak");
+        if !ours || !file.is_file() {
+            continue;
+        }
+        let read = match std::fs::read(&file) {
+            // Done with since the folder was listed (a finished download's state).
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            read => read.ok()?,
+        };
+        gather(&serde_json::from_slice(&read).ok()?, &mut found);
+    }
+    Some(found)
 }
 
 /// Whether `path` is on a removable volume: `/storage/<volume>/...`, not the phone's own storage.
@@ -1078,6 +1196,7 @@ fn open_list(data: &std::path::Path, what: &str) -> crate::store::Loaded {
         }
         Err(e) => tracing::warn!("resume states kept beside the downloads: {e}"),
     }
+    release_unused_folders(data, &loaded.settings.folder_history);
     loaded
 }
 
@@ -1243,6 +1362,7 @@ pub fn run(
                 frames: 0,
                 keyboard: None,
                 field: None,
+                told: None,
             }))
         }),
     );
@@ -1740,8 +1860,12 @@ struct OnAndroid {
     /// The soft keyboard's kind last told to the activity (phonekit's `Keyboard`).
     keyboard: Option<crate::phonekit::Keyboard>,
     /// The text box with the keys as the keyboard was last told it ([`sync_field`]): its id,
-    /// its text and its cursor (characters).
-    field: Option<(egui::Id, String, (usize, usize))>,
+    /// its text and its cursor (characters), and where in it the keyboard's text (`typed`)
+    /// starts: a long box's is only the part round the cursor ([`keyboard`]).
+    field: Option<(egui::Id, String, (usize, usize), usize)>,
+    /// What the keyboard held before it was last told a long box's text, and when: until it
+    /// has the new one, what it holds is nothing typed ([`keyboard::not_yet_told`]).
+    told: Option<(String, std::time::Instant)>,
 }
 
 /// The app, waited for if the background runner is ticking it.
@@ -1752,15 +1876,24 @@ fn lock(app: &std::sync::Mutex<crate::app::App>) -> std::sync::MutexGuard<'_, cr
 }
 
 /// After the window's tick or the background runner's: the notifications' stops taken as the
-/// user's, and the running downloads listed for the notifications' thread when they changed.
+/// user's, the running downloads listed for the notifications' thread when they changed, and
+/// Android's media library told of finished files.
 #[cfg(target_os = "android")]
 fn after_tick(app: &mut crate::app::App) {
     static WATCHED: std::sync::Mutex<Vec<(u64, usize)>> = std::sync::Mutex::new(Vec::new());
     let running = app.running_jobs();
     let mut watched = WATCHED.lock().unwrap_or_else(|e| e.into_inner());
-    if running != *watched {
+    let moved = running != *watched;
+    if moved {
         notices::publish(app.watch_list());
         *watched = running;
+    }
+    // The gallery and the photo picker show a finished file at once (#2736).
+    static FILES: std::sync::Mutex<Option<media::Files>> = std::sync::Mutex::new(None);
+    let mut files = FILES.lock().unwrap_or_else(|e| e.into_inner());
+    let files = files.get_or_insert_default();
+    if files.due(moved, std::time::Instant::now()) {
+        media::changed(&files.news(app.finished_files()));
     }
     // While a queue has downloads to start, the service stays between two of them.
     notices::set_busy(app.background_busy());
@@ -1957,6 +2090,7 @@ impl OnAndroid {
             }
             self.keyboard = None;
             self.field = None;
+            self.told = None;
             if !self.typed.is_empty() {
                 self.typed.clear();
                 activity.set_text_input_state(TextInputState {
@@ -1998,24 +2132,38 @@ impl OnAndroid {
             );
             self.keyboard = Some(kind);
             // The keyboard starts again: it is told the box's text and cursor again.
-            if let Some((_, text, sel)) = &self.field {
-                activity.set_text_input_state(ime_state(text, *sel));
+            if let Some((id, text, sel, _)) = self.field.take() {
+                let part = keyboard::part(&text, sel);
+                self.tell(ctx, activity, id, text, sel, part);
             }
         }
         let state = activity.text_input_state();
         let now = state.text;
+        if let Some((before, when)) = &self.told {
+            if keyboard::not_yet_told(before, &self.typed, &now) {
+                // Never taken for typing: it would put one part of the text over another. Not
+                // there after a second, it is told again (`sync_field`, from what it holds).
+                if when.elapsed() > Duration::from_secs(1) {
+                    self.told = None;
+                    self.typed = now;
+                }
+                ctx.request_repaint();
+                return;
+            }
+            self.told = None;
+        }
         if now == self.typed {
             // The keyboard moved the cursor itself (Gboard's swipe along the space bar): the box's
             // cursor follows, a tap on the box no longer placing it (phonekit's `field`).
-            if let Some((id, text, sel)) = &mut self.field
-                && *text == now
+            if let Some((id, text, sel, start)) = &mut self.field
+                && keyboard::stands(text, *start, &now)
             {
                 let (a, b) = (state.selection.start, state.selection.end);
                 let ime_sel = (a.min(b), a.max(b));
-                if ime_sel != utf16_span(text, *sel)
+                if ime_sel != utf16_span(&now, keyboard::sel_within(*sel, *start, &now))
                     && let Some(mut edit) = egui::text_edit::TextEditState::load(ctx, *id)
                 {
-                    let at = |u: usize| chars_at_utf16(text, u);
+                    let at = |u: usize| *start + chars_at_utf16(&now, u);
                     let range = egui::text::CCursorRange::two(
                         egui::text::CCursor::new(at(ime_sel.0)),
                         egui::text::CCursor::new(at(ime_sel.1)),
@@ -2031,24 +2179,37 @@ impl OnAndroid {
         // The change lands where the keyboard made it: the box's text it replaced becomes the
         // box's selection, which what came replaces (a word typed over a selected one, a letter
         // typed in the middle, #2556). A box whose text isn't the keyboard's: from its end.
-        let (lo, hi, middle) = typed_edit(&self.typed, &now);
-        let placed = self
+        let edit = self
             .field
             .as_ref()
-            .filter(|(_, text, _)| *text == self.typed)
-            .and_then(|(id, _, _)| {
+            .filter(|(_, text, _, start)| keyboard::stands(text, *start, &self.typed))
+            .map(|(id, _, sel, start)| (*id, keyboard::edit(*sel, *start, &self.typed, &now)));
+        let placed = edit
+            .as_ref()
+            .and_then(|(id, (lo, hi, _))| {
                 let mut state = egui::text_edit::TextEditState::load(ctx, *id)?;
                 state
                     .cursor
                     .set_char_range(Some(egui::text::CCursorRange::two(
-                        egui::text::CCursor::new(lo),
-                        egui::text::CCursor::new(hi),
+                        egui::text::CCursor::new(*lo),
+                        egui::text::CCursor::new(*hi),
                     )));
                 state.store(ctx, *id);
                 Some(())
             })
             .is_some();
-        let (gone, came) = if placed {
+        // Only a part of the box's text, and its place not known: told again, not guessed.
+        if !placed
+            && self
+                .field
+                .as_ref()
+                .is_some_and(|(_, text, _, start)| *start > 0 || keyboard::is_long(text))
+        {
+            self.typed = now;
+            ctx.request_repaint();
+            return;
+        }
+        let (gone, came) = if let Some((_, (lo, hi, middle))) = edit.filter(|_| placed) {
             // A removal with nothing in its place: one Backspace takes the selection.
             let empty = middle.split('\n').next().is_none_or(str::is_empty);
             (usize::from(lo < hi && empty), middle)
@@ -2118,7 +2279,7 @@ impl OnAndroid {
         let said = kit.or(said);
         let known = match (&self.field, said) {
             (_, Some(text)) => text,
-            (Some((was, text, _)), None) if *was == id => text.clone(),
+            (Some((was, text, ..)), None) if *was == id => text.clone(),
             // A box that has the keys but said nothing yet: its first frame comes next.
             _ => return,
         };
@@ -2137,7 +2298,7 @@ impl OnAndroid {
                 let (a, b) = (r.primary.index.0, r.secondary.index.0);
                 (a.min(b).min(chars), a.max(b).min(chars))
             });
-        let same_box = self.field.as_ref().is_some_and(|(was, _, _)| *was == id);
+        let same_box = self.field.as_ref().is_some_and(|(was, ..)| *was == id);
         let ime = activity.text_input_state();
         // The keyboard typed since this frame's input was read: its text comes as the next
         // frame's events first (else that typing would be lost).
@@ -2147,21 +2308,54 @@ impl OnAndroid {
         }
         // The keyboard holds the box's text and cursor already (it typed them): left alone, so
         // the word it is composing (its suggestions, its autocorrection) goes on undisturbed.
-        let want = utf16_span(&known, sel);
-        let (a, b) = (ime.selection.start, ime.selection.end);
-        if same_box && ime.text == known && (a.min(b), a.max(b)) == want {
-            self.typed = known.clone();
-            self.field = Some((id, known, sel));
-            return;
+        let held = self
+            .field
+            .as_ref()
+            .map(|(.., start)| *start)
+            .filter(|start| same_box && keyboard::holds(&known, sel, *start, &self.typed));
+        if let Some(start) = held {
+            let want = utf16_span(&self.typed, keyboard::sel_within(sel, start, &self.typed));
+            let (a, b) = (ime.selection.start, ime.selection.end);
+            if (a.min(b), a.max(b)) == want {
+                self.field = Some((id, known, sel, start));
+                return;
+            }
         }
+        // The same part with its cursor elsewhere, or a new one.
+        let part = match held {
+            Some(start) => keyboard::Part {
+                start,
+                text: self.typed.clone(),
+            },
+            None => keyboard::part(&known, sel),
+        };
         tracing::debug!(
-            "keyboard told the box's text ({} chars, cursor {:?})",
+            "keyboard told the box's text ({} chars, from {}, cursor {:?})",
             chars,
+            part.start,
             sel
         );
-        activity.set_text_input_state(ime_state(&known, sel));
-        self.typed = known.clone();
-        self.field = Some((id, known, sel));
+        self.tell(ctx, activity, id, known, sel, part);
+    }
+
+    /// The keyboard told `part` of the text `text` of the box `id`, its cursor `sel`.
+    fn tell(
+        &mut self,
+        ctx: &egui::Context,
+        activity: &egui_winit::winit::platform::android::activity::AndroidApp,
+        id: egui::Id,
+        text: String,
+        sel: (usize, usize),
+        part: keyboard::Part,
+    ) {
+        let within = keyboard::sel_within(sel, part.start, &part.text);
+        activity.set_text_input_state(ime_state(&part.text, within));
+        let before = std::mem::replace(&mut self.typed, part.text);
+        if before != self.typed && (keyboard::is_long(&before) || keyboard::is_long(&text)) {
+            self.told = Some((before, std::time::Instant::now()));
+            ctx.request_repaint();
+        }
+        self.field = Some((id, text, sel, part.start));
     }
 }
 
@@ -2966,6 +3160,85 @@ mod tests {
             doc_error("no access".into()).kind(),
             std::io::ErrorKind::PermissionDenied
         );
+    }
+
+    /// #2736: the access to a picked folder is given back only when no file of MDM's names a path
+    /// there. Every setting and record counts, wherever it is kept; when one doesn't read, or the
+    /// list isn't there, nothing is known, and nothing may be given back.
+    #[test]
+    fn every_folder_mdms_files_name_is_in_use() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        assert_eq!(named_paths(data), None, "no list");
+        std::fs::write(
+            data.join("downloads.json"),
+            r#"{"settings": {"category_dirs": [["Video", "/storage/4A60-E415/Cinema"]],
+                "folder_history": ["/storage/7777-7777/Old"], "general": "/storage/emulated/0/Download"},
+                "items": [{"dest": "/storage/1234-ABCD/a \"b\"/c.zip"}]}"#,
+        )
+        .unwrap();
+        std::fs::write(data.join("notes.txt"), "/storage/5555-5555/no").unwrap();
+        std::fs::create_dir(data.join("states")).unwrap();
+        std::fs::write(
+            data.join("states/x.json"),
+            r#"{"file:///storage/9999-0000/key": null}"#,
+        )
+        .unwrap();
+        let found = named_paths(data).expect("all read");
+        assert_eq!(
+            found.iter().map(String::as_str).collect::<Vec<_>>(),
+            [
+                "/storage/1234-ABCD/a \"b\"/c.zip",
+                "/storage/4A60-E415/Cinema",
+                "/storage/9999-0000/key",
+                "/storage/emulated/0/Download",
+            ]
+        );
+        // The list may be put back from a copy of it: what one names is in use too.
+        let copy = r#"{"items": [{"dest": "/storage/8888-8888/before.zip"}]}"#;
+        std::fs::write(data.join("downloads.json.1.bak"), copy).unwrap();
+        let found = named_paths(data).expect("all read");
+        assert!(found.contains("/storage/8888-8888/before.zip"));
+        std::fs::write(data.join("rss.json"), "{cut sh").unwrap();
+        assert_eq!(named_paths(data), None, "a file that doesn't read");
+    }
+
+    /// The release itself, against a system that remembers what it was asked: only what no file
+    /// names is given back, and only then does the drop list lose the folders without access. When
+    /// a file doesn't read, nothing is given back.
+    #[test]
+    fn unused_folders_are_given_back_and_then_leave_the_drop_list() {
+        use std::cell::RefCell;
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        let (used, old) = ("/storage/4A60-E415/Cinema", "/storage/7777-7777/Old");
+        let list = serde_json::json!({
+            "settings": {"folder_history": [used, old]},
+            "items": [{"dest": format!("{used}/a.mkv")}],
+        });
+        std::fs::write(data.join("downloads.json"), list.to_string()).unwrap();
+        let kept = RefCell::new(vec![used, old]);
+        let ask = |op: &str, path: &str| match op {
+            "release" => {
+                let paths: Vec<String> = serde_json::from_str(path).unwrap();
+                let before = kept.borrow().len();
+                (kept.borrow_mut()).retain(|k| paths.iter().any(|p| p.starts_with(k)));
+                Ok(Some((before - kept.borrow().len()).to_string()))
+            }
+            "covers" => Ok(Some(u8::from(kept.borrow().contains(&path)).to_string())),
+            _ => Err(format!("asked {op}")),
+        };
+        let phone = "/storage/emulated/0/Download";
+        let history = [used, old, phone].map(String::from);
+        std::fs::write(data.join("rss.json"), "{cut sh").unwrap();
+        assert!(give_back(&ask, data, &history).is_empty());
+        assert_eq!(*kept.borrow(), [used, old]);
+        std::fs::write(data.join("rss.json"), "{}").unwrap();
+        assert_eq!(give_back(&ask, data, &history), [old]);
+        assert_eq!(*kept.borrow(), [used]);
+        // A system that doesn't answer: nothing leaves the drop list.
+        let silent = |_: &str, _: &str| Err("no answer".to_owned());
+        assert!(give_back(&silent, data, &history).is_empty());
     }
 
     /// A part file gone before its rename (the drive pulled, the file deleted): the rename

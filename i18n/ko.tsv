@@ -14150,6 +14150,10 @@ menu	Classic	클래식
 #, machine
 menu	Clear all &filters	모든 &필터 지우기
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	주소 복사
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	마그넷 링크 복사
 #. menu command in the main window

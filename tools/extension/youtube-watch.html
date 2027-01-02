@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="mdm-page" content="https://www.youtube.com/watch?v=mdmWatched1&amp;list=PL123">
+<title>The main video on a watch page</title>
+<!-- #3877: a watch page, its main player and the previews of its recommendations. -->
+<ytd-watch-flexy video-id="mdmWatched1">
+  <div id="movie_player" video-id="mdmWatched1">
+    <video data-expect="https://www.youtube.com/watch?v=mdmWatched1"></video>
+  </div>
+  <div id="related">
+    <ytd-compact-video-renderer>
+      <a href="/watch?v=mdmPreview1&amp;t=8s">
+        <div id="inline-preview-player">
+          <video data-expect="https://www.youtube.com/watch?v=mdmPreview1"></video>
+        </div>
+      </a>
+      <a href="/watch?v=mdmPreview1">First recommendation</a>
+    </ytd-compact-video-renderer>
+    <yt-lockup-view-model>
+      <video data-expect="https://www.youtube.com/watch?v=mdmPreview2"></video>
+      <a href="https://youtu.be/mdmPreview2">Second recommendation</a>
+    </yt-lockup-view-model>
+    <ytd-compact-video-renderer>
+      <video data-expect="none"></video>
+      <a href="/watch?v=mdmPreview3">One video</a>
+      <a href="/watch?v=mdmPreview4">Another video</a>
+    </ytd-compact-video-renderer>
+    <ytd-compact-video-renderer>
+      <video data-expect="none"></video>
+    </ytd-compact-video-renderer>
+  </div>
+</ytd-watch-flexy>

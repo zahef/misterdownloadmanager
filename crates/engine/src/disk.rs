@@ -112,6 +112,11 @@ pub fn volume_of(path: &Path) -> Option<Volume> {
     };
     let path = std::path::absolute(path).ok()?;
     let dir = path.ancestors().find(|p| p.is_dir())?;
+    // Android can hide a picked USB folder from ordinary path lookups (#3243). Above
+    // the grant, the first visible folder may be on the phone itself.
+    if dir != path.as_path() && crate::docs::covered(&path) && !crate::docs::covered(dir) {
+        return None;
+    }
     imp::volume_of(dir)
 }
 
@@ -896,6 +901,26 @@ mod tests {
             );
             assert!(v.free.abs_diff(free) < 1 << 30, "{v:?} against {free}");
         }
+    }
+
+    #[test]
+    fn a_picked_folder_never_borrows_space_from_outside_its_grant() {
+        use crate::docs;
+
+        // #3243: the phone can see a parent of the USB drive by path, but the picked
+        // folder and everything beneath it are accessible only through the provider.
+        docs::test::install();
+        let phone = tempfile::tempdir().unwrap();
+        let picked = phone.path().join(format!("{}usb", docs::test::ROOT));
+        assert!(volume_of(phone.path()).is_some());
+        assert!(docs::covered(&picked));
+        assert_eq!(volume_of(&picked), None);
+        assert_eq!(volume_of(&picked.join("new").join("file.bin")), None);
+
+        // A folder the OS can see inside the grant can still answer for a new subfolder.
+        std::fs::create_dir(&picked).unwrap();
+        assert!(volume_of(&picked).is_some());
+        assert!(volume_of(&picked.join("new")).is_some());
     }
 
     #[test]

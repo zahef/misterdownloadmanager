@@ -14149,6 +14149,10 @@ menu	Classic	کلاسک
 #, machine
 menu	Clear all &filters	تمام فلٹرز صاف کریں(&f)
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	پتہ کاپی کریں
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	میگنیٹ لنک کاپی کریں
 #. menu command in the main window

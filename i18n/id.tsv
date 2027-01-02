@@ -12440,6 +12440,10 @@ menu	Classic	Klasik
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	Clear all &filters	Hapus semua &filter
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Salin alamat
+#. menu command in the main window
 menu	Copy magnet link	Salin tautan magnet
 #. menu command in the main window
 menu	Create new queue	Buat antrean baru

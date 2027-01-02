@@ -1127,6 +1127,30 @@ fn settle(
     }
 }
 
+/// A stream's playlist or manifest at `address` as MDM reads it itself, without yt-dlp (as
+/// Options' proxy, or a site rule's for its address, #1960, and the browser's request for it);
+/// none for anything else, or from a site this edition doesn't download from.
+pub(crate) fn own_reading(
+    address: String,
+    browser: mdm_tools::proc::FromBrowser,
+) -> impl std::future::Future<Output = Option<Video>> + Send + 'static {
+    let mut opts = crate::settings::own_net();
+    if let Some(proxy) = url::Url::parse(&address)
+        .ok()
+        .as_ref()
+        .and_then(mdm_tools::proc::site_proxy)
+    {
+        opts.proxy = proxy;
+    }
+    let refused = crate::edition::refused(&address).is_some();
+    async move {
+        if refused {
+            return None;
+        }
+        mdm_tools::manifest::fetch(&address, &browser, &opts).await
+    }
+}
+
 /// The helpers of a look-up asked before they were known ([`Helpers::Later`]), waited for on its
 /// thread, the wait logged.
 fn waited(wait: Box<dyn FnOnce() -> Result<Known, Missing> + Send>) -> Result<Known, Missing> {
@@ -1182,22 +1206,12 @@ pub fn run(job: Job, helpers: Helpers, rt: tokio::runtime::Handle) -> std::io::R
             // Before anything is found: a choice taken from it reads it (`Lookups::pick`).
             let _ = merged.set(merge);
             let _ = whose.set(not_ours);
-            // A stream's playlist MDM reads exactly as yt-dlp would (as Options' proxy, or a
-            // site rule's for its address, #1960, and the browser's request for it); none for
-            // anything else.
+            // A stream's playlist MDM reads exactly as yt-dlp would; none for anything else.
             let fast = {
-                let (address, browser, ext) =
-                    (address.clone(), browser.clone(), external_subs.clone());
-                let mut opts = crate::settings::own_net();
-                if let Some(proxy) = url::Url::parse(&address)
-                    .ok()
-                    .as_ref()
-                    .and_then(mdm_tools::proc::site_proxy)
-                {
-                    opts.proxy = proxy;
-                }
+                let read = own_reading(address.clone(), browser.clone());
+                let ext = external_subs.clone();
                 async move {
-                    let mut v = mdm_tools::manifest::fetch(&address, &browser, &opts).await?;
+                    let mut v = read.await?;
                     merge_external_subs(&mut v, &ext);
                     Some(v)
                 }

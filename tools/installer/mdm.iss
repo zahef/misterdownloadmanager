@@ -161,7 +161,9 @@ lang_en.WindowsVersionNotSupported=This is the setup for 32-bit Windows, and thi
 
 [Tasks]
 Name: "browser"; Description: "{cm:TaskBrowser}"
-Name: "torrents"; Description: "{cm:TaskTorrents}"
+; Opt in each time. An update must not replay an old tick after someone switched
+; torrent programs or turned off the association in MDM (#4009).
+Name: "torrents"; Description: "{cm:TaskTorrents}"; Flags: unchecked checkedonce
 Name: "startup"; Description: "{cm:TaskStartup}"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:TaskGroupOther}"; Flags: unchecked
 

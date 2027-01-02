@@ -560,7 +560,7 @@ impl Tests {
             }
         };
         tracing::info!(
-            "archive test: {name}: damaged ({} entries; {}): {}",
+            "archive test: {name:?}: damaged ({} entries; {}): {:?}",
             damage.entries.len(),
             if damage.ranges.is_some() {
                 "placed"
@@ -812,7 +812,7 @@ fn damaged_text(entries: &[String]) -> String {
 fn not_tested(name: &str, e: &Error) -> String {
     let why = match e {
         Error::Damaged(said) => {
-            tracing::info!("archive test: {name}: 7-Zip didn't test it: {said}");
+            tracing::info!("archive test: {name:?}: 7-Zip didn't test it: {said:?}");
             crate::i18n::fmt(
                 // i18n: why an archive wasn't tested (after "Couldn't test {name}: "); 7-Zip is a program's name, {error} its words, in English
                 crate::i18n::t("7-Zip couldn't test it ({error})"),

@@ -19,17 +19,16 @@ pub fn extract(archive: &Path, format: Format, w: &mut Writer) -> Result<(), Err
     let entries = tar.entries().map_err(damaged)?;
     for entry in entries {
         let mut entry = entry.map_err(damaged)?;
-        let name = entry
-            .path()
-            .map(|p| p.to_string_lossy().into_owned())
-            .map_err(damaged)?;
+        // Not `path()`: on Windows it fails for a name that isn't UTF-8.
+        let name = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
         let kind = entry.header().entry_type();
         let mode = entry.header().mode().ok();
         if kind.is_dir() {
             w.dir(&name)?;
-        } else if kind.is_file() || kind.is_contiguous() {
-            let size = entry.header().size().ok();
-            w.file(&name, size, &mut entry, mode)?;
+        } else if kind.is_file() || kind.is_contiguous() || kind.is_gnu_sparse() {
+            // The entry's own size: the header's isn't it with a pax size record or holes.
+            let size = entry.size();
+            w.file(&name, Some(size), &mut entry, mode)?;
         } else if kind.is_gnu_longname()
             || kind.is_gnu_longlink()
             || kind.is_pax_global_extensions()

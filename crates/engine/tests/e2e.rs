@@ -1541,6 +1541,93 @@ async fn a_cdn_ignoring_one_range_in_three_stays_segmented() {
     a_cdn_ignoring_ranges_now_and_then(3, 45).await;
 }
 
+/// #4108: neither edge advertises ranges. The faster one ignores the request, but the
+/// other one sends exactly the part asked for. Hold back the probe until both have answered.
+#[tokio::test]
+async fn a_confirmed_range_counts_after_an_ignored_one() {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::{TcpListener, TcpStream};
+
+    async fn request(server: &TcpListener) -> (TcpStream, Option<(usize, usize)>) {
+        let (mut stream, _) = server.accept().await.unwrap();
+        let mut lines = BufReader::new(&mut stream).lines();
+        let mut part = None;
+        while let Some(line) = lines.next_line().await.unwrap() {
+            if line.is_empty() {
+                break;
+            }
+            if let Some(range) = line.to_ascii_lowercase().strip_prefix("range: bytes=") {
+                let (from, to) = range.split_once('-').unwrap();
+                part = Some((from.parse().unwrap(), to.parse().unwrap()));
+            }
+        }
+        (stream, part)
+    }
+
+    async fn answer(stream: &mut TcpStream, (from, to): (usize, usize), data: &[u8]) {
+        let part = &data[from..=to];
+        let head = format!(
+            "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {from}-{to}/{}\r\n\
+             Content-Length: {}\r\nETag: \"v1\"\r\nConnection: close\r\n\r\n",
+            data.len(),
+            part.len()
+        );
+        stream.write_all(head.as_bytes()).await.unwrap();
+        stream.write_all(part).await.unwrap();
+    }
+
+    let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let req = Request {
+        url: format!("http://{}/download.php", server.local_addr().unwrap())
+            .parse()
+            .unwrap(),
+        headers: Default::default(),
+        dest: Destination::File(dir.path().join("file.txt")),
+    };
+    let mut dl = Download::start(
+        req,
+        Options {
+            max_connections: 3,
+            ..fast_opts()
+        },
+    );
+    let mut data = vec![0; 3 * 65536];
+    content::fill(53, 0, &mut data);
+    let size = data.len();
+    let whole = format!(
+        "HTTP/1.1 200 OK\r\nContent-Length: {size}\r\nETag: \"v1\"\r\nConnection: close\r\n\r\n"
+    );
+    let out = tokio::time::timeout(SETTLE, async {
+        let (mut probe, range) = request(&server).await;
+        assert_eq!(range, None);
+        probe.write_all(whole.as_bytes()).await.unwrap();
+        let mut parts = [request(&server).await, request(&server).await];
+        parts.sort_by_key(|(_, range)| *range);
+        let [(mut ignored, middle), (mut last, tail)] = parts;
+        assert!(middle.is_some());
+        ignored.write_all(whole.as_bytes()).await.unwrap();
+        // The engine drops a 200 to a range request at its headers.
+        assert_eq!(ignored.read(&mut [0]).await.unwrap(), 0);
+        answer(&mut last, tail.unwrap(), &data).await;
+        assert_eq!(last.read(&mut [0]).await.unwrap(), 0);
+        // With ranges, the probe closes after its share and the middle is asked for again.
+        let _ = probe.write_all(&data).await;
+        loop {
+            tokio::select! {
+                done = dl.wait_mut() => break done.unwrap(),
+                (mut stream, range) = request(&server) => {
+                    answer(&mut stream, range.unwrap(), &data).await;
+                }
+            }
+        }
+    })
+    .await
+    .expect("the probe and both range answers finish");
+    assert_eq!(content_len(&out.path, 53), Some(size as u64));
+    assert_eq!(dl.snapshot().resumable, Some(true));
+}
+
 #[tokio::test]
 async fn probe_is_a_plain_get() {
     let s = server("rate=4M").await;
@@ -2283,6 +2370,25 @@ async fn resume_across_copies_with_their_own_etags_goes_on_by_their_bytes() {
 /// The same CDN met part way through a new download (#3486: it stopped at 50-80 % when a
 /// connection landed on another edge server, whose copy has its own ETag and date): it goes on,
 /// segmented, and the file is whole.
+/// Reconnects after truncated ranged answers, across several validator-less edge copies and
+/// concurrent connections, keep every saved byte aligned.
+#[tokio::test]
+async fn reconnect_truncation_without_validators_keeps_known_bytes() {
+    let s =
+        server("rate=2M&drop_after=300K&drop_every=2&nodes=2&node_validators=none&etag=none").await;
+    let (log, size) = fetch(&s, "/gen/8M/reconnect.bin?seed=42", 42, fast_opts()).await;
+    assert_eq!(size, 8 << 20);
+    let ranged = log.iter().filter(|e| e.range.is_some()).count();
+    assert!(
+        ranged >= 4 && log.iter().filter(|e| e.status == 206).count() >= 2,
+        "ranged connections reconnected and restarted after truncation: {:?}",
+        log.iter()
+            .map(|e| (e.status, e.range.clone(), e.if_range.clone()))
+            .collect::<Vec<_>>()
+    );
+    assert!(max_concurrent(&log) >= 2, "concurrent reconnects exercised");
+}
+
 #[tokio::test]
 async fn another_edge_copy_met_part_way_goes_on_by_its_bytes() {
     // Each answer cut after 1 MiB: the connections reconnect as they go, as over a far, unsteady
@@ -3295,13 +3401,33 @@ async fn a_download_completing_during_a_progress_save_finishes() {
     );
 }
 
+// The state just before the rename, with all the bytes committed. Putting it back beside
+// the finished file simulates a crash before the state was removed.
+async fn renamed_file(dir: &std::path::Path) -> mdm_engine::state::ResumeState {
+    let s = server("").await;
+    let mut dl = Download::start(
+        Request {
+            url: s.url("/gen/2M/f.bin?seed=13").parse().unwrap(),
+            headers: Default::default(),
+            dest: Destination::Dir(dir.to_owned()),
+        },
+        Options {
+            keep_state: true,
+            ..fast_opts()
+        },
+    );
+    dl.wait_mut().await.unwrap();
+    let saved = dl.snapshot().kept.unwrap();
+    assert_eq!(saved.downloaded(), saved.size);
+    (*saved).clone()
+}
+
 #[tokio::test]
 async fn crash_after_the_final_rename_completes_on_resume() {
-    let s = server("rate=1M").await;
-    let (_dir, state) = paused(&s, "/gen/8M/f.bin?seed=13").await;
-    // Simulate a crash right after the part file was renamed, before the state was removed.
-    let saved = mdm_engine::state::ResumeState::load(&state).unwrap();
-    std::fs::rename(mdm_engine::naming::part_path(&saved.dest), &saved.dest).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let saved = renamed_file(dir.path()).await;
+    let state = mdm_engine::state::state_path(&saved.dest);
+    saved.write(&state).unwrap();
     let out = Download::resume(state.clone(), Default::default(), fast_opts())
         .unwrap()
         .wait()
@@ -3309,6 +3435,56 @@ async fn crash_after_the_final_rename_completes_on_resume() {
         .expect("recognised as complete");
     assert_eq!(out.path, saved.dest);
     assert!(!state.exists(), "state removed");
+}
+
+#[tokio::test]
+async fn a_same_size_file_does_not_prove_the_final_rename_happened() {
+    let s = server("rate=1M").await;
+    let (_dir, state) = paused(&s, "/gen/8M/f.bin?seed=13").await;
+    let saved = mdm_engine::state::ResumeState::load(&state).unwrap();
+    assert!(saved.downloaded() < saved.size);
+    // A part is allocated at its final size from the start. Giving it the final name
+    // outside MDM doesn't make the missing bytes appear.
+    std::fs::rename(mdm_engine::naming::part_path(&saved.dest), &saved.dest).unwrap();
+    let before = std::fs::read(&saved.dest).unwrap();
+    assert_eq!(before.len() as u64, saved.size);
+    let err = Download::resume(state.clone(), Default::default(), fast_opts())
+        .unwrap()
+        .wait()
+        .await
+        .unwrap_err();
+    assert!(matches!(err, mdm_engine::Error::BadState(_)), "{err}");
+    assert!(state.exists());
+    assert!(std::fs::read(&saved.dest).unwrap() == before);
+}
+
+#[tokio::test]
+async fn resume_after_the_final_rename_checks_the_checksum_before_removing_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut saved = renamed_file(dir.path()).await;
+    let state = mdm_engine::state::state_path(&saved.dest);
+    saved.checksum = Some(sha256_of(13, 2 << 20));
+    saved.write(&state).unwrap();
+    std::fs::write(&saved.dest, generated(14, 2 << 20)).unwrap();
+    let mut dl = Download::resume(state.clone(), Default::default(), fast_opts()).unwrap();
+    let err = dl.wait_mut().await.unwrap_err();
+    assert!(
+        matches!(err, mdm_engine::Error::ChecksumMismatch(_)),
+        "{err}"
+    );
+    // The check's progress is shown of this size.
+    assert_eq!(dl.snapshot().size, Some(saved.size));
+    assert!(state.exists());
+    assert_eq!(content_len(&saved.dest, 14), Some(saved.size));
+
+    std::fs::write(&saved.dest, generated(13, 2 << 20)).unwrap();
+    let out = Download::resume(state.clone(), Default::default(), fast_opts())
+        .unwrap()
+        .wait()
+        .await
+        .unwrap();
+    assert_eq!(out.path, saved.dest);
+    assert!(!state.exists());
 }
 
 #[tokio::test]

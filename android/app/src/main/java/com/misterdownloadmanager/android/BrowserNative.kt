@@ -2,11 +2,22 @@ package com.misterdownloadmanager.android
 
 /**
  * The browser's calls into libmdm.so (crates/android/src/browser.rs): the app's words, the
- * edition's refusals, downloads and videos handed to MDM's engine, and the ad blocker. The
- * library is loaded by the time the browser opens: MainActivity (GameActivity) loads it, and the
- * browser opens only once MainActivity has started in this process ([BrowserActivity.onCreate]).
+ * edition's refusals, downloads and videos handed to MDM's engine, and the ad blocker.
+ *
+ * Each of MDM's two processes ([MdmApp]) has the library, with its own copy of everything in it.
+ * What is the engine's or the interface's is asked in MDM's process only ([AppLine]); the browser's
+ * own process calls the ad blocker, the search engines and whether an address is refused.
  */
 object BrowserNative {
+    init {
+        // Loaded already where MainActivity (GameActivity) did it.
+        System.loadLibrary("mdm")
+        nativeLog()
+    }
+
+    /** The library's log lines go to Android's log in this process too. */
+    private external fun nativeLog()
+
     /** Every word the browser shows, English to the interface's language (a JSON object). */
     external fun nativeTexts(): String
 
@@ -15,6 +26,12 @@ object BrowserNative {
 
     /** Why this edition doesn't offer `url` (the Play edition: YouTube), or null when it does. */
     external fun nativeRefused(url: String): String?
+
+    /**
+     * Times (a JSON array of ms since 1970) as MDM's own pages say them, in the interface's language
+     * ("Today 10:42", "30 November"): a JSON array of texts, in their order ([Browser.times]).
+     */
+    external fun nativeWhen(times: String): String
 
     /** What to say as the browser comes to the front (a video Download video added), once; null: nothing. */
     external fun nativeNotice(): String?

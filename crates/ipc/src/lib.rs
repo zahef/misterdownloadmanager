@@ -638,6 +638,29 @@ fn full(dir: PathBuf) -> PathBuf {
     std::path::absolute(&dir).unwrap_or(dir)
 }
 
+/// On Linux, Mullvad Browser gives what it starts a HOME of its own, where MDM's data folder isn't,
+/// and the user's in `BB_ORIGINAL_HOME` (#3398). First thing in `main`, this program starts over
+/// with that one (`set_var` would be unsafe); it goes on as it is if it can't. The browser's fonts
+/// and settings go too: with them MDM had boxes for letters and no dark theme. Tor Browser, which
+/// also sets `TOR_CONTROL_PASSWD` (empty), is left alone: MDM would fetch its files outside Tor.
+#[cfg(target_os = "linux")]
+pub fn restore_env() {
+    use std::os::unix::process::CommandExt;
+    if let Some(home) = std::env::var_os("BB_ORIGINAL_HOME")
+        && std::env::var_os("TOR_CONTROL_PASSWD").is_none()
+        && let Ok(program) = std::env::current_exe()
+    {
+        let _ = std::process::Command::new(program)
+            .args(std::env::args_os().skip(1))
+            .env("HOME", home)
+            .env_remove("BB_ORIGINAL_HOME")
+            .env_remove("FONTCONFIG_PATH")
+            .env_remove("FONTCONFIG_FILE")
+            .env_remove("GSETTINGS_BACKEND")
+            .exec();
+    }
+}
+
 /// The app's data folder, `%APPDATA%\misterdownloadmanager` (list, settings, channel, crash
 /// log). The folder of the app's former codename, `idmnext`, is moved here once.
 ///
@@ -667,6 +690,12 @@ pub fn data_dir() -> Option<PathBuf> {
         }
         Some(dir)
     })
+}
+
+/// Where the app and the command line leave the reports of resumes that a mismatch stopped
+/// (`mdm_engine::report`): in the data folder, never beside the user's downloads.
+pub fn resume_reports_dir() -> Option<PathBuf> {
+    data_dir().map(|d| d.join("resume-reports"))
 }
 
 /// `cell`'s value, worked out by `make` the first time only.

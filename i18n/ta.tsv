@@ -14150,6 +14150,10 @@ menu	Classic	கிளாசிக்
 #, machine
 menu	Clear all &filters	அனைத்து &வடிப்பான்களையும் அழிக்கவும்
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	முகவரியை நகலெடுக்கவும்
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	காந்த இணைப்பை நகலெடுக்கவும்
 #. menu command in the main window

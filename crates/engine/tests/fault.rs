@@ -46,7 +46,7 @@ async fn serve(answer: Option<&'static [u8]>) -> u16 {
 /// (another program's server, or the request's own connection, whose source port the system may
 /// pick), and the answer is then that one's. A socket bound to it but never listening keeps it,
 /// but macOS drops a connection to such a socket without answering (it times out); Linux and
-/// Windows refuse it. So the port is the local end of a connection made here instead: in use,
+/// Windows refuse it. So the port is the local end of a connection made here instead: bound,
 /// so nothing can bind it or pick it as a source port, and connected elsewhere, so a connection
 /// to it matches no socket at all and every system refuses it (a reset).
 struct Closed {
@@ -60,7 +60,14 @@ struct Closed {
 
 fn closed_port() -> Closed {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let near = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    // Bound first: on Linux a port only a connection picked may be given to another connection
+    // too, this test's own request included, which then reached itself (seen in CI).
+    let near = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None).unwrap();
+    near.bind(&std::net::SocketAddr::from(([127, 0, 0, 1], 0)).into())
+        .unwrap();
+    near.connect(&listener.local_addr().unwrap().into())
+        .unwrap();
+    let near = std::net::TcpStream::from(near);
     let (far, _) = listener.accept().unwrap();
     Closed {
         port: near.local_addr().unwrap().port(),

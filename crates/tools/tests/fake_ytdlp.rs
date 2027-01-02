@@ -68,6 +68,12 @@ fn main() -> ExitCode {
             println!("fake_ytdlp: the tracks' checks ok");
             return ExitCode::SUCCESS;
         }
+        // `MDM_FAKE_ONLY=dash_type`: only the manifests sent with a media file's type.
+        if std::env::var_os("MDM_FAKE_ONLY").is_some_and(|o| o == "dash_type") {
+            dash_type_checks(&me);
+            println!("fake_ytdlp: the manifests' types ok");
+            return ExitCode::SUCCESS;
+        }
         // `MDM_FAKE_ONLY=thumbnail`: only the picture saved alone (#3524).
         if std::env::var_os("MDM_FAKE_ONLY").is_some_and(|o| o == "thumbnail") {
             thumbnail_only_checks(&me);
@@ -82,6 +88,7 @@ fn main() -> ExitCode {
         }
         private_cookie_checks(&me);
         proxy_checks(&me);
+        dash_type_checks(&me);
         held_output_checks(&me);
         checks(&me);
         subs_only_checks(&me);
@@ -122,6 +129,22 @@ fn main() -> ExitCode {
 /// `Retry-After`). `overlap`: subtitles whose lines stay until after the next one came.
 fn mode(dir: &Path) -> String {
     std::fs::read_to_string(dir.join("mode.txt")).unwrap_or_default()
+}
+
+/// Where the fake finds its mode and leaves its notes: the output's folder, or the one named in
+/// `notes-in.txt` beside the fake. Subtitles alone are saved in a folder of the job's own first,
+/// gone when it ends (#4010).
+fn notes_dir(template: &str) -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|me| std::fs::read_to_string(me.with_file_name("notes-in.txt")).ok())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| Path::new(template).parent().expect("a folder").to_owned())
+}
+
+/// Tells the fake in `tools` that its mode and its notes are in `out`.
+fn notes_in(tools: &Path, out: &Path) {
+    std::fs::write(tools.join("notes-in.txt"), out.to_str().expect("UTF-8")).unwrap();
 }
 
 /// A process the fake leaves behind (as yt-dlp's launcher leaves its child, and ffmpeg): it
@@ -256,6 +279,10 @@ fn fake_ytdlp() -> ExitCode {
             .open(home.join("cookie-args.jsonl"))
             .unwrap();
         writeln!(log, "{}", serde_json::to_string(&args).unwrap()).unwrap();
+    }
+    // A manifest sent with a media file's type (`dash_type_checks`).
+    if let Some(code) = fake_dash_type(&args) {
+        return code;
     }
     // #686: every run beside the fake, in order, with the browser's cookies or without them:
     // `J` a look-up, `O` a choice of formats, `D` a download.
@@ -394,8 +421,7 @@ fn fake_ytdlp() -> ExitCode {
         let template = after("-o").expect("-o").replace("%%", "%");
         let selector = after("-f").unwrap_or_default();
         // #94, #1240: the chosen height isn't offered, for the engine's choice too.
-        let dir = Path::new(&template).parent().expect("a folder");
-        if mode(dir) == "unavailable" && selector.contains("[height=") {
+        if mode(&notes_dir(&template)) == "unavailable" && selector.contains("[height=") {
             eprintln!(
                 "ERROR: [youtube] talk: Requested format is not available. Use --list-formats for a list of available formats"
             );
@@ -422,7 +448,7 @@ fn fake_ytdlp() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let template = after("-o").expect("-o");
-    let dir = Path::new(&template).parent().expect("a folder").to_owned();
+    let dir = notes_dir(&template);
     let mode = mode(&dir);
     // The page it was given to download from, kept for the checks to read.
     if let Some(info) = after("--load-info-json") {
@@ -1877,6 +1903,110 @@ fn private_cookie_checks(me: &Path) {
     assert!(runs[1].contains("\"--no-cookies-from-browser\""), "{log}");
 }
 
+/// The addresses of `dash_type_checks`: a manifest sent with a media file's type, a protected one,
+/// and a page in a manifest's place.
+const AS_SOUND: &str = "https://tv.example:6630/v/film.mpd?t=a%2Bb&n=1";
+const AS_SOUND_DRM: &str = "https://tv.example:6630/v/locked.mpd";
+const AS_SOUND_PAGE: &str = "https://tv.example:6630/v/page.mpd";
+
+/// yt-dlp on such a manifest: a plain file from its server, its streams from this computer. None
+/// for any other run.
+fn fake_dash_type(args: &[String]) -> Option<ExitCode> {
+    let has = |flag: &str| args.iter().any(|a| a == flag);
+    let last = args.last()?;
+    if has("-J") && [AS_SOUND, AS_SOUND_DRM, AS_SOUND_PAGE].contains(&last.as_str()) {
+        println!(
+            "{}",
+            serde_json::json!({
+                "id": "film", "title": "film", "direct": true, "extractor_key": "Generic",
+                "webpage_url": last, "webpage_url_domain": "tv.example:6630",
+                "formats": [{"format_id": "vnd.3gpp.mpd", "ext": "mpd", "url": last,
+                    "vcodec": "none", "protocol": "https",
+                    "http_headers": {"Referer": "https://tv.example/"}}],
+            })
+        );
+        return Some(ExitCode::SUCCESS);
+    }
+    let to_stdout = args.windows(2).any(|a| a == ["-o", "-"]);
+    if has("--load-info-json") && to_stdout {
+        let info = std::fs::read_to_string(last).unwrap();
+        print!(
+            "{}",
+            if info.contains("page.mpd") {
+                "<html></html>"
+            } else if info.contains("locked.mpd") {
+                "<MPD><ContentProtection/></MPD>"
+            } else {
+                "<MPD></MPD>"
+            }
+        );
+        return Some(ExitCode::SUCCESS);
+    }
+    if !has("-J") || !has("--enable-file-urls") {
+        return None;
+    }
+    let text = std::fs::read_to_string(url::Url::parse(last).unwrap().to_file_path().unwrap());
+    let text = text.unwrap();
+    if text.contains("ContentProtection") {
+        eprintln!("ERROR: [generic] film: This video is DRM protected");
+        return Some(ExitCode::FAILURE);
+    }
+    if !text.contains("<MPD>") {
+        eprintln!("ERROR: Unsupported URL: {last}");
+        return Some(ExitCode::FAILURE);
+    }
+    let base = last.rsplit_once('/').unwrap().0.to_owned() + "/";
+    let format = |id: &str, v: &str, a: &str, height: Option<u32>| {
+        serde_json::json!({
+            "format_id": id, "ext": "mp4", "url": last, "manifest_url": last, "vcodec": v,
+            "acodec": a, "height": height, "protocol": "http_dash_segments",
+            "fragment_base_url": base, "fragments": [{"path": "init.mp4"}], "http_headers": {},
+        })
+    };
+    println!(
+        "{}",
+        serde_json::json!({
+            "id": "film", "title": "film", "extractor_key": "Generic", "webpage_url": last,
+            "webpage_url_domain": null,
+            "formats": [format("a1", "none", "mp4a.40.2", None),
+                        format("v1", "avc1.640028", "none", Some(1080))],
+        })
+    );
+    Some(ExitCode::SUCCESS)
+}
+
+/// A manifest sent with a media file's type lists its qualities, with the real server's addresses
+/// and the look-up's own headers.
+fn dash_type_checks(me: &Path) {
+    let tools = tempfile::tempdir().unwrap();
+    let exe = fake_in(me, tools.path());
+    let look = |url: &str| {
+        mdm_tools::proc::look_up(&exe, &["-J".to_owned()], url, Duration::from_secs(60))
+    };
+    let json = String::from_utf8(look(AS_SOUND).unwrap().json).unwrap();
+    assert!(!json.contains("file:"), "a real address: {json}");
+    let v = mdm_tools::resolve::parse(json.as_bytes()).unwrap();
+    assert!(!v.direct, "a stream, not a file: {json}");
+    assert!(
+        v.formats.iter().any(|f| f.height == Some(1080)),
+        "its qualities: {json}"
+    );
+    let raw: serde_json::Value = serde_json::from_str(&json).unwrap();
+    for f in raw["formats"].as_array().unwrap() {
+        assert_eq!(f["url"], AS_SOUND);
+        assert_eq!(f["fragment_base_url"], "https://tv.example:6630/v/");
+        assert_eq!(f["http_headers"]["Referer"], "https://tv.example/");
+    }
+    assert_eq!(raw["webpage_url_domain"], "tv.example:6630");
+    let locked = look(AS_SOUND_DRM)
+        .err()
+        .expect("a protected stream is refused");
+    assert!(locked.to_string().contains("DRM protected"), "{locked}");
+    // Not a manifest after all: yt-dlp's first answer stands.
+    let page = String::from_utf8(look(AS_SOUND_PAGE).unwrap().json).unwrap();
+    assert!(page.contains("vnd.3gpp.mpd"), "{page}");
+}
+
 /// #1448: Options' automatic configuration script reaches every run of yt-dlp for a video, the
 /// look-up and the download from its looked-up page alike: each is asked about the page. The
 /// download's run went straight to the site, the script asked about no address.
@@ -2015,6 +2145,7 @@ fn download_page(
         std::fs::write(tools.path().join("page.json"), page).unwrap();
     }
     std::fs::write(out.path().join("mode.txt"), mode).unwrap();
+    notes_in(tools.path(), out.path());
     let exe = fake_in(me, tools.path());
     // A site that asks for hours is one of its own: every later check would wait for it.
     let page_address = if mode == "refuse-for:7200" {
@@ -2537,11 +2668,13 @@ fn thumbnail_only_checks(me: &Path) {
 }
 
 /// The subtitles are refused, and asked for again after a pause: a file of the same name that
-/// another program saved meanwhile is neither written over nor said to be this download's.
+/// another program saved meanwhile is neither written over nor said to be this download's,
+/// which gets a number (#4010).
 fn name_taken_check(me: &Path) {
     let tools = tempfile::tempdir().unwrap();
     let out = tempfile::tempdir().unwrap();
     std::fs::write(out.path().join("mode.txt"), "refuse-once").unwrap();
+    notes_in(tools.path(), out.path());
     let job = VideoJob::start(
         &fake_in(me, tools.path()),
         "https://video.example/talk",
@@ -2574,10 +2707,12 @@ fn name_taken_check(me: &Path) {
         assert!(Instant::now() < end, "still running: {p:?}");
         std::thread::sleep(Duration::from_millis(20)); // sleep-ok: polls the job
     };
-    assert_eq!(
-        p.state,
-        State::Failed(mdm_tools::ownfiles::NAME_TAKEN.into())
-    );
+    let ours = out.path().join("Talk (1).en.srt");
+    match &p.state {
+        State::Done(f) => assert_eq!(f.file_name(), ours.file_name()),
+        other => panic!("a name taken meanwhile: {other:?}"),
+    }
+    assert!(std::fs::read_to_string(&ours).unwrap().contains("Hello"));
     assert_eq!(
         std::fs::read_to_string(&theirs).unwrap(),
         "another program's"

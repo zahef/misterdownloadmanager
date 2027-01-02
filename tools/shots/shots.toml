@@ -81,8 +81,8 @@ id = "view-theme"
 page = "getting-started.md"
 under = "Themes"
 take = "@menu:menu:3:theme"
-crop = [145, 28, 366, 424]
-alt = "View → Theme open: Classic, Native, High contrast, Metro, Adwaita, Breeze, Luna, Aero, Aqua and Emerald, and Open themes folder"
+crop = [145, 28, 415, 0]
+alt = "View → Theme open: Classic, Native, High contrast, Metro, Adwaita, Breeze, Luna, Aero, Aqua, Emerald and Glass, and Open themes folder"
 caption = "View → Theme switches at once, keeping the layout."
 
 [[shot]]
@@ -1260,6 +1260,15 @@ take = "theme:emerald+@main"
 crop = [0, 0, 930, 300]
 alt = "The main window in the Emerald theme"
 caption = "Emerald"
+
+[[shot]]
+id = "site-theme-glass"
+page = "website/content/themes.toml"
+take = "theme:glass+@main"
+# The title bar, the menus, the toolbar, the categories and the list's rows: the theme's look.
+crop = [0, 0, 930, 300]
+alt = "The main window in the Glass theme"
+caption = "Glass"
 
 [[shot]]
 id = "site-gallery"

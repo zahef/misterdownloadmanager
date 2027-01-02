@@ -14150,6 +14150,10 @@ menu	Classic	ක්ලැසික්
 #, machine
 menu	Clear all &filters	සියලු පෙරහන් &හිස් කරන්න
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	ලිපිනය පිටපත් කරන්න
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	මැග්නට් සබැඳිය පිටපත් කරන්න
 #. menu command in the main window

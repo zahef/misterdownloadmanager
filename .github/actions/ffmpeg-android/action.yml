@@ -51,6 +51,11 @@ runs:
           # (yes ends with SIGPIPE when sdkmanager is done: not a failure under pipefail.)
           [ -d "$ANDROID_HOME/ndk/$ndk" ] || { yes || true; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" > /dev/null
           bash tools/ci/apt-install.sh --no-install-recommends nasm meson ninja-build pkg-config zip
+          # A connection cut while a source downloads is tried again too (the script's --retry
+          # alone doesn't). Said here: a change in the script is a new recipe.
+          export CURL_HOME="$RUNNER_TEMP/curl-home"
+          mkdir -p "$CURL_HOME"
+          echo "retry-all-errors" > "$CURL_HOME/.curlrc"
           for abi in "${missing[@]}"; do
             ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/$ndk" WORK="$RUNNER_TEMP/ffmpeg-build-$abi" \
               bash tools/ffmpeg/build.sh "android-$abi" "$dir/$abi"

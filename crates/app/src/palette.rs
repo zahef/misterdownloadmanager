@@ -710,7 +710,7 @@ pub static CLASSIC: Theme = Theme {
 /// (written out above), then the ones shipped as theme files (`assets/themes/`, in the format
 /// users write, so they double as examples). Native follows the system and is made when chosen
 /// (`crate::native`).
-pub fn builtins() -> [&'static Theme; 9] {
+pub fn builtins() -> [&'static Theme; 10] {
     static HIGH_CONTRAST: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
         crate::themefile::builtin(
             "high-contrast",
@@ -739,6 +739,9 @@ pub fn builtins() -> [&'static Theme; 9] {
     static EMERALD: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
         crate::themefile::builtin("emerald", include_str!("../assets/themes/emerald.toml"))
     });
+    static GLASS: std::sync::LazyLock<Theme> = std::sync::LazyLock::new(|| {
+        crate::themefile::builtin("glass", include_str!("../assets/themes/glass.toml"))
+    });
     [
         &CLASSIC,
         &HIGH_CONTRAST,
@@ -749,6 +752,7 @@ pub fn builtins() -> [&'static Theme; 9] {
         &AERO,
         &AQUA,
         &EMERALD,
+        &GLASS,
     ]
 }
 
@@ -961,6 +965,11 @@ mod tests {
                 "Emerald",
                 include_str!("../assets/themes/emerald.toml"),
             ),
+            (
+                "glass",
+                "Glass",
+                include_str!("../assets/themes/glass.toml"),
+            ),
         ] {
             let v: serde_json::Value = toml::from_str(text).unwrap();
             let l = crate::themefile::parse(id, &v, |_| {
@@ -1088,6 +1097,75 @@ mod tests {
             assert!(contrast(p.chip_text, p.chip_web) >= 4.5);
             assert!(contrast(p.chip_text, p.chip_torrent) >= 4.5);
             assert!(contrast(p.text, p.window) >= 4.5);
+        }
+        // Glass: 8-point corners, ring focus, and translucent hairlines and hover tints over
+        // opaque panes; its text, chips and accent fills still read at 4.5:1.
+        let glass = builtins()[9];
+        assert_eq!(glass.id, "glass");
+        assert_eq!(glass.metrics.control_radius, 8.0);
+        assert_eq!(glass.controls.field_focus, FieldFocus::Ring);
+        assert_eq!(glass.controls.focus, FocusLook::Ring);
+        for p in [&glass.light, &glass.dark] {
+            for (what, bg) in [
+                ("window", p.window),
+                ("list", p.list),
+                ("menu", p.menu),
+                ("field", p.field),
+            ] {
+                assert_eq!(bg.a(), 255, "glass {}: {what} is opaque", p.dark);
+                assert!(
+                    contrast(p.text, bg) >= 4.5,
+                    "glass {}: text on {what}",
+                    p.dark
+                );
+            }
+            assert!(p.field_border.a() < 255 && p.toolbar_hot.a() < 255);
+            assert!(contrast(p.chip_text, p.chip_web) >= 4.5);
+            assert!(contrast(p.chip_text, p.chip_torrent) >= 4.5);
+            assert!(contrast(p.button_accent_text, p.button_accent) >= 4.5);
+            assert!(contrast(p.selection_text, p.selection) >= 4.5);
+            assert!(contrast(p.selection_muted, p.selection) >= 4.5);
+            // A list is filled with its frame's colour before its inside, and Windows draws a
+            // menu's border without its transparency: a see-through one greys the whole list,
+            // or turns near-black.
+            assert_eq!(p.list_frame.a(), 255, "glass {}: list.frame", p.dark);
+            assert_eq!(p.menu_border.a(), 255, "glass {}: menu.border", p.dark);
+            // The see-through faces, as they show: laid over what is under them.
+            let over = crate::pixels::over;
+            for (what, ink, under, face) in [
+                ("button", p.button_text, p.window, p.button),
+                ("button, tab page", p.button_text, p.tab_page, p.button),
+                ("button.hot", p.button_text, p.window, p.button_hot),
+                (
+                    "button.pressed",
+                    p.button_text_pressed,
+                    p.window,
+                    p.button_pressed,
+                ),
+                ("toolbar.hot", p.text, p.window, p.toolbar_hot),
+                ("toolbar.pressed", p.text, p.window, p.toolbar_pressed),
+                ("menu.hot", p.menu_text, p.menu, p.menu_hot),
+                ("subtle.hot", p.text, p.field, p.subtle_hot),
+                ("subtle.pressed", p.text, p.header, p.subtle_pressed),
+                ("row.pressed", p.text, p.field, p.row_pressed),
+            ] {
+                let r = contrast(ink, over(under, face));
+                assert!(r >= 4.5, "glass {}: text on {what} {r:.2}", p.dark);
+            }
+            for (what, ink) in [
+                ("muted", p.muted),
+                ("link", p.link),
+                ("error", p.error),
+                ("warning", p.warning),
+                ("success", p.success),
+            ] {
+                let r = contrast(ink, p.field);
+                assert!(r >= 4.5, "glass {}: {what} on field {r:.2}", p.dark);
+            }
+            let r = contrast(p.caption_text_inactive, p.caption);
+            assert!(r >= 4.5, "glass {}: inactive title {r:.2}", p.dark);
+            let r = contrast(p.check_border, p.window);
+            assert!(r >= 3.0, "glass {}: check box edge {r:.2}", p.dark);
         }
     }
 

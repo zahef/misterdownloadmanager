@@ -14150,6 +14150,10 @@ menu	Classic	Klassikaline
 #, machine
 menu	Clear all &filters	Puhasta kõik &filtrid
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Kopeeri aadress
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Kopeeri magnetlink
 #. menu command in the main window

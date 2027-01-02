@@ -13663,6 +13663,10 @@ menu	Classic	ক্লাসিক
 #. & marks the keyboard shortcut letter: keep one & before a letter of the translation
 menu	Clear all &filters	সব ফিল্টার সাফ করুন(&F)
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	ঠিকানা কপি করুন
+#. menu command in the main window
 menu	Copy magnet link	ম্যাগনেট লিংক কপি করুন
 #. menu command in the main window
 menu	Create new queue	নতুন সারি তৈরি করুন

@@ -211,7 +211,7 @@ pub fn system_proxy(url: &url::Url) -> Option<String> {
             .https(server)
             .build(),
         TestProxy::Set(None) => return None,
-        TestProxy::Unread | TestProxy::Systems => system_matcher(),
+        TestProxy::Unread | TestProxy::Systems => system_matcher(url)?,
     };
     matcher.intercept(&uri).map(|i| i.uri().to_string())
 }
@@ -273,13 +273,14 @@ pub fn clear_test_system_proxy() {
     *TEST_SYSTEM_PROXY.write().unwrap() = TestProxy::Unread;
 }
 
+/// The system's own settings, to ask for `url`; None: they send it straight to the server.
 #[cfg(not(windows))]
-fn system_matcher() -> hyper_util::client::proxy::matcher::Matcher {
-    hyper_util::client::proxy::matcher::Matcher::from_system()
+fn system_matcher(_url: &url::Url) -> Option<hyper_util::client::proxy::matcher::Matcher> {
+    Some(hyper_util::client::proxy::matcher::Matcher::from_system())
 }
 
 #[cfg(windows)]
-fn system_matcher() -> hyper_util::client::proxy::matcher::Matcher {
+fn system_matcher(url: &url::Url) -> Option<hyper_util::client::proxy::matcher::Matcher> {
     let settings = windows_registry::CURRENT_USER
         .open(r"Software\Microsoft\Windows\CurrentVersion\Internet Settings")
         .ok();
@@ -288,10 +289,14 @@ fn system_matcher() -> hyper_util::client::proxy::matcher::Matcher {
         .as_ref()
         .and_then(|s| s.get_u32("ProxyEnable").ok())
         .is_some_and(|v| v != 0);
-    windows_matcher(
+    let bypass = get("ProxyOverride").unwrap_or_default();
+    if windows_direct(&bypass, url.host_str()?) {
+        return None;
+    }
+    Some(windows_matcher(
         on.then(|| get("ProxyServer")).flatten().as_deref(),
-        get("ProxyOverride").as_deref(),
-    )
+        Some(&bypass),
+    ))
 }
 
 /// The matcher for Windows' manual proxy: `server` is its `ProxyServer` value (None: off) and
@@ -337,6 +342,27 @@ fn windows_bypass(value: &str) -> String {
         .collect::<Vec<_>>()
         .join(",")
         .replace("*.", "")
+}
+
+/// Whether `host` goes straight to the server under Windows' `ProxyOverride` (`bypass`) by a rule
+/// a `NO_PROXY` list doesn't have, as Chromium reads it: this computer itself, unless
+/// `<-loopback>` is listed; with `<local>` ("Don't use the proxy server for local (intranet)
+/// addresses"), a name without a dot. The later of the two marks counts for `localhost`.
+#[cfg(any(windows, test))]
+fn windows_direct(bypass: &str, host: &str) -> bool {
+    // Where the list last has `mark`.
+    let listed = |mark: &str| {
+        let entries = bypass.split(';').enumerate();
+        let marks = entries.filter(|(_, e)| e.trim().eq_ignore_ascii_case(mark));
+        marks.map(|(i, _)| i).last()
+    };
+    let local = (!host.contains(['.', ':']))
+        .then(|| listed("<local>"))
+        .flatten();
+    if !is_this_computer(host) {
+        return local.is_some();
+    }
+    listed("<-loopback>").is_none_or(|proxied| local > Some(proxied))
 }
 
 /// `builder` going through the system's proxy as [`system_proxy`] finds it, for every address
@@ -707,6 +733,29 @@ mod tests {
             );
         }
         assert_eq!(test_proxy_from(None), TestProxy::Systems);
+    }
+
+    /// Beside the addresses it lists, Windows' manual proxy leaves out this computer's own and,
+    /// with "Don't use the proxy server for local (intranet) addresses", names without a dot.
+    #[test]
+    fn windows_proxy_leaves_out_local_addresses() {
+        for (bypass, host, direct) in [
+            ("", "localhost", true),
+            ("", "127.0.0.1", true),
+            ("", "[::1]", true),
+            ("*.example;<-loopback>", "localhost", false),
+            ("<-LOOPBACK>;<local>", "127.0.0.1", false),
+            ("<-loopback>;<local>", "localhost", true),
+            ("<local>;<-loopback>", "localhost", false),
+            ("", "nas", false),
+            ("10.*; <LOCAL>", "nas", true),
+            ("<-loopback>;<local>", "nas", true),
+            ("<local>", "files.example.org", false),
+            ("<local>", "192.168.1.20", false),
+            ("<local>", "[2001:db8::1]", false),
+        ] {
+            assert_eq!(windows_direct(bypass, host), direct, "{bypass:?} {host}");
+        }
     }
 
     /// #2228: Windows' manual proxy and the addresses it skips, as Windows writes them; nothing

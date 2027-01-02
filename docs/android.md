@@ -45,7 +45,8 @@ Google Play only.
 - **Home**, the dashboard: the speed of everything running with **Pause all**, four counts that
   open the downloads they count (**Downloading**, **Unfinished**, **Finished**, **Failed**), the
   free space where downloads are saved, the connection (metered or not) and when the next
-  scheduled queue starts.
+  scheduled queue starts. If Android hides the available space on an SD card or USB drive,
+  MDM leaves it unknown and skips the space check for that folder.
 - **Downloads**: the list with each file's type, name, source, progress and its own Pause, Resume
   or folder button. **Add link** rises from the bottom with the address, **Paste**, the file name
   and where it goes. A long press picks several downloads. Deleting can be undone.
@@ -65,6 +66,9 @@ a drive that was chosen before MDM could do this needs to be chosen again once. 
 folder: video downloads (they need yt-dlp and ffmpeg), torrents, moving or renaming a finished
 download, and **Repair**; and **Replace existing** saves a numbered copy there instead of replacing
 the file.
+
+MDM gives that permission back the next time it starts after nothing uses the folder any more: no
+setting and no download in the list.
 
 Downloads go on in the background. The notification says how they are going ("2 downloading,
 1.25 MB/sec") and has **Stop All**; each finished or failed download gets one that says what

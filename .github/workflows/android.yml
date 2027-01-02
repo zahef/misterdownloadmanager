@@ -16,22 +16,15 @@
 #
 # A pull request runs it only when the Android app is affected (the `plan` job,
 # tools/ci/affected.py: mdm-android or a crate it builds with, android/, its tools), and takes the
-# phone's screens only when what they show can change (phone_shots); main and manual runs always
-# run everything.
+# phone's screens only when what they show can change (phone_shots). One that reaches the phone only
+# through shared code (a desktop window, the engine) runs in the Android 16 emulator alone, and the
+# second emulator and the release build are for the phone app's own code (phone). Main runs
+# everything, every four hours instead of after each merge; manual runs run everything too.
 name: Android
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "android/**"
-      - "crates/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "i18n/*.tsv"
-      - "tools/android/**"
-      - "tools/shots/android.sh"
-      - ".github/workflows/android.yml"
+  schedule:
+    - cron: "47 */4 * * *"
   # Every pull request: the plan job decides (a workflow-level paths list can't follow the crate
   # graph).
   pull_request:
@@ -69,6 +62,7 @@ jobs:
     outputs:
       android: ${{ steps.affected.outputs.android }}
       phone_shots: ${{ steps.affected.outputs.phone_shots }}
+      phone: ${{ steps.affected.outputs.phone }}
       store: ${{ steps.affected.outputs.store }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -398,7 +392,8 @@ jobs:
   # The smoke test (tools/android/smoke.sh) on Android 14 (API 34) and on Android 16 (API 36, what
   # Google Play's new apps target: its MediaProvider and its relaunches differ from Android 14's,
   # and a phone's first start of the app is often there), side by side, each in its own emulator
-  # with the debug APKs above. Every Android run.
+  # with the debug APKs above. Android 16's in every Android run, Android 14's too when the phone
+  # app's own code changed (the plan's `phone`) and on main.
   smoke:
     name: Emulator smoke test, Android ${{ matrix.android }}
     needs: [plan, apk, host]
@@ -408,13 +403,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - android: 14
-            api: 34
-            out: smoke
-          - android: 16
-            api: 36
-            out: smoke-36
+        # `!= 'false'`: a base branch whose analyzer has no `phone` yet runs both.
+        include: ${{ fromJSON(needs.plan.outputs.phone != 'false' && '[{"android":14,"api":34,"out":"smoke"},{"android":16,"api":36,"out":"smoke-36"}]' || '[{"android":16,"api":36,"out":"smoke-36"}]') }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -573,8 +563,9 @@ jobs:
   release:
     name: Release build (unsigned)
     needs: [plan, apk]
-    # Main waits for the APKs too, but builds its own libraries even when they failed.
-    if: ${{ !cancelled() && needs.plan.outputs.android == 'true' && (github.event_name != 'pull_request' || needs.apk.result == 'success') }}
+    # Main waits for the APKs too, but builds its own libraries even when they failed. A pull
+    # request builds it when the phone app's own code changed.
+    if: ${{ !cancelled() && needs.plan.outputs.android == 'true' && needs.plan.outputs.phone != 'false' && (github.event_name != 'pull_request' || needs.apk.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:

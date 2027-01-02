@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Rect
 import android.os.Process
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.Selection
 import android.util.Log
@@ -94,15 +95,16 @@ class MainActivity : GameActivity() {
         keepLaunchScreen()
         // The keystore, alarms, locks and the downloads' service, for the app (libmdm.so).
         Platform.init(this)
-        // The phone's browser's settings, which the app reads (Settings → Browser).
-        Browser.init(this)
+        // The phone's browser, in a process of its own: its settings are read here (Settings → Browser).
+        BrowserLink.init(this)
         // A process that ended (the app relaunched, or ended by Android) left its downloads'
         // notifications behind: this one shows its own.
         Notices.clearRunning(this)
         nativeHost(Platform)
         display()
-        // Started for a link (Share, or one opened with MDM): it goes to the app.
-        links(intent)
+        // Started for a link (Share, or one opened with MDM): it goes to the app. Made again by
+        // Android after it ended this process behind the browser: the page is open there already.
+        links(intent, again = savedInstanceState != null)
         // Android 10 and older write to the Download folder only with storage's permission.
         // Notifications (Android 13 and later) are asked at the first download, where they mean
         // something (askNotifications), never over the first start's page.
@@ -133,6 +135,7 @@ class MainActivity : GameActivity() {
         // toBack, as the app decides).
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                backKey.dispatched(SystemClock.uptimeMillis())
                 // The engine never started (Startup's error screen): Back closes the app, as
                 // Back closes any screen that can't go on, rather than asking an engine that
                 // isn't there.
@@ -164,6 +167,9 @@ class MainActivity : GameActivity() {
         override fun getAccessibilityDelegate(): View.AccessibilityDelegate? = null
     }
 
+    /** Which presses of the Back key are left to this activity (dispatchKeyEvent). */
+    private val backKey = BackKey()
+
     /**
      * The soft keyboard's Delete, done on the text it edits as a keyboard's own delete is
      * (`deleteSurroundingText`). Gboard sends it as a key event (each press, and each repeat
@@ -177,8 +183,15 @@ class MainActivity : GameActivity() {
         // which Android 13 and later call for the button, the key and the gesture alike).
         // Android 16 also hands the Back key to the activity's views, and GameActivity passed it
         // on to the app as a key of its own: one Back closed two things (Quality's sheet and
-        // its page). Before Android 13 the key is Back's only way in: it goes on as before.
+        // its page). Where the system has the dispatcher turned off, the key comes here alone and
+        // is Back (BackKey, #3966). Before Android 13 the key is Back's only way in: it goes on as
+        // before.
         if (event.keyCode == KeyEvent.KEYCODE_BACK && Build.VERSION.SDK_INT >= 33) {
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> backKey.down(event.downTime)
+                KeyEvent.ACTION_UP ->
+                    if (backKey.up(event.downTime, event.isCanceled)) onBackPressedDispatcher.onBackPressed()
+            }
             return true
         }
         if (event.keyCode == KeyEvent.KEYCODE_DEL &&
@@ -390,7 +403,7 @@ class MainActivity : GameActivity() {
      * `.torrent` file opened or shared (a content: address), copied into the cache, to its Add
      * torrent.
      */
-    private fun links(intent: Intent?) {
+    private fun links(intent: Intent?, again: Boolean = false) {
         // A queue's due notice tapped (Android didn't let MDM start it by itself, #2515): the
         // queue starts, once, as its own Start starts it. Any app may send this intent, so it
         // counts only for the queue whose notice MDM posted, at its time (Alarms.dueQueue).
@@ -423,7 +436,7 @@ class MainActivity : GameActivity() {
                 }
                 // A phone that leaves pages black, acted (DrawFault, a debug build's only).
                 if (it.startsWith("show:browser-fault-")) {
-                    DrawFault.set(it.removePrefix("show:browser-fault-"))
+                    BrowserLink.fault(it.removePrefix("show:browser-fault-"))
                     return
                 }
                 nativeTestDownload(it)
@@ -439,7 +452,7 @@ class MainActivity : GameActivity() {
         if (intent?.getBooleanExtra(Browser.EXTRA_OPEN, false) == true) {
             intent.removeExtra(Browser.EXTRA_OPEN)
             // Where the person was: back as it was, no push.
-            Browser.open(this, intent.getStringExtra(Browser.EXTRA_URL), Motion.SECTION)
+            if (!again) BrowserLink.open(this, intent.getStringExtra(Browser.EXTRA_URL), Motion.SECTION)
             return
         }
         // A download another app hands over (a browser's, with MDM picked as its download app):
@@ -463,7 +476,7 @@ class MainActivity : GameActivity() {
         if (intent?.action == Intent.ACTION_VIEW && intent.type == null &&
             (intent.data?.scheme == "http" || intent.data?.scheme == "https")
         ) {
-            Browser.open(this, intent.dataString, Motion.PUSH)
+            if (!again) BrowserLink.open(this, intent.dataString, Motion.PUSH)
             return
         }
         val file = when (intent?.action) {
@@ -518,11 +531,19 @@ class MainActivity : GameActivity() {
         return bundle.keySet().mapNotNull { k -> bundle.getString(k)?.let { k to it } }.toMap()
     }
 
-    /** A shared `.torrent` (16 MB at most, [Picker.copyAtMost]) copied into the cache, its path to the app. */
+    /** A shared `.torrent` (16 MB at most, [Picker.copyAtMost]) copied into the cache under its own name ([SharedTorrent]), its path to the app. */
     private fun torrent(uri: Uri) {
+        // An app that doesn't say the name still shares its file.
+        val name = try {
+            Picker.givenName(this, uri)
+        } catch (e: RuntimeException) {
+            Log.w("mdm", "a shared torrent's name: ${e.javaClass.simpleName}")
+            null
+        }
         try {
-            val dir = File(cacheDir, "shared").apply { mkdirs() }
-            val file = File(dir, "shared-${System.currentTimeMillis()}.torrent")
+            // A folder each: two files of the same name don't replace each other.
+            val dir = File(cacheDir, "shared/${System.currentTimeMillis()}").apply { mkdirs() }
+            val file = File(dir, SharedTorrent.name(name))
             if (Picker.copyAtMost(this, uri, file, Picker.MAX_COPY)) nativeFile(file.absolutePath)
         } catch (e: Exception) {
             Log.w("mdm", "shared torrent", e)
@@ -591,14 +612,14 @@ class MainActivity : GameActivity() {
     /**
      * The app's first frame is drawn ([Platform]'s `ready`, and libmdm.so's own report): the
      * launch screen goes, or the error screen it replaced does. Two seconds later, out of the
-     * launch's way, the part of WebView's start that needs no main thread runs in the background
-     * (BrowserStart), so the browser's first page waits less.
+     * launch's way, the browser's process gets ready where the browser is used
+     * ([BrowserLink.prepare]), so its first page waits less.
      */
     fun firstFrame() {
         runOnUiThread {
             Startup.firstFrame()
             findViewById<View>(android.R.id.content)?.invalidate()
-            window.decorView.postDelayed({ BrowserStart.prepare(applicationContext) }, 2000)
+            window.decorView.postDelayed({ BrowserLink.prepare() }, 2000)
         }
     }
 
@@ -638,6 +659,12 @@ class MainActivity : GameActivity() {
         Startup.onStart()
         inFront = true
         nativeVisible(1)
+        if (Platform.ready()) BrowserLink.screenStarted()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (Platform.ready()) BrowserLink.inFront(this)
     }
 
     /** In the background: the app's work (queues, a download's end) goes on without a window. */
@@ -679,6 +706,7 @@ class MainActivity : GameActivity() {
             Log.i("mdm", "the activity is relaunched: starting the app again")
             startAgain(null)
         } else {
+            BrowserLink.end()
             Process.killProcess(Process.myPid())
         }
         super.onDestroy()

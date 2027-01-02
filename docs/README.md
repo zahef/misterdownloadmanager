@@ -17,7 +17,7 @@ These pages explain each part of the program. The tutorials walk through the thi
 
 - **[Adding downloads](adding-downloads.md)** — Add URL, the clipboard, the drop target, batch downloads and lists of links, and Start Download versus Download Later.
 - **[Link grabber and archives](link-grabber.md)** — many links at once, in packages; zip, 7z and rar archives extracted when they are downloaded.
-- **[Browser integration](browser-integration.md)** — the extension for Firefox (from addons.mozilla.org), Chrome, Edge, Brave, Opera, Vivaldi and Helium (from the Chrome Web Store), which downloads it takes, and what happens when MDM isn't running.
+- **[Browser integration](browser-integration.md)** — the extension for Firefox (from addons.mozilla.org), Edge (from Microsoft Edge Add-ons), Chrome, Brave, Opera, Vivaldi and Helium (from the Chrome Web Store), which downloads it takes, and what happens when MDM isn't running.
 - **[MDM on Android](android.md)** — the app for phones and tablets, its files, and what is in it; its [web browser](android-browser.md) blocks ads.
 - **[Run MDM on a server](server.md)** — MDM without a window on a home server or NAS (Docker, Unraid), downloading into its folders; send it downloads from your phone or browser.
 - **[Control MDM from your phone](remote-control.md)** — add links, magnets and torrents from a phone or another computer at home, and watch and control the list.
@@ -38,7 +38,7 @@ These pages explain each part of the program. The tutorials walk through the thi
 - **[Torrents](torrents.md)** — magnet links and .torrent files, choosing files, and sharing.
 - **[Torrent settings](torrent-settings.md)** — every setting for torrents and magnet links, one by one: sharing, magnet links, peers, trackers, a watched folder.
 - **[Torrents and your security](torrent-security.md)** — what others can see, the network switches, blocklists, proxies.
-- **[Debrid service accounts](debrid.md)** — Real-Debrid, AllDebrid, Premiumize, TorBox and Mega-Debrid: file-host links through your own account.
+- **[Debrid service accounts](debrid.md)** — Real-Debrid, AllDebrid, Premiumize, TorBox, Debrid-Link and Mega-Debrid: file-host links through your own account.
 
 ## Settings
 
@@ -50,12 +50,12 @@ These pages explain each part of the program. The tutorials walk through the thi
 - **[Options: Connection](options-connection.md)** — connections per download, site rules, retries, Download limits and the DNS.
 - **[Options: Proxy / Socks](options-proxy.md)** — HTTP and SOCKS proxies, the browser's VPN, and the network adapter kill switch.
 - **[Options: Sites Logins](options-sites-logins.md)** — passwords for sites, cookies for video sites, yt-dlp's config and trusted certificates.
-- **[Options: Accounts](options-accounts.md)** — Real-Debrid, AllDebrid, Premiumize, TorBox and Mega-Debrid accounts.
+- **[Options: Accounts](options-accounts.md)** — Real-Debrid, AllDebrid, Premiumize, TorBox, Debrid-Link and Mega-Debrid accounts.
 - **[Options: Sounds](options-sounds.md)** — a sound when a download finishes or fails.
 - **[Options: Regional](options-regional.md)** — date and time formats, speeds in Mbit/s, and a dubbed video's language.
 - **[Options: Archives](options-archives.md)** — testing and extracting archives, 7-Zip, passwords and Link grabber.
 - **[Options: Remote](options-remote.md)** — control MDM from your phone, send downloads to another MDM, aria2 RPC.
-- **[Themes](themes.md)** — the built-in looks (Classic, Native, High contrast, Metro, Adwaita, Breeze, Luna, Aero, Aqua, Emerald), and how to make your own in a text file.
+- **[Themes](themes.md)** — the built-in looks (Classic, Native, High contrast, Metro, Adwaita, Breeze, Luna, Aero, Aqua, Emerald, Glass), and how to make your own in a text file.
 - **[Languages](languages.md)** — the 87 interface languages, numbers and dates, right-to-left layouts, and how to help translate.
 - **[Portable mode](portable.md)** — run MDM from a folder or a USB stick without installing it.
 - **[Windows 7](windows-7.md)** — the build for Windows 7 SP1: its files, what it needs and what differs there.

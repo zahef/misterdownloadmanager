@@ -73,6 +73,7 @@ pub struct RefreshDialog {
     file_name: String,
     size: Option<u64>,
     old_url: Url,
+    can_recheck: bool,
     page: Option<String>,
     checking: Option<Checking>,
     error: Option<String>,
@@ -89,6 +90,7 @@ impl RefreshDialog {
             file_name: item.file_name.clone(),
             size: item.size,
             old_url: item.url.clone(),
+            can_recheck: crate::freshlink::can_recheck(item),
             page,
             checking: None,
             error: None,
@@ -128,8 +130,7 @@ impl RefreshDialog {
         self.pending_open_page.take()
     }
 
-    /// Reject a candidate URL with a translated reason before starting a network check (e.g. the
-    /// exact same expired URL copied to the clipboard).
+    /// Reject a candidate URL with a translated reason before starting a network check.
     pub fn note_error(&mut self, message: String) {
         self.checking = None;
         self.error = Some(message);
@@ -149,7 +150,7 @@ impl RefreshDialog {
         state_file: Option<PathBuf>,
         expected_type: Option<String>,
     ) {
-        if matches!(source, Source::Clipboard) && url == self.old_url {
+        if !self.can_recheck && matches!(source, Source::Clipboard) && url == self.old_url {
             self.note_error(
                 // i18n: error in the Refresh download address window when the copied link is the expired one
                 crate::i18n::t("That is the same address. Get a fresh link from the page.")
@@ -267,7 +268,7 @@ impl RefreshDialog {
             return;
         }
         match parse_candidate_url(trimmed) {
-            Some(url) if url == self.old_url => self.note_error(
+            Some(url) if !self.can_recheck && url == self.old_url => self.note_error(
                 crate::i18n::t("That is the same address. Get a fresh link from the page.")
                     .to_owned(),
             ),
@@ -617,8 +618,16 @@ mod tests {
         assert!(dlg.take_clipboard_url().is_none());
 
         dlg.take_pasted_text(item.url.as_str());
-        assert!(dlg.error().is_some());
-        assert!(dlg.take_clipboard_url().is_none());
+        assert!(dlg.error().is_none(), "{:?}", dlg.error());
+        assert_eq!(dlg.take_clipboard_url().as_ref(), Some(&item.url));
+
+        // A form cannot be repeated by checking its address with a GET.
+        let mut form = sample_item();
+        form.context.post = Some("file=7".into());
+        let mut other = RefreshDialog::new(&form, None);
+        other.take_pasted_text(form.url.as_str());
+        assert!(other.error().is_some());
+        assert!(other.take_clipboard_url().is_none());
 
         let fresh = "https://cdn.example.com/new/pack.zip?sig=fresh";
         dlg.take_pasted_text(fresh);

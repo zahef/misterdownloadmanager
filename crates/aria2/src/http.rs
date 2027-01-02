@@ -291,10 +291,14 @@ async fn jsonrpc(s: S, ConnectInfo(Peer(peer)): ConnectInfo<Peer>, req: Request)
                     "too many WebSockets",
                 );
             };
+            // Open only once the downloads were looked at: a program adds one as soon as it is,
+            // and a first look after that start would take it for an old one and never tell it.
+            let notes = s.inner.notes.subscribe();
+            s.inner.looked_at().await;
             let s = s.0.clone();
             ws.max_message_size(MAX_MESSAGE)
                 .max_frame_size(MAX_MESSAGE)
-                .on_upgrade(move |socket| socket_loop(socket, s, who, slot))
+                .on_upgrade(move |socket| socket_loop(socket, s, who, slot, notes))
                 .into_response()
         }
         Method::GET => {
@@ -422,9 +426,13 @@ impl Drop for Slot {
 /// a call with the right secret within `auth_wait`, or it is closed; the notifications go to it
 /// only once it has. Pinged now and then (its answers keep it from being idle); closed when the
 /// server restarts (turned off, moved, a new secret).
-async fn socket_loop(socket: WebSocket, s: Arc<State>, who: Who, _slot: Slot) {
-    s.inner.nudge.notify_one();
-    let mut notes = s.inner.notes.subscribe();
+async fn socket_loop(
+    socket: WebSocket,
+    s: Arc<State>,
+    who: Who,
+    _slot: Slot,
+    mut notes: tokio::sync::broadcast::Receiver<String>,
+) {
     let (mut tx, mut rx) = socket.split();
     let current = || s.inner.state.lock().unwrap().generation == s.generation;
     let mut tick = tokio::time::interval(s.ping);

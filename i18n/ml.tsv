@@ -14150,6 +14150,10 @@ menu	Classic	ക്ലാസിക്
 #, machine
 menu	Clear all &filters	എല്ലാ &ഫിൽട്ടറുകളും മായ്ക്കുക
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	വിലാസം പകർത്തുക
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	മാഗ്നറ്റ് ലിങ്ക് പകർത്തുക
 #. menu command in the main window

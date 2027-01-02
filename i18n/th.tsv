@@ -14150,6 +14150,10 @@ menu	Classic	คลาสสิก
 #, machine
 menu	Clear all &filters	ล้างตัว&กรองทั้งหมด
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	คัดลอกที่อยู่
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	คัดลอกลิงก์แม่เหล็ก
 #. menu command in the main window

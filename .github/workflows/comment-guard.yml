@@ -49,10 +49,13 @@ jobs:
       - name: Test the guard
         run: node --test tools/comment-guard/test/*.test.mjs
 
+  # The maintainer's own texts aren't checked (guard.mjs trusts them), so they don't take a
+  # machine either: closing a hundred answered discussions held one up for each.
   guard:
     if: >-
       github.event_name != 'push' && github.event_name != 'pull_request' &&
-      !endsWith(github.actor, '[bot]')
+      !endsWith(github.actor, '[bot]') &&
+      (github.event.comment || github.event.issue || github.event.discussion).user.login != github.repository_owner
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -654,6 +654,22 @@ ext.storage.local.get({ videoMiniplayer: false })
 overMiniplayer.addEventListener("change", () =>
   ext.storage.local.set({ videoMiniplayer: overMiniplayer.checked }).catch(() => {}));
 
+// #4039: each entry of the browser's right-click menu, on by default. Write just the
+// switch that changed so another popup's choice is left alone.
+for (const [key, id] of Object.entries({ menuLink: "menu-link", menuSelected: "menu-selected", menuAll: "menu-all" })) {
+  const box = $(id);
+  ext.storage.local.get({ [key]: true }).then((values) => {
+    box.checked = values[key];
+    box.disabled = false;
+  }).catch(() => {});
+  box.addEventListener("change", () => {
+    const checked = box.checked;
+    ext.storage.local.set({ [key]: checked }).catch(() => {
+      if (box.checked === checked) box.checked = !checked;
+    });
+  });
+}
+
 // #1735: the video button back in its corner and its menu listing everything, on every site
 // (video.js keeps both per site; its pages already open follow at once).
 $("video-reset").addEventListener("click", () =>

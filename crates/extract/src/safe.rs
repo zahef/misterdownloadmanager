@@ -179,7 +179,7 @@ impl<'a> Writer<'a> {
 
     /// Left out, with why (kept for the download's log).
     pub fn skip(&mut self, name: &str, why: &'static str) {
-        tracing::info!("extract: skipped {name}: {why}");
+        tracing::info!("extract: skipped {name:?}: {why}");
         self.skipped.push((name.to_owned(), why));
     }
 
@@ -299,7 +299,7 @@ impl<'a> Writer<'a> {
         }
         // Two entries of one name (an archive can hold that): the second is numbered.
         if fs::symlink_metadata(&path).is_ok() {
-            path = numbered(&path);
+            path = numbered(&path, false);
         }
         let mut out = fs::OpenOptions::new()
             .write(true)
@@ -366,15 +366,18 @@ fn set_mode(path: &Path, mode: Option<u32>) {
 #[cfg(not(unix))]
 fn set_mode(_path: &Path, _mode: Option<u32>) {}
 
-/// `name (1).ext`, `name (2).ext`… the first free one beside `path`.
-pub fn numbered(path: &Path) -> PathBuf {
+/// `name (1).ext`, `name (2).ext`… the first free one beside `path`. A `folder` has no extension
+/// (`tool-1.2.0` → `tool-1.2.0 (1)`), but for a macOS app, which is one by its `.app`.
+pub fn numbered(path: &Path, folder: bool) -> PathBuf {
     let parent = path.parent().unwrap_or(Path::new(""));
     let file = path
         .file_name()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
     let (stem, ext) = match file.rfind('.') {
-        Some(i) if i > 0 => (&file[..i], &file[i..]),
+        Some(i) if i > 0 && (!folder || file[i..].eq_ignore_ascii_case(".app")) => {
+            (&file[..i], &file[i..])
+        }
         _ => (file.as_str(), ""),
     };
     (1..)
@@ -438,7 +441,7 @@ impl Staging {
             };
             let mut folder = self.dest.join(&name);
             if fs::symlink_metadata(&folder).is_ok() {
-                folder = numbered(&folder);
+                folder = numbered(&folder, true);
                 report.renamed += 1;
             }
             fs::rename(&self.path, &folder)?;
@@ -451,7 +454,7 @@ impl Staging {
                 };
                 let mut to = self.dest.join(name);
                 if fs::symlink_metadata(&to).is_ok() {
-                    to = numbered(&to);
+                    to = numbered(&to, top.is_dir());
                     report.renamed += 1;
                 }
                 fs::rename(&top, &to)?;
@@ -662,7 +665,7 @@ pub fn move_out(
             } else {
                 name
             };
-            let folder = m.free(dest.join(&name));
+            let folder = m.free(dest.join(&name), true);
             fs::create_dir(&folder)?;
             m.report.folder = folder.clone();
             folder
@@ -708,10 +711,10 @@ struct Mover<'a> {
 
 impl Mover<'_> {
     /// `to`, or the first numbered name beside it when it is taken.
-    fn free(&mut self, to: PathBuf) -> PathBuf {
+    fn free(&mut self, to: PathBuf, folder: bool) -> PathBuf {
         if fs::symlink_metadata(&to).is_ok() {
             self.report.renamed += 1;
-            numbered(&to)
+            numbered(&to, folder)
         } else {
             to
         }
@@ -720,7 +723,7 @@ impl Mover<'_> {
     /// Move `from` to `to` (numbered when taken): whole, unless it is a folder holding an entry
     /// that breaks the rules; then its folder is made and what is safe in it moved, one by one.
     fn entry(&mut self, from: &Path, to: PathBuf) -> io::Result<()> {
-        let to = self.free(to);
+        let to = self.free(to, from.is_dir());
         let holds_bad = self.bad.iter().any(|b| b.starts_with(from));
         if holds_bad {
             fs::create_dir(&to)?;

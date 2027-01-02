@@ -24,7 +24,7 @@ A text not translated yet shows in English. To help improve a translation, see [
 
 ## Change the look
 
-**View → Theme** switches the whole look at once, keeping the same layout: Classic, Native, High contrast, Metro, Adwaita, Breeze, Luna, Aero, Aqua and Emerald. See [Themes](themes.md).
+**View → Theme** switches the whole look at once, keeping the same layout: Classic, Native, High contrast, Metro, Adwaita, Breeze, Luna, Aero, Aqua, Emerald and Glass. See [Themes](themes.md).
 
 ## Make the text bigger
 

@@ -760,43 +760,16 @@ async fn read(url: &str, from: &FromBrowser, opts: &mdm_engine::Options) -> Opti
         from,
         opts: &opts,
     };
-    let (at, text, served_as) = hops.get(start).await?;
+    let (at, text) = hops.get(start).await?;
     match kind {
         Kind::Hls => {
             let master = Master::parse(&text, &at)?;
-            let (_, text, _) = hops.get(master.first().clone()).await?;
+            let (_, text) = hops.get(master.first().clone()).await?;
             master.video(&text)
         }
-        // yt-dlp's generic extractor takes an answer of these types as the file itself, never
-        // as a manifest ("Don't check for DASH/mpd here").
-        Kind::Dash if served_as.as_deref().is_some_and(direct_type) => None,
+        // Whatever type it is served as: the text says what it is (`dashtype` for yt-dlp's side).
         Kind::Dash => Dash::parse(&text, &at),
     }
-}
-
-/// Whether yt-dlp's generic extractor reads an answer of Content-Type `t` (lowercased) as a
-/// direct link, or an HLS playlist, before it looks at the text:
-/// `(audio|video|application(?=/(?:ogg$|(?:vnd\.apple\.|x-)?mpegurl)))/[^;\s]+`, matched from
-/// the start.
-fn direct_type(t: &str) -> bool {
-    let rest = if let Some(r) = t
-        .strip_prefix("audio/")
-        .or_else(|| t.strip_prefix("video/"))
-    {
-        r
-    } else if let Some(r) = t.strip_prefix("application/")
-        && (r == "ogg"
-            || ["mpegurl", "x-mpegurl", "vnd.apple.mpegurl"]
-                .iter()
-                .any(|p| r.starts_with(p)))
-    {
-        r
-    } else {
-        return false;
-    };
-    rest.chars()
-        .next()
-        .is_some_and(|c| c != ';' && !c.is_whitespace())
 }
 
 /// The requests for one stream, each redirect followed by hand.
@@ -814,9 +787,8 @@ struct Hops<'a> {
 }
 
 impl Hops<'_> {
-    /// `url`'s text, the address it came from, after at most [`MAX_REDIRECTS`] redirects, and the
-    /// Content-Type it came with (lowercased; none without one).
-    async fn get(&mut self, mut url: Url) -> Option<(Url, String, Option<String>)> {
+    /// `url`'s text and the address it came from, after at most [`MAX_REDIRECTS`] redirects.
+    async fn get(&mut self, mut url: Url) -> Option<(Url, String)> {
         use reqwest::header::{CONTENT_TYPE, COOKIE, LOCATION, ORIGIN, REFERER};
         let given = |s: &Option<String>| {
             s.as_deref()
@@ -887,7 +859,7 @@ impl Hops<'_> {
                     {
                         return None;
                     }
-                    return Some((url, String::from_utf8(body).ok()?, kind));
+                    return Some((url, String::from_utf8(body).ok()?));
                 }
                 _ => return None,
             }
@@ -2017,44 +1989,23 @@ mod tests {
         assert!(fetch_now(&s.url("/slow.mpd"), Duration::from_millis(50)).is_none());
     }
 
-    /// The types yt-dlp's generic extractor takes for a direct link before reading the text.
+    /// A manifest is known by its text, whatever type it is served as, and asked for with the
+    /// browser's page as the referrer. Anything else is left to yt-dlp.
     #[test]
-    fn direct_types_are_yt_dlps() {
-        for t in [
-            "video/vnd.mpeg.dash.mpd",
-            "video/mp4",
-            "audio/mp4; codecs=mp4a",
-            "application/ogg",
-            "application/vnd.apple.mpegurl",
-            "application/x-mpegurl",
-            "application/mpegurl",
-        ] {
-            assert!(direct_type(t), "{t}");
-        }
-        for t in [
-            "application/dash+xml",
-            "application/dash+xml; charset=utf-8",
-            "application/xml",
-            "text/xml",
-            "application/octet-stream",
-            "application/ogg; x=1",
-            "video/",
-            "video/;x",
-            "",
-        ] {
-            assert!(!direct_type(t), "{t}");
-        }
-    }
-
-    /// A manifest served as a video or a sound is a file to yt-dlp, not a manifest: left to it.
-    /// Served as XML, as a manifest, as anything else or as nothing, it is read.
-    #[test]
-    fn dash_served_as_a_video_is_left_to_yt_dlp() {
+    fn dash_is_read_whatever_it_is_served_as() {
         let mpd = dash_fixture("basic", "manifest.mpd");
         let s = Server::start(Arc::new(move |path: &str| {
             let kinds: &[&str] = match path {
+                "/v/right.mpd" => &["application/dash+xml"],
                 "/v/video.mpd" => &["video/vnd.mpeg.dash.mpd"],
+                "/v/3gpp.mpd" => &["audio/vnd.3gpp.mpd"],
                 "/v/sound.mpd" => &["audio/mp4"],
+                "/v/song.mpd" => {
+                    return Answer {
+                        headers: vec![("Content-Type", "audio/mpeg".into())],
+                        ..ok("ID3 not a manifest")
+                    };
+                }
                 "/v/two.mpd" => &["application/dash+xml", "application/xml"],
                 "/v/xml.mpd" => &["text/xml; charset=utf-8"],
                 "/v/bytes.mpd" => &["application/octet-stream"],
@@ -2074,11 +2025,31 @@ mod tests {
                 ..dash_ok(&mpd)
             }
         }));
-        for path in ["/v/video.mpd", "/v/sound.mpd", "/v/two.mpd"] {
+        for path in ["/v/two.mpd", "/v/song.mpd"] {
             assert!(fetch_now(&s.url(path), HELD).is_none(), "{path}");
         }
-        for path in ["/v/xml.mpd", "/v/bytes.mpd", "/v/none.mpd"] {
-            assert!(fetch_now(&s.url(path), HELD).is_some(), "{path}");
+        let right = fetch_now(&s.url("/v/right.mpd"), HELD).unwrap();
+        assert!(!right.formats.is_empty());
+        for path in [
+            "/v/video.mpd",
+            "/v/3gpp.mpd",
+            "/v/sound.mpd",
+            "/v/xml.mpd",
+            "/v/bytes.mpd",
+            "/v/none.mpd",
+        ] {
+            let v = fetch_now(&s.url(path), HELD).unwrap_or_else(|| panic!("{path}"));
+            assert_eq!(v.formats, right.formats, "{path}");
+        }
+        let page = browser().referer.unwrap();
+        for seen in s.seen() {
+            assert!(
+                seen.headers
+                    .iter()
+                    .any(|(n, v)| n == "referer" && *v == page),
+                "{}",
+                seen.path
+            );
         }
     }
 }

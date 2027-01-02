@@ -115,7 +115,9 @@ the workspace's own already says `0.6.0-pre.1` between releases). Each edition's
 the minutes from 2026-01-01 to the commit's time ([RELEASING.md](RELEASING.md#the-version)).
 
 CI builds both editions' debug APKs and runs them in an Android 14 emulator at a Pixel 6's
-density, then in an Android 16 one (`.github/workflows/android.yml`, `tools/android/smoke.sh`):
+density, then in an Android 16 one (`.github/workflows/android.yml`, `tools/android/smoke.sh`;
+a pull request that changes only code shared with the desktop runs in the Android 16 one alone,
+and main runs everything every four hours):
 the app starts, freshly installed, on the phone's own language page (never the desktop's setup
 window), comes back when Android starts its screen again, downloads a file from the lab
 server while it is in the background and its notification moves, turns and takes a tablet's
@@ -267,10 +269,29 @@ its type, or with a file name, still goes to Add link). What it does for a user:
   same task, with its chrome in Android's own views in MDM's colours (the phone's design tokens,
   `@color/mdm_*`, as the rest of the phone's screens). A WebView laid over the
   GameActivity's surface would fight it for input, the keyboard and the window's insets, and
-  egui can't draw inside a WebView. The tabs outlive the activity (`BrowserTabs`): when MDM's
+  egui can't draw inside a WebView.
+- **Why a process of its own** (`MdmApp.kt`, #2736): WebView draws with the phone's graphics
+  driver on its process's drawing thread, and a driver that stops there never gives it back. In
+  MDM's process that stopped the app and its downloads too. So `BrowserActivity` and every WebView
+  run in `:browser`; MDM's own process gives WebView up at its start (`disableWebView`), and
+  WebView's folder keeps its usual name, with its cookies and sign-ins. The two ask each other
+  through two content providers that no other app can reach (`Line.kt`): `AppLine` answers in
+  MDM's process (words, downloads, videos, links, the block lists' downloads), `BrowserLine` in the
+  browser's (its settings, cookies, clear data). **One writer per file:** the browser's process
+  writes `browser.xml`, the history and the compiled block lists; MDM's writes its list, settings
+  and sign-ins, and reads `browser.xml` as text only (`BrowserFigures.kt`: Android's own reading of
+  it may put an old backup back). Each process has its own copy of every static, Rust's too.
+- **When the browser stands still** (`BrowserWatch.kt`, `StandStill.kt`): with no sign of life from
+  its main thread for 8 s in front of the person (16 s just after it came there), it keeps its tabs
+  and ends itself. MDM opens it again at its tabs and says so; the third time within five minutes it
+  stays closed, and MDM names the switch that may help, which only the person turns on. A browser
+  that stopped while it left the front is watched again once MDM opens it. A drawing thread that
+  stops is noticed once the page next draws, not before.
+- **The tabs outlive the screen** (`BrowserTabs`): when MDM's
   own screen comes in front, or Android makes the screen again, the next one takes the same
-  pages. If Android ended the process while the browser was in front, the app starts first and
-  opens the browser again with its tabs.
+  pages. If Android ended both processes, the app starts first and opens the browser again with
+  its tabs. If it ended only MDM's, the browser goes on, and a download it catches waits for MDM's
+  screen.
 - **The screen:** the address bar (search or address, the security sign, the shield with the
   page's blocked count) with its loading bar (WebView's real progress, shown after 300 ms and
   for 500 ms at least), the page, then Back, Forward, Reload or Stop, the tabs and the menu at
@@ -349,11 +370,10 @@ its type, or with a file name, still goes to Add link). What it does for a user:
   it shows, the chip gets it back once (a slow phone's first frame may only have been late), and
   drawing without it is kept only if the page turns black again: at most once a page, about 9 s
   after the page came. A page that never answers is tried too, for that page alone.
-  Nothing waits for Android's drawing thread or the main thread: both can hang on such a phone. No
-  answer from the drawing thread in 5 s writes the choice down at once, so the next start has it
-  (9 s after the hang in the emulator: the first look comes 3 s after the page's start); a late
-  answer takes it back. A process whose drawing thread hangs for good can't be saved from
-  within: Android's "isn't responding" still comes. The choice holds for one version of WebView
+  Nothing waits for Android's drawing thread or the main thread: both can hang on such a phone. A
+  drawing thread that gives no picture in 5 s ends the look and decides nothing: a hang never turns
+  the chip off, as the browser's watch ends a browser that stands still (`BrowserWatch`, above),
+  and the switch is the person's. The choice holds for one version of WebView
   and Android (`DrawChoice`). A No saved from Settings before WebView's version is known is
   completed once it is. `BlackPageAskTest` asks small pages the question in a real Chrome
   (`CHROME_BIN`; skipped without one, never in CI). Pictures are only ever in memory. The log says each look's result

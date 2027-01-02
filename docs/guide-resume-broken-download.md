@@ -17,6 +17,8 @@ If it gives up and shows **Error**:
 
 MDM saves each download's progress as it goes, so a Windows crash, a power cut or closing MDM loses at most the last moments.
 
+If MDM already gave the file its final name before the crash, **Resume** checks that every part was saved and the size is right. It also checks any saved checksum. Giving an unfinished file its final name by hand won't complete the download.
+
 1. Start MDM. The download is in the list under **Unfinished**.
 2. Select it and click **Resume**.
 
@@ -31,6 +33,8 @@ MDM first tries to renew the link by itself. When the address stops working, it 
 3. Instead of the add-on, copy the new download link (right-click → **Copy link**), then paste it into the window: **Ctrl+V**, or **Paste link**. A `thunder://`, `flashget://` or `qqdl://` link is taken as well.
 4. Or edit the address by hand: **Properties...** in the window opens the download's **File Properties**; paste the link into **Address**, click **OK**, then **Resume**.
 
+Some sites give you the same download link again. With **Refresh download address** open, paste that link or start the same file again in the browser. MDM checks what the address gives now before using it. If it still doesn't work, the window stays open and the saved parts stay in place.
+
 A video download works the same way. **Refresh download address** first reads the page you picked the video on by itself: when the page names the video's stream under a new key, the download takes it and goes on, with nothing more to do. When it doesn't, the window says so; then open the page (**Open page**) and pick the same video there again (the browser's video button, in the same quality; a private window's pick and a normal window's download never mix, either way), and instead of a new download, the waiting one takes the video's new address and goes on from what it has. A copied link is taken when it is the video's page, or its stream's address with a new key. A video has no file size to check beforehand: the look-up finds the same video there, or the download says why not.
 
 The new address has to point at the same file. MDM checks its size, and the ETag, Last-Modified or digest the site gives when it knows them too, before writing anything; a web page answering in place of the file is refused. A link that doesn't match says why, and the window keeps waiting for the next one. If the file itself changed on the server, MDM stops with **the file changed on the server**.
@@ -44,7 +48,39 @@ A Rapidgator download that stopped because its link expired or was refused waits
 
 ## When the file changed on the server
 
-If the site replaced the file with a new version, the parts MDM has don't fit any more. Right-click the download and choose **Redownload** to start again from the beginning. A finished file is only replaced when the new download completes.
+If the site replaced the file with a new version, the parts MDM has don't fit any more. On a site
+that gives an ETag, Last-Modified date or digest, MDM can tell this at once and stops with **the
+file changed on the server**. Right-click → **Redownload** starts again from the beginning; a
+finished file is only replaced when the new download completes.
+
+On a site that gives no validators (many CDNs), MDM can only catch a mismatch when it compares
+new bytes with the bytes already on disk. When that check fails, MDM asks how to repair the
+unfinished download:
+
+- **Download the whole file again**: nothing of what was saved stays, so nothing damaged can. It
+  uses as much traffic as a **Redownload**.
+- **Download only the damaged parts**: MDM compares places of the file with the server and
+  downloads again only where they differ, and what is still missing. Damage between those places
+  isn't found this way, so this needs the file's checksum (MD5, SHA-1, SHA-256, SHA-512 or CRC32,
+  from the site's download page). The finished file must match it: MDM never gives a file as
+  complete that doesn't. With 8 MB or less saved, it downloads the whole file again: comparing
+  would take longer.
+- **Cancel** leaves the unfinished file and the error as they were.
+
+If the checksum doesn't match in the end, first check the one you gave: right-click → **Verify
+checksum...** changes it, and **Resume** then checks the file again. If it was right, choose
+**Redownload**. MDM doesn't repair a download
+whose server can tell the file's version, whose address changed, or that differs from the server in
+more than a quarter of the places compared.
+
+When a mismatch is found, MDM writes a small report in its own folder, never beside your
+download: `resume-reports` in `%APPDATA%\misterdownloadmanager` on Windows (in the `data` folder
+of a portable copy). It holds the place that differed, the ranges asked for, the server's
+addresses and answers, and the last connection events; no cookies, sign-ins or file contents. The
+newest 20 are kept. If the same file keeps failing after dropped connections, it helps to attach
+the report to a bug report. See
+[Reconnect corruption after connection loss](reconnect-corruption.md) for what the logs and
+bounded probes found.
 
 ## When resuming isn't possible
 

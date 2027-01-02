@@ -376,15 +376,14 @@ impl Extension {
         });
 
         // One row per browser: its name, and the button that opens the extension's page in it:
-        // Firefox's on addons.mozilla.org, the Chrome Web Store's for the others (the tutorial
-        // while STORE_ID is a placeholder, as in a build of its own).
-        let store = mdm_ipc::extension::store_page();
+        // Firefox's on addons.mozilla.org, Edge's in its own store, the Chrome Web Store's for
+        // the others (the tutorial while STORE_ID is a placeholder, as in a build of its own).
         for (k, (name, program)) in self.browsers.iter().enumerate() {
             let y = top + k as f32 * ROW;
             let page = if is_gecko(name) {
                 Some(mdm_ipc::extension::FIREFOX_PAGE.to_owned())
             } else {
-                store.clone()
+                mdm_ipc::extension::store_page(name)
             };
             let shown_name = if name.is_empty() {
                 // i18n: a row of the browser extension's window when no browser was found by name
@@ -599,7 +598,7 @@ const PAGE_TOP: f32 = 12.0;
 /// The fallback, when a store can't be used (a managed browser, a store turned off): the link to
 /// the tutorial that adds it by hand, at English `x` and `baseline`.
 fn by_hand(ui: &Ui, p: &egui::Painter, x: f32, baseline: f32) {
-    if mdm_ipc::extension::store_page().is_some()
+    if mdm_ipc::extension::store_id().is_some()
         && winui::link(
             ui,
             p,
@@ -996,8 +995,19 @@ pub(crate) fn run_host(
     match status {
         Some(s) if s.success() => Ok(said),
         Some(s) => Err(format!("{} {arg}: {s}: {said}", host.display())),
-        None => Err(format!("{} {arg}: no answer in {limit:?}", host.display())),
+        None => Err(no_answer(host, arg, limit, &said)),
     }
+}
+
+/// The helper was ended after `limit`: how far it had come (it says each browser's folder once it
+/// is done with it), so a report's log tells which one it was waiting for (#3514).
+fn no_answer(host: &std::path::Path, arg: &str, limit: Duration, said: &str) -> String {
+    let far = if said.is_empty() {
+        "nothing done before".to_owned()
+    } else {
+        format!("done before: {said}")
+    };
+    format!("{} {arg}: no answer in {limit:?} ({far})", host.display())
 }
 
 /// This copy runs from a folder that is deleted later (#818): an archive run without extracting
@@ -1417,6 +1427,23 @@ fn refused_check(refused: &Refused) -> Check {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #3514: a set-up ended for taking too long says how far it came.
+    #[test]
+    fn a_set_up_that_is_ended_says_how_far_it_came() {
+        let said = |s: &str| {
+            let host = std::path::Path::new("host");
+            no_answer(host, "--register", Duration::from_secs(20), s)
+        };
+        assert_eq!(
+            said(""),
+            "host --register: no answer in 20s (nothing done before)"
+        );
+        assert_eq!(
+            said("registered it in /a"),
+            "host --register: no answer in 20s (done before: registered it in /a)"
+        );
+    }
 
     /// #3620: the helper started as Chrome and Edge start it, through ComSpec's program and two
     /// named pipes. A start script stands in for it: one that answers, one that ends first, one

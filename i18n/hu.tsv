@@ -14150,6 +14150,10 @@ menu	Classic	Klasszikus
 #, machine
 menu	Clear all &filters	Összes &szűrő törlése
 #. menu command in the main window
+#. right-click menu: copy the selected downloads' addresses (links) to the clipboard
+#, machine
+menu	Copy address	Cím másolása
+#. menu command in the main window
 #, machine
 menu	Copy magnet link	Magnet link másolása
 #. menu command in the main window

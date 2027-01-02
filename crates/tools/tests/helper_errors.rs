@@ -18,12 +18,19 @@ type Held = (TcpListener, TcpStream, TcpStream);
 /// its own, and the failure was taken for `Unreachable` (seen once on Windows on ARM). A socket
 /// bound to the port but never listening keeps it, but macOS drops a connection to such a socket
 /// without answering (a timeout), where Linux and Windows refuse it. So the port is the local end
-/// of a connection made here: in use, so nothing can bind it or pick it as a source port, and
+/// of a connection made here: bound, so nothing can bind it or pick it as a source port, and
 /// connected elsewhere, so a connection to it matches no socket at all and every system refuses
 /// it (a reset).
 fn through_a_missing_proxy() -> (Held, mdm_engine::Options) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let near = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    // Bound first: on Linux a port only a connection picked may be given to another connection
+    // too, this test's own request included, which then reached itself (seen in CI).
+    let near = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::STREAM, None).unwrap();
+    near.bind(&std::net::SocketAddr::from(([127, 0, 0, 1], 0)).into())
+        .unwrap();
+    near.connect(&listener.local_addr().unwrap().into())
+        .unwrap();
+    let near = TcpStream::from(near);
     let (far, _) = listener.accept().unwrap();
     let port = near.local_addr().unwrap().port();
     let held = (listener, near, far);
