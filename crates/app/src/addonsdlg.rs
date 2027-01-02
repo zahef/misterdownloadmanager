@@ -7436,7 +7436,7 @@ mod tests {
             listed(&w),
             [
                 "https://p.example/catalog/movie/l/search=Comedy.json",
-                "https://p.example/catalog/movie/l/genre=Comedy%20(New).json"
+                "https://p.example/catalog/movie/l/genre=Comedy%20%28New%29.json"
             ]
         );
 
