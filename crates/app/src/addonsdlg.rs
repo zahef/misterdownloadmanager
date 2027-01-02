@@ -7224,7 +7224,8 @@ mod tests {
         w.asks.clear();
         w.told(&format!("catalog={n}"));
         assert!(browse(&mut w).on_board() && w.asks.is_empty());
-        w.told("search=abc");
+        browse(&mut w).search = "abc".into();
+        w.ask_entries(false);
         assert_eq!(
             asked(&w),
             [
